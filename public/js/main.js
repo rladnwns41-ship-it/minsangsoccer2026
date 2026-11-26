@@ -1051,7 +1051,8 @@ function benchTick(realDt) {
     benchSteps[bench.i].on();
   } else if (bench.t > 0.6) { bench.acc += realDt; bench.n++; }
 }
-setTimeout(() => { let done = null; try { done = localStorage.getItem('stadium-bench'); } catch {} if (!done || location.search.includes('bench')) bench.on = true; }, 2500);
+// 자동 측정은 주소에 ?bench 를 붙였을 때만 (처음 접속한 사람 경기 중에 경기장·선수가 잠깐씩 사라지고 해상도가 바뀌며 끊기던 문제)
+setTimeout(() => { if (location.search.includes('bench')) bench.on = true; }, 2500);
 renderer.info.autoReset = false;
 let frameNo = 0;
 const _px1 = new Uint8Array(4);
