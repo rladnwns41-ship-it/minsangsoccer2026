@@ -940,7 +940,7 @@ function handleEvent(e) {
       const p = view.players[e.p];
       const col = e.color === 'red' ? '#e00000' : '#ffd400';
       showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5);
-      audio.boo(); break;
+      audio.boo(); startCardShow(e); break;
     }
     case 'foul': audio.boo(); break;
     case 'halftime': showMsg('하프타임', '', 5); break;
@@ -1402,7 +1402,7 @@ const gfx = (() => {
 #rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a}#rp.on i{animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}
 #wipe{position:fixed;inset:0;z-index:31;pointer-events:none;background:linear-gradient(100deg,transparent 0 35%,#d4ff00 35% 45%,#0b1220 45% 100%);transform:translateX(-110%)}#wipe.go{animation:wipe .7s cubic-bezier(.6,0,.3,1)}@keyframes wipe{0%{transform:translateX(-110%)}50%{transform:translateX(-25%)}100%{transform:translateX(110%)}}
 .lbx #msg,.lbx #mini,.lbx #minimap,.lbx #power,.lbx #hint,.lbx #tip,.lbx .hud{opacity:0!important}
-.lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29}.lbx::before{top:0}.lbx::after{bottom:0}`;
+#lt.cardv .k{color:var(--tc)}#lt.cardv .txt{padding-left:34px}#lt.cardv .num{background:var(--tc);color:#0b1220;position:relative}#lt.cardv.red .num{color:#fff}#lt.cardv .num::after{content:"";position:absolute;right:-14px;top:50%;width:26px;height:38px;margin-top:-19px;background:var(--tc);border:2px solid #fff;border-radius:3px;transform:rotate(12deg);box-shadow:0 4px 10px rgba(0,0,0,.5)}\n.lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29}.lbx::before{top:0}.lbx::after{bottom:0}`;
   document.head.appendChild(st);
   const lt = document.createElement('div'); lt.id = 'lt'; lt.innerHTML = '<div class="bar"></div><div class="num"></div><div class="txt"><div class="k">GOAL</div><div class="n"></div><div class="s"></div></div>';
   const rp = document.createElement('div'); rp.id = 'rp'; rp.innerHTML = '<i></i>REPLAY';
@@ -1423,9 +1423,54 @@ function startGoalShow(e) {
   setTimeout(() => gfx.lt.classList.add('on'), 350);
   gfx.box(true);
 }
+// ───────── 카드 연출: ① 받는 선수 어깨 너머로 심판이 카드 드는 순간 → ② 심판 발밑 로우앵글 망원 회전 ─────────
+function startCardShow(e) {
+  if (mode === 'menu' || replay.on || replay.cam || !(e.p >= 0)) return;
+  const pl = view.players[e.p], red = e.color === 'red';
+  replay.cam = 'card'; replay.cardP = e.p; replay.t2 = 0; replay.camInit = false; replay.shot = 0;
+  gfx.lt.style.setProperty('--tc', red ? '#e00000' : '#ffd400');
+  gfx.lt.classList.add('cardv'); gfx.lt.classList.toggle('red', red);
+  gfx.lt.querySelector('.k').textContent = e.second ? 'SECOND YELLOW · SENT OFF' : red ? 'RED CARD' : 'YELLOW CARD';
+  gfx.lt.querySelector('.num').textContent = pl.num || '';
+  gfx.lt.querySelector('.n').textContent = (pl.name || '').toUpperCase();
+  gfx.lt.querySelector('.s').textContent = `${fmtClock(view.m.clock)}  ·  ${pl.team === 0 ? 'FC SEOUL' : 'RIVERSIDE'}${red ? '  ·  퇴장' : '  ·  경고'}`;
+  cutFade(); gfx.box(true);
+  setTimeout(() => { if (replay.cam === 'card') gfx.lt.classList.add('on'); }, 700);
+}
+const _rh = new THREE.Vector3(), _op = new THREE.Vector3();
+function cardCam(dt) {
+  replay.t2 += dt;
+  const T = replay.t2;
+  if (T > 3.6) { gfx.doWipe(); replay.cam = 'wipe'; setTimeout(endGoalShow, 330); return; }
+  const rs = smooth.ref, os = smooth.players[replay.cardP] || rs;
+  refCh.root.updateMatrixWorld(true);
+  if (refCh.bones && refCh.bones.Head) refCh.bones.Head.getWorldPosition(_rh); else _rh.set(rs.x, 1.68, rs.z);
+  let dx = os.x - rs.x, dz = os.z - rs.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+  const px = -dz, pz = dx;
+  const shot = T < 1.7 ? 0 : 1;
+  if (shot !== replay.shot) { replay.shot = shot; replay.camInit = false; cutFade(); }
+  let fov;
+  if (shot === 0) {
+    // ① 카드 받는 선수 등 뒤(어깨 너머)에서 심판 얼굴+들어 올린 카드를 망원으로, 천천히 밀고 들어감
+    const back = 3.4 - T * 0.4;
+    _bc.set(os.x + dx * back + px * 1.05, 1.6, os.z + dz * back + pz * 1.05);
+    _bl.set(_rh.x, _rh.y + 0.18, _rh.z);
+    // 심판이 아직 멀리서 뛰어오는 중이어도 망원으로 당겨서 상반신+카드가 화면을 채움
+    const dist = Math.hypot(_bc.x - _rh.x, _bc.z - _rh.z); fov = Math.max(9, Math.min(32, 2 * Math.atan(1.25 / Math.max(1, dist)) * 57.3)) - T * 2;
+  } else {
+    // ② 심판 발밑 로우앵글, 주위를 천천히 돌며 위로 올려다봄 (카드가 하늘 배경에)
+    const u = T - 1.7, ang = Math.atan2(dx, dz) + 0.7 - u * 0.4, R = 4.2 - u * 0.35;
+    _bc.set(rs.x + Math.sin(ang) * R, 0.75, rs.z + Math.cos(ang) * R);
+    _bl.set(_rh.x, _rh.y - 0.38, _rh.z); fov = 30;
+  }
+  if (!replay.camInit) { camera.position.copy(_bc); replay.look = _bl.clone(); replay.camInit = true; }
+  camera.position.lerp(_bc, 1 - Math.exp(-dt * 6)); replay.look.lerp(_bl, 1 - Math.exp(-dt * 8));
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  camera.lookAt(replay.look);
+}
 function endGoalShow() {
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
-  gfx.rp.classList.remove('on'); gfx.lt.classList.remove('on'); gfx.box(false);
+  gfx.rp.classList.remove('on'); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
   if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
 }
 window.addEventListener('keydown', (e) => { if ((replay.on || replay.cam) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { gfx.doWipe(); setTimeout(endGoalShow, 300); } });
@@ -1471,6 +1516,7 @@ function broadcastCam(dt) {
     camera.lookAt(_bl.x, _bl.y - 0.22, _bl.z); // 얼굴은 화면 위 1/3, 아래에 자막 자리
     return true;
   }
+  if (replay.cam === 'card') { cardCam(dt); return true; }
   if (replay.cam === 'wipe') return true; // 화면 전환(와이프) 중엔 카메라 그대로
   if (!replay.on) return false;
   const b = smooth.ball;
