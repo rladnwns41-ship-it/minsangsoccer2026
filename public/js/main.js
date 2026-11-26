@@ -20,7 +20,7 @@ import { initHub } from './hub.js';
 const $ = (id) => document.getElementById(id);
 const QUALITY = {
   low: { pr: 1, shadows: false, crowd: 0.45, blades: 14000, bloom: true, aa: true, samples: 2, halfBloom: true },
-  medium: { pr: 1, shadows: true, crowd: 0.6, blades: 30000, bloom: true, aa: true, samples: 2, shadowMap: 1024, grain: true, halfBloom: true },
+  medium: { pr: 1, shadows: true, crowd: 0.6, blades: 40000, bloom: true, aa: true, samples: 2, shadowMap: 2048, grain: true, halfBloom: true, ao: true, aoSamples: 8, softShadow: true }, // 그래픽 업: 접촉 그늘(AO, 반 해상도)·부드러운 그림자·잔디 밀도 ↑ — 줄인 경기장 삼각형 몫으로 감당
   // 울트라 = 모니터의 실제 픽셀 수 그대로 (4K 모니터면 진짜 3840×2160). 화면보다 큰 해상도로 그려 줄이는 건 눈에 안 보이고 비용만 4배라 안 함
   // 화면 공간 AO(GTAO)는 뺌: 경기장 그늘은 블렌더에서 구운 AO 로 이미 있고, 선수 발밑은 접촉 그림자 → 같은 그림에 GPU 시간 약 40% 절약
   ultra: { pr: window.devicePixelRatio || 1, shadows: true, crowd: 1, blades: 110000, bloom: true, aa: true, samples: 4, shadowMap: 4096, grain: true, fixed: true, ao: false, softShadow: true, halfBloom: true },
@@ -260,12 +260,13 @@ function setupComposer() {
   if (q.ao && !big4k) {
     const ao = new GTAOPass(scene, camera, innerWidth * dynPR, innerHeight * dynPR);
     ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.55;
-    ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 2.0, thickness: 0.8, scale: 1.0, samples: 12, distanceFallOff: 1.0, screenSpaceRadius: false });
+    ao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 2.0, thickness: 0.8, scale: 1.0, samples: q.aoSamples || 12, distanceFallOff: 1.0, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
     const aoSet = ao.setSize.bind(ao); ao.setSize = (w, h) => aoSet(Math.max(1, Math.round(w * 0.5)), Math.max(1, Math.round(h * 0.5)));
     ao.setSize(innerWidth * dynPR, innerHeight * dynPR);
     const aoRender = ao.render.bind(ao);
-    ao.render = (...a) => { const bv = blades && blades.mesh.visible; if (bv) blades.mesh.visible = false; aoRender(...a); if (bv) blades.mesh.visible = true; };
+    // AO 는 선수·공·골대·잔디 바닥만: 경기장(85만 삼각형)은 그늘이 이미 구워져 있어서 AO 용으로 한 번 더 그리지 않음 → AO 비용 대부분 절약
+    ao.render = (...a) => { const bv = blades && blades.mesh.visible, sv = stadium.group.visible; if (bv) blades.mesh.visible = false; stadium.group.visible = false; aoRender(...a); stadium.group.visible = sv; if (bv) blades.mesh.visible = true; };
     composer.addPass(ao);
   }
   composer.addPass(sanitizePass); // NaN/무한대 픽셀이 블룸으로 하얀 네모가 되는 것 방지
@@ -1115,7 +1116,8 @@ function frame(now) {
       lowFps++;
       // 1단계: 그림자 끄기, 2단계: 관중 줄이기, 그 다음에야 해상도 (최소 80%)
       // 선수 그림자는 '실사 느낌'의 핵심이라 제일 마지막에 끔: 잔디 잎 → 해상도(최소 75%) → 그레인 → 후처리 → 그림자
-      if (blades && blades.mesh.visible && blades.mesh.geometry.instanceCount > 9000) blades.mesh.geometry.instanceCount = Math.floor(blades.mesh.geometry.instanceCount * 0.7); // 잔디는 없애지 않고 밀도만 줄임
+      if (q.ao && composer && !q.fixed) { q = Object.assign({}, q, { ao: false }); setupComposer(); } // 0단계: 화면 AO 부터 끔 (눈에 덜 띄고 제일 무거움)
+      else if (blades && blades.mesh.visible && blades.mesh.geometry.instanceCount > 9000) blades.mesh.geometry.instanceCount = Math.floor(blades.mesh.geometry.instanceCount * 0.7); // 잔디는 없애지 않고 밀도만 줄임
       else if (dynPR > 0.71) np = Math.max(0.7, dynPR - 0.1);
       else if (q.grain) { q = Object.assign({}, q, { grain: false }); setupComposer(); }
       else if (composer && lowFps > 6) { composer = null; applyRes(); }
@@ -1240,7 +1242,7 @@ function frame(now) {
     const inView = isMe || dcam < 8 || camFrustum.intersectsSphere(_cs);
     ch.root.visible = ch.root.visible && inView;
     const far = !isMe && (dcam > 35 || !inView);
-    setLOD(ch, !isMe && (bench.forceLod || (ch.lod === 1 ? dcam > 12 : dcam > 14)) ? 1 : 0, false); // 선수 그림자 안 그림 (요청) + 고해상도 모델은 14 m 안만
+    setLOD(ch, !isMe && (bench.forceLod || (ch.lod === 1 ? dcam > 18 : dcam > 20)) ? 1 : 0, false); // 선수 그림자 안 그림 (요청) + 고해상도 모델은 20 m 안 (그래픽 업)
     const vx = isMe && mode === 'online' && me ? me.vx : p.vx, vz = isMe && mode === 'online' && me ? me.vz : p.vz;
     const syaw = Math.sin(byaw), cyaw = Math.cos(byaw);
     // 가속도·회전 속도 (몸 기울기용), 공 방향 (고개 돌리기용)
@@ -1260,7 +1262,7 @@ function frame(now) {
   });
   {
     const r = view.ref, rs = smooth.ref; refCh.root.position.set(rs.x, 0, rs.z); refCh.root.rotation.y = rs.yaw;
-    { const d = Math.hypot(rs.x - camP.x, rs.z - camP.z); setLOD(refCh, (refCh.lod === 1 ? d > 12 : d > 14) ? 1 : 0, false); }
+    { const d = Math.hypot(rs.x - camP.x, rs.z - camP.z); setLOD(refCh, (refCh.lod === 1 ? d > 18 : d > 20) ? 1 : 0, false); }
     view.lines.forEach((l, i) => setLOD(lineChs[i], 1, false));
     updateCharacter(refCh, { speed: Math.hypot(r.vx, r.vz), fwd: r.vx * Math.sin(rs.yaw) + r.vz * Math.cos(rs.yaw), side: r.vx * Math.cos(rs.yaw) - r.vz * Math.sin(rs.yaw), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, card: r.cardT > 0.15 ? r.card : 0, point: r.point }, dt, false);
     view.lines.forEach((l, i) => { const c = lineChs[i], ls = smooth.lines[i]; c.root.position.set(ls.x, 0, ls.z); c.root.rotation.y = l.z > 0 ? Math.PI : 0; updateCharacter(c, { speed: Math.abs(l.vx), fwd: 0, side: l.vx * Math.cos(c.root.rotation.y), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, flag: l.flag > 0 }, dt, true); });
