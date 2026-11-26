@@ -1,4 +1,4 @@
-# STADIUM 1인칭 축구 (test-minsanggame)
+# STADIUM 1인칭 축구 (minsangsoccer2026)
 
 Three.js로 만든 웹 실사 축구 게임. 온라인 방(매칭)은 Firebase, 정적 파일과 예전 WebSocket 서버는 `server.js`(Node)가 맡습니다.
 

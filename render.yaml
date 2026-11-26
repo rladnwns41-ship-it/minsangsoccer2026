@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: test-minsanggame
+    name: minsangsoccer2026
     runtime: node
     plan: free
     buildCommand: npm install
