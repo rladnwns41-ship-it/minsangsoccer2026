@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STADIUM 1인칭 축구</title>
+<link rel="preload" as="image" href="assets/loading.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: 생중계 방송 그래픽 — 단단하고 빠르게 읽히는 스코어 버그
+IDEA: TV 축구 중계 화면 위에 올라간 방송 자막 그래픽
+PICTURE: 실제 3D 스타디움 그 자체가 그림, UI는 가장자리에만
+COLOUR and TYPE: 검정 반투명 판 + 홈 빨강 / 원정 흰색, 강조는 형광 라임. Oswald 숫자 + Noto Sans KR
+LAYOUT: 왼쪽 위 스코어, 가운데 큰 자막, 아래 파워/스태미나, 오른쪽 아래 미니맵
+*/
+:root{--ink:#fff;--panel:rgba(8,10,14,.82);--home:#c8102e;--away:#f4f4f4;--acc:#d4ff00}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#05070a;color:var(--ink);font:15px/1.4 "Noto Sans KR",system-ui,sans-serif}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;inset:0;pointer-events:none;user-select:none}
+#score{display:none!important;position:absolute;left:28px;top:24px;align-items:stretch;height:46px;font-family:Oswald,"Arial Narrow",sans-serif;font-weight:700;color:#fff;filter:drop-shadow(0 10px 24px rgba(0,0,0,.5));user-select:none}
+#score .clkbox{display:flex;flex-direction:column;justify-content:center;align-items:center;min-width:76px;padding:0 12px;background:linear-gradient(180deg,#1b2333,#0c111b);border-radius:6px 0 0 6px;position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+#score .clkbox::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--acc)}
+#score #clk{font-size:21px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.03em}
+#score #half{font-size:10px;line-height:1;margin-top:4px;letter-spacing:.22em;color:rgba(255,255,255,.55);font-family:"Noto Sans KR",sans-serif;font-weight:700}
+#score .main{display:flex;align-items:stretch;background:linear-gradient(180deg,rgba(26,32,46,.94),rgba(9,12,19,.94));border-radius:0 6px 6px 0;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);overflow:hidden}
+#score .tm{display:flex;align-items:center;gap:10px;padding:0 14px;position:relative;font-size:20px;letter-spacing:.08em;min-width:96px}
+#score .tm.away{justify-content:flex-end}
+#score .tm::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:2px 2px 0 0;background:var(--c)}
+#score .crest{width:26px;height:28px;display:grid;place-items:center;font-style:normal;font-size:14px;clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%);background:linear-gradient(160deg,var(--c),var(--c2));box-shadow:inset 0 0 0 2px rgba(255,255,255,.85)}
+#score .scr{display:flex;align-items:center;gap:2px;padding:5px 0}
+#score .scr span{display:grid;place-items:center;min-width:34px;height:100%;font-size:26px;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#f4f6fa,#d5dbe5);color:#0b1220;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+#score .scr span:first-child{border-radius:4px 0 0 4px}#score .scr span:last-child{border-radius:0 4px 4px 0}
+#score .scr span.flash{animation:scflash 1.2s ease-out 3}
+@keyframes scflash{0%{background:var(--acc);transform:scale(1.18)}100%{background:linear-gradient(180deg,#f4f6fa,#d5dbe5);transform:scale(1)}}
+#msg{position:absolute;left:50%;top:22%;transform:translateX(-50%);text-align:center;font-family:Oswald,"Noto Sans KR",sans-serif;font-weight:700;font-size:64px;line-height:1.05;text-shadow:0 4px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .25s}
+#msg small{display:block;font-size:22px;font-family:"Noto Sans KR";font-weight:700;margin-top:8px}
+#msg.goal{color:var(--acc);font-size:120px;letter-spacing:.04em}
+#msg .card{display:inline-block;width:34px;height:48px;border-radius:4px;vertical-align:middle;margin-right:14px;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+#prompt{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:var(--panel);padding:8px 16px;border-radius:6px;font-weight:700;opacity:0;transition:opacity .2s;white-space:nowrap}
+#prompt kbd,.help kbd{display:inline-block;background:#fff;color:#000;border-radius:4px;padding:0 6px;font:700 12px/20px Oswald,sans-serif;margin:0 2px}
+#bars{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(420px,70vw);display:grid;gap:6px}
+.bar{height:8px;background:rgba(0,0,0,.55);border-radius:4px;overflow:hidden;outline:1px solid rgba(255,255,255,.12)}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#2ee66b,#d4ff00,#ff3b30)}
+#stam i{background:#5ac8fa}
+#power{height:14px;opacity:0;transition:opacity .15s}
+#xh{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+#mini{position:absolute;right:20px;bottom:20px;width:230px;height:150px;background:rgba(10,40,20,.6);border-radius:6px;outline:1px solid rgba(255,255,255,.18)}
+#arrow{position:absolute;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-bottom:22px solid var(--acc);opacity:0;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+#tags div{position:absolute;transform:translate(-50%,-100%);font:700 12px "Noto Sans KR";padding:1px 6px;border-radius:3px;white-space:nowrap;background:rgba(0,0,0,.45)}
+#tags div.me{display:none}
+#fps{position:absolute;right:20px;top:16px;font:12px monospace;opacity:.6}
+#online{position:absolute;right:20px;top:36px;font-size:12px;opacity:.85;text-align:right;line-height:1.5}
+/* .seg 는 설정 · 방 만들기에서 씀 */
+.seg{display:flex;gap:4px;background:rgba(0,0,0,.35);border-radius:6px;padding:3px}
+.seg button{flex:1;font:600 13px 'Noto Sans KR';border:0;border-radius:4px;padding:6px 8px;min-height:32px;background:transparent;color:rgba(255,255,255,.75);cursor:pointer;white-space:nowrap}
+.seg button:hover{color:#fff}
+.seg button.on{background:#fff;color:#000}
+/* ── 선수 카드 (FIFA 스타일) ── */
+.fcard{--c1:#8a5a2b;--c2:#c9925a;--c3:#5e3a18;--ink:#2a1a0a;position:relative;width:240px;aspect-ratio:.7;color:var(--ink);font-family:Oswald,'Noto Sans KR',sans-serif;clip-path:polygon(50% 0,63% 3%,100% 3%,100% 88%,50% 100%,0 88%,0 3%,37% 3%);filter:drop-shadow(0 12px 30px rgba(0,0,0,.55));user-select:none}
+.fcard .fc-bg{position:absolute;inset:0;background:radial-gradient(120% 80% at 50% 15%,var(--c2),var(--c1) 55%,var(--c3));}
+.fcard .fc-bg::after{content:"";position:absolute;inset:6px;clip-path:inherit;border:1.5px solid rgba(255,255,255,.35);clip-path:polygon(50% 0,63% 3%,100% 3%,100% 88%,50% 100%,0 88%,0 3%,37% 3%)}
+.fcard.t-silver{--c1:#9aa3ad;--c2:#e4e9ee;--c3:#6b737c;--ink:#1c2228}
+.fcard.t-gold{--c1:#c99a2e;--c2:#f6dd8a;--c3:#8a6512;--ink:#2b1f05}
+.fcard.t-totw{--c1:#14161a;--c2:#2d3138;--c3:#050607;--ink:#f3d27a}
+.fcard.t-icon{--c1:#0b1a06;--c2:#2d4a10;--c3:#030601;--ink:#e9ff8a}
+.fcard.t-icon .fc-bg{background:radial-gradient(120% 80% at 50% 15%,#3f6a12,#142608 55%,#040702),linear-gradient(115deg,transparent 30%,rgba(212,255,0,.25) 45%,transparent 60%)}
+.fcard.t-icon .fc-bg::before,.fcard.t-totw .fc-bg::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.22) 48%,transparent 62%);background-size:250% 100%;animation:fcshine 3.2s linear infinite}
+@keyframes fcshine{0%{background-position:150% 0}100%{background-position:-100% 0}}
+.fcard .fc-top{position:absolute;left:12%;top:11%;display:flex;flex-direction:column;align-items:center;line-height:1;z-index:2}
+.fcard .fc-ovr{font-size:46px;font-weight:700}
+.fcard .fc-pos{font-size:17px;font-weight:500;margin-top:2px}
+.fcard .fc-lv{margin-top:8px;font-size:13px;font-weight:700;background:var(--ink);color:var(--c2);padding:2px 7px;border-radius:4px}
+.fcard .fc-face{position:absolute;right:6%;top:7%;width:66%;aspect-ratio:1;object-fit:cover;z-index:1;-webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 98%);mask-image:linear-gradient(180deg,#000 72%,transparent 98%)}
+.fcard .fc-noface{display:grid;place-items:center;opacity:.35}
+.fcard .fc-noface svg{width:70%;fill:none;stroke:var(--ink);stroke-width:1.4}
+.fcard .fc-name{position:absolute;left:0;right:0;top:57%;text-align:center;font-size:21px;font-weight:700;letter-spacing:.03em;z-index:2;padding:0 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fcard .fc-name::after{content:"";display:block;margin:5px auto 0;width:70%;height:1px;background:currentColor;opacity:.35}
+.fcard .fc-stats{position:absolute;left:12%;right:12%;top:68%;display:grid;grid-template-columns:repeat(3,1fr);gap:4px 8px;z-index:2}
+.fcard .fc-stats div{display:flex;flex-direction:column;align-items:center;line-height:1.05}
+.fcard .fc-stats b{font-size:20px;font-weight:700}
+.fcard .fc-stats span{font-size:11px;font-weight:500;opacity:.8;letter-spacing:.05em}
+.fcard .fc-team{position:absolute;left:0;right:0;bottom:6.5%;text-align:center;font-size:10px;letter-spacing:.14em;opacity:.7;z-index:2;font-family:'Noto Sans KR'}
+.fcard.sm{width:120px}
+.fcard{container-type:inline-size}
+.fcard .fc-ovr{font-size:19cqw}.fcard .fc-pos{font-size:7cqw}.fcard .fc-lv{font-size:5.4cqw;margin-top:3cqw;padding:.6cqw 2.6cqw}
+.fcard .fc-name{font-size:8.5cqw}.fcard .fc-stats{gap:1cqw 3cqw}.fcard .fc-stats b{font-size:7.6cqw}.fcard .fc-stats span{font-size:3.9cqw}.fcard .fc-team{font-size:4cqw}
+.fcard.xs .fc-ovr{font-size:20cqw}.fcard.xs .fc-pos{font-size:9cqw}.fcard.xs .fc-name{font-size:10cqw}
+/* 카드 관리 화면 */
+.cv{width:min(980px,94vw);max-height:92vh;overflow:auto;display:grid;grid-template-columns:300px minmax(0,1fr);gap:30px;background:#0e1218;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:28px}
+.cv .left{display:flex;flex-direction:column;align-items:center;gap:14px}
+.cv .left .fcard{width:280px}
+.cv .left .row2{display:flex;gap:8px;width:100%}
+.cv .left>.btn2{flex:none}
+.cv h3{margin:0 0 10px;font:700 12px Oswald;letter-spacing:.2em;opacity:.6}
+.cv .sec{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.cv .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.cv .hd h2{margin:0;font:700 28px Oswald}
+.btn2{font:600 13px 'Noto Sans KR';border:0;border-radius:9px;padding:10px 14px;background:#232a35;color:#fff;cursor:pointer;flex:1}
+.btn2:hover:not(:disabled){background:#2d3644}
+.btn2.acc{background:var(--acc);color:#000}
+.btn2.acc:hover:not(:disabled){background:#e2ff3d}
+.btn2:disabled{opacity:.4;cursor:default}
+.enh{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center}
+.enh .lv{font:700 34px Oswald;display:flex;align-items:center;gap:10px}
+.enh .lv svg{width:22px;opacity:.6}
+.enh .meta{font-size:13px;opacity:.8;line-height:1.6}
+.enh .meta b{color:var(--acc)}
+.trn{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.trn .t{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center}
+.trn .t .l{font:700 13px Oswald;letter-spacing:.06em}
+.trn .t .l small{display:block;font:400 10px 'Noto Sans KR';opacity:.55;letter-spacing:0}
+.trn .bar{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;position:relative}
+.trn .bar i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#9bd000,var(--acc));border-radius:3px}
+.trn .bar + span{font:700 15px Oswald;margin-left:6px}
+.trn .t .v{display:flex;align-items:center;gap:4px}
+.trn button{font:600 11px 'Noto Sans KR';border:0;border-radius:7px;padding:6px 8px;background:#232a35;color:#fff;cursor:pointer;white-space:nowrap}
+.trn button:hover:not(:disabled){background:var(--acc);color:#000}
+.trn button:disabled{opacity:.35;cursor:default}
+.rec{display:flex;gap:22px;font-size:13px;opacity:.8}
+.rec b{font:700 20px Oswald;display:block;opacity:1}
+#gptBox{display:none;margin-top:10px}
+#gptBox.on{display:block}
+#gptBox textarea{width:100%;box-sizing:border-box;height:150px;background:#05070a;color:#cfd6df;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:10px;font:12px/1.5 'Noto Sans KR';resize:vertical}
+.fcard.shake{animation:fcshake .9s ease}
+@keyframes fcshake{0%,100%{transform:none}15%{transform:translateX(-5px) rotate(-1.5deg)}30%{transform:translateX(5px) rotate(1.5deg)}45%{transform:translateX(-4px) rotate(-1deg)}60%{transform:translateX(4px) rotate(1deg)}75%{transform:scale(1.04)}}
+.enhRes{position:fixed;inset:0;z-index:7;display:grid;place-items:center;pointer-events:none;font:700 64px Oswald;letter-spacing:.04em;text-shadow:0 6px 40px rgba(0,0,0,.6);opacity:0;transition:opacity .25s}
+.enhRes.on{opacity:1}
+.enhRes.ok{color:var(--acc)}.enhRes.no{color:#ff5b5b}
+.enhRes small{display:block;text-align:center;font:500 18px 'Noto Sans KR';color:#fff;opacity:.85}
+@media(max-width:820px){.cv{grid-template-columns:1fr}.trn{grid-template-columns:1fr}}
+
+/* ── 얼티밋 팀 UI ── */
+.oppl{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.8;margin-top:2px}
+.oppl img{width:20px;height:24px}
+.ov{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(2,4,8,.82);font-family:'Noto Sans KR',sans-serif;color:#fff}
+.ov.on{display:grid}
+.hint{font-size:12px;opacity:.55;text-align:center;line-height:1.5}
+#gptTxt{width:100%;box-sizing:border-box;height:160px;background:#05070a;color:#cfd6df;border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:10px;font:12px/1.5 'Noto Sans KR';resize:vertical}
+.fcard.has-art{clip-path:none}
+.fcard.has-art .fc-bg{display:none}
+.fcard .fc-art{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;z-index:0}
+.fcard.has-art{color:#fff;--ink:#fff}
+.fcard.has-art .fc-top,.fcard.has-art .fc-name,.fcard.has-art .fc-stats,.fcard.has-art .fc-team{text-shadow:0 2px 6px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.9)}
+.fcard.has-art .fc-lv{background:var(--acc);color:#000;text-shadow:none}
+.fcard.has-art .fc-name::after{width:60%}.fcard.has-art .fc-team{display:none}
+
+.fcard.art-bronze .fc-top{left:15%;top:9%}.fcard.art-bronze .fc-name{top:66.5%;padding:0 20%}.fcard.art-bronze .fc-stats{left:21%;right:21%;top:75%}
+.fcard.art-gold{color:#3b2a05;--ink:#3b2a05}.fcard.art-gold .fc-top,.fcard.art-gold .fc-name,.fcard.art-gold .fc-stats{text-shadow:0 1px 0 rgba(255,240,190,.6)}
+.fcard.art-gold .fc-top{left:11%;top:8%}.fcard.art-gold .fc-name{top:67%;padding:0 12%}.fcard.art-gold .fc-stats{left:13%;right:13%;top:76%}
+.fcard.art-special .fc-top{left:17%;top:9%}.fcard.art-special .fc-name{top:63%;padding:0 22%}.fcard.art-special .fc-stats{left:22%;right:22%;top:71.5%}
+.fcard.art-totw .fc-top{left:12%;top:8%}.fcard.art-totw .fc-name{top:65.5%;padding:0 14%}.fcard.art-totw .fc-stats{left:14%;right:14%;top:74.5%}
+.fcard.art-toty .fc-top{left:17%;top:8%}.fcard.art-toty .fc-name{top:62.5%;padding:0 20%}.fcard.art-toty .fc-stats{left:20%;right:20%;top:71.5%}
+.fcard.art-tots .fc-top{left:19%;top:8%}.fcard.art-tots .fc-name{top:62%;padding:0 22%}.fcard.art-tots .fc-stats{left:22%;right:22%;top:70.5%}
+.fcard .fc-name{overflow:hidden;text-overflow:clip}
+.tierInfo{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;font:600 11px Oswald;letter-spacing:.08em}
+.tierInfo span{padding:4px 9px;border-radius:6px;background:rgba(255,255,255,.06);opacity:.55}
+.tierInfo span.on{opacity:1;background:var(--acc);color:#000}
+.fcard.xs{width:78px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))}
+.fcard.xs .fc-x{}.fcard.xs .fc-lv{display:none}.fcard.xs:not(.has-art) .fc-name{top:58%;padding:0 4px}.fcard.xs .fc-name::after{display:none}.fcard.xs .fc-stats{display:none}.fcard.xs .fc-team{display:none}
+.fcard.xs .fc-top{left:9%;top:10%}
+/* 팩 열기 */
+#packOpen{z-index:8;background:#000;grid-template-rows:1fr auto;gap:20px;padding:40px 0}
+#packOpen .po-burst{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 50%,var(--pc,#fff) 0,rgba(0,0,0,0) 55%);transition:opacity .4s}
+#packOpen.burst .po-burst{opacity:.55;animation:poBurst 1.6s ease-out}
+@keyframes poBurst{0%{transform:scale(.2);opacity:1}100%{transform:scale(1.6);opacity:.35}}
+#packOpen .po-walk{position:absolute;inset:0;display:grid;place-items:center;font:700 120px Oswald;color:#fff;text-shadow:0 0 40px var(--pc,#fff);pointer-events:none;opacity:0;transition:opacity .3s}
+#packOpen .po-walk.on{opacity:1}
+#packOpen .po-cards{position:relative;display:flex;gap:26px;justify-content:center;align-items:center;align-self:center;flex-wrap:wrap}
+#packOpen .po-cards .fcard{opacity:0;transform:translateY(40px) rotateY(90deg) scale(.8);transition:opacity .5s,transform .6s cubic-bezier(.2,1.4,.4,1)}
+#packOpen .po-cards .fcard.in{opacity:1;transform:none}
+#poDone{justify-self:center;min-width:200px;flex:none;opacity:0;transition:opacity .3s;position:relative}
+#poDone.on{opacity:1}
+/* 경기 전 중계 */
+#bcast{position:fixed;inset:0;z-index:8;display:none;color:#fff;font-family:'Noto Sans KR',sans-serif;cursor:pointer;background:radial-gradient(120% 90% at 50% 40%,rgba(3,6,12,.35),rgba(3,6,12,.92))}
+#bcast.on{display:block}
+#bcast .bc-bar{position:absolute;left:0;right:0;top:0;height:6px;background:linear-gradient(90deg,var(--home),var(--acc))}
+#bcast .bc-skip{position:absolute;right:24px;bottom:18px;font:600 11px Oswald;letter-spacing:.2em;opacity:.45}
+.bc-stage{position:absolute;inset:0;display:grid;place-items:center}
+.bc-vs{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6vw;width:min(1100px,92vw)}
+.bc-team{display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .5s,transform .7s cubic-bezier(.2,1,.3,1)}
+.bc-team.l{transform:translateX(-80px)}.bc-team.r{transform:translateX(80px)}
+.bc-team.in{opacity:1;transform:none}
+.bc-team img{width:min(180px,18vw);aspect-ratio:.85;object-fit:contain;filter:drop-shadow(0 10px 30px rgba(0,0,0,.6))}
+.bc-team .tn{font:700 clamp(22px,2.6vw,38px) Oswald,'Noto Sans KR';text-align:center}
+.bc-team .to{font:600 14px Oswald;letter-spacing:.15em;opacity:.7}
+.bc-mid{display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;transform:scale(1.8);transition:opacity .4s .3s,transform .5s .3s cubic-bezier(.2,1.6,.4,1)}
+.bc-mid.in{opacity:1;transform:none}
+.bc-mid b{font:700 clamp(48px,6vw,90px) Oswald;color:var(--acc)}
+.bc-mid span{font:600 12px Oswald;letter-spacing:.3em;opacity:.7}
+.bc-lineup{width:min(1180px,96vw);display:flex;flex-direction:column;gap:16px}
+.bc-lh{display:flex;align-items:center;gap:14px}
+.bc-lh img{width:56px;height:64px;object-fit:contain}
+.bc-lh .t{font:700 34px Oswald,'Noto Sans KR'}
+.bc-lh .s{font:600 12px Oswald;letter-spacing:.25em;color:var(--acc)}
+.bc-lh .o{margin-left:auto;font:700 16px Oswald;opacity:.8}
+.bc-cards{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:10px}
+.bc-cards .fcard{width:100%;opacity:0;transform:translateY(30px) scale(.9);transition:opacity .4s,transform .5s cubic-bezier(.2,1.4,.4,1)}
+.bc-cards .fcard.in{opacity:1;transform:none}
+.bc-cards .fcard:not(.has-art) .fc-name{top:58%;padding:0 4px}.bc-cards .fcard .fc-name::after{display:none}
+.bc-cards .fcard .fc-lv{display:none}.bc-cards .fcard .fc-top{left:9%;top:10%}
+.bc-ko{font:700 clamp(60px,9vw,140px) Oswald;letter-spacing:.04em;color:#fff;text-shadow:0 0 50px rgba(212,255,0,.6);opacity:0;transform:scale(2.2);transition:opacity .3s,transform .5s cubic-bezier(.2,1.5,.4,1)}
+.bc-ko.in{opacity:1;transform:none}
+@media(max-width:900px){.bc-cards{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.rmv,.wtv{width:min(980px,94vw);max-height:92vh;overflow:auto;background:#0e1218;border:1px solid rgba(255,255,255,.08);border-radius:18px;padding:24px;box-sizing:border-box}
+.rmv .hd,.wtv .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.rmv h2,.wtv h2{margin:0;font:700 28px Oswald,'Noto Sans KR'}
+.rmv h3,.wtv h3{margin:0 0 10px;font:700 12px Oswald;letter-spacing:.2em;opacity:.6}
+.rm-body{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px}
+.rm-list{display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow:auto}
+.rm-item{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px 14px}
+.rm-item .t{flex:1;min-width:0}.rm-item .t b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rm-item .t span{font-size:12px;opacity:.6}
+.rm-item .k{font:700 12px Oswald;letter-spacing:.1em;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,.08)}
+.rm-item button{flex:none;min-width:76px}
+.rm-empty{opacity:.5;font-size:13px;padding:20px;text-align:center;border:1px dashed rgba(255,255,255,.12);border-radius:12px}
+.rm-new{display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px}
+.rm-new input{font:600 15px 'Noto Sans KR';padding:10px 12px;border-radius:9px;border:1px solid rgba(255,255,255,.1);background:#05070a;color:#fff;outline:none}
+.rm-new input:focus{border-color:var(--acc)}
+.rm-note{margin:0;font-size:12px;opacity:.55;line-height:1.5}
+.tag2{font:700 11px Oswald;letter-spacing:.2em;color:var(--acc)}
+.wt-teams{display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:start}
+.wt-team{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px;min-height:180px}
+.wt-team.home h3{color:#ff6b7d;opacity:1}.wt-team.away h3{color:#fff;opacity:1}
+.wt-p{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.25);margin-bottom:6px;font-size:14px}
+.wt-p .h{margin-left:auto;font:700 10px Oswald;letter-spacing:.1em;color:#000;background:var(--acc);padding:2px 6px;border-radius:4px}
+.wt-p.me{outline:1px solid var(--acc)}
+.wt-vs{font:700 34px Oswald;color:var(--acc);align-self:center}
+.wt-foot{display:flex;gap:10px;align-items:center;margin-top:18px}
+.wt-foot .btn2{flex:none;min-width:130px}
+.wt-msg{font-size:13px;opacity:.7}
+@media(max-width:820px){.rm-body{grid-template-columns:1fr}}
+#ctrls{position:fixed;inset:0;z-index:6;display:none;place-items:center;background:rgba(0,0,0,.6)}
+#ctrls.on{display:grid}
+#ctrls .card{width:min(620px,92vw);background:#11151c;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:22px 24px}
+#ctrls h3{margin:0 0 14px;font:700 22px Oswald}
+.help{font-size:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+#ctrls .close{margin-top:18px;width:100%;font:700 15px 'Noto Sans KR';border:0;border-radius:10px;padding:11px;background:var(--acc);color:#000;cursor:pointer}
+#load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg) center 30%/cover no-repeat;overflow:hidden}
+#load::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 62%,rgba(0,0,0,.7) 100%)}
+#load .lbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 48px 36px}
+#load .tip{display:flex;align-items:center;gap:10px;min-width:0;color:#fff}
+#load .tip .ic{width:20px;height:20px;color:var(--acc);flex:none;align-self:center}
+#load .tip p{margin:0;font:400 15px/1.5 'Noto Sans KR',system-ui,sans-serif;color:rgba(255,255,255,.92);transition:opacity .5s}
+#load .tip p.out{opacity:0}
+#load .ring{position:relative;width:52px;height:52px;flex:none}
+#load .ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+#load .ring circle{fill:none;stroke-width:3}
+#load .ring .bg{stroke:rgba(255,255,255,.2)}
+#load .ring .fg{stroke:#fff;stroke-linecap:round;stroke-dasharray:201.06;stroke-dashoffset:201.06;transition:stroke-dashoffset .35s ease}
+#load .ring span{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:500 13px Oswald}
+#lb{display:none}
+
+@media(max-width:600px){.help{grid-template-columns:1fr}#mini{width:150px;height:98px}#msg{font-size:40px}#msg.goal{font-size:72px}}
+</style>
+<link rel="stylesheet" href="./hub.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="hud">
+  <div id="score">
+    <div class="clkbox"><span id="clk">00:00</span><span id="half">전반</span></div>
+    <div class="main">
+      <div class="tm home" style="--c:#c8102e;--c2:#6d0818"><i class="crest">F</i><b id="tn0">FCS</b></div>
+      <div class="scr"><span id="s0">0</span><span id="s1">0</span></div>
+      <div class="tm away" style="--c:#2a4bb0;--c2:#0d1a44"><b id="tn1">ATR</b><i class="crest">R</i></div>
+    </div>
+  </div>
+  <div id="tags"></div>
+  <div id="xh"></div>
+  <div id="arrow"></div>
+  <div id="msg"></div>
+  <div id="prompt"></div>
+  <div id="bars"><div class="bar" id="power"><i></i></div><div class="bar" id="stam"><i></i></div></div>
+  <canvas id="mini" width="460" height="300"></canvas>
+  <div id="fps"></div>
+  <div id="online"></div>
+</div>
+<img id="lobbyBg" alt="" style="position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:4;display:none;pointer-events:none">
+<div id="menu">
+ <div class="fc">
+  <header class="fc-bar">
+    <div class="fc-brand"><img id="clubLogo" alt=""><div><b id="clubName">내 클럽</b><span id="clubOvr">팀 OVR -</span></div></div>
+    <div class="fc-sec"><span class="kq2"><kbd>Q</kbd><kbd>E</kbd></span><b id="secName">홈</b></div><i class="fc-div"></i><nav class="fc-nav" id="fcNav"><button data-p="home" class="on">홈</button><button data-p="play">플레이</button><button data-p="squad">스쿼드</button><button data-p="player">내 선수</button><button data-p="market">이적시장</button><button data-p="store">상점</button><button data-p="sbc">SBC</button><button data-p="obj">목표</button><button data-p="club">클럽</button><button data-p="settings">설정</button></nav>
+    <div class="fc-wallet">
+      <button class="leave" id="leaveBtn" style="display:none">경기 나가기</button>
+      <span id="topDiv"></span>
+      <span class="coins"><i class="ci"></i><span id="mypCoins">0</span></span>
+      <label class="who"><input id="name" maxlength="12" placeholder="선수 이름" value="앙까라"><em>심민성</em></label>
+    </div>
+  </header>
+  <div class="fc-sub" id="fcSub"></div>
+  <main class="fc-main" id="fcMain">
+    <section class="page on" id="pg-home"><div class="fco">
+      <div class="fco-modes">
+        <div class="fco-div" id="heroDiv"></div>
+        <button class="fm main" id="play"><b id="playH">디비전 라이벌스</b><span class="tg2">VS USER</span><span class="tg2">랭크</span><small id="playP"></small></button>
+        <div id="homeDyn" class="fco-list"></div>
+      </div>
+      <div class="fco-ban" id="homeBan"></div>
+      <button class="fco-me" id="homeMe" data-act="go" data-p="player"></button>
+    </div></section>
+    <section class="page" id="pg-play"></section>
+    <section class="page" id="pg-squad"></section>
+    <section class="page" id="cardView"><div class="ph"><div><div class="ph-k">MY PLAYER</div><h1>내 선수</h1></div><div class="ph-r"><span class="coins big"><i class="ci"></i><span id="cvCoins">0</span></span></div></div><div class="cv">
+  <div class="left">
+    <div id="cvCard"></div>
+    <div class="tierInfo" id="tierInfo"></div>
+  </div>
+  <div>
+    <div class="sec"><h3>강화</h3>
+      <div class="enh"><div class="lv"><span id="enhFrom">+0</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span id="enhTo" style="color:var(--acc)">+1</span></div>
+        <div class="meta" id="enhMeta"></div>
+        <button class="btn2 acc" id="enhBtn" style="flex:none;min-width:130px">강화하기</button></div>
+    </div>
+    <div class="sec"><h3>훈련 (능력치 +1)</h3><div class="trn" id="trn"></div></div>
+    <div class="sec"><h3>기록</h3><div class="rec"><span><b id="recM">0</b>경기</span><span><b id="recW">0</b>승</span><span><b id="recG">0</b>골</span></div>
+      <div style="font-size:12px;opacity:.55;margin-top:10px">경기를 끝까지 하면 코인: 참가 150 · 승리 400 · 무승부 150 · 골당 200 (상대가 강할수록 더 많이)</div></div>
+  </div>
+</div></section>
+    <section class="page" id="pg-market"></section>
+    <section class="page" id="pg-store"></section>
+    <section class="page" id="pg-sbc"></section>
+    <section class="page" id="pg-obj"></section>
+    <section class="page" id="pg-club">
+      <div class="kv cl-rec" id="clubRec" hidden></div>
+      <div id="clubBody"></div>
+    </section>
+    <section class="page" id="pg-celeb"></section>
+    <section class="page" id="pg-team">
+      <div class="tm">
+        <aside class="tm-prev">
+          <label class="logoUp" for="logoIn"><img id="sqLogo" alt=""><span>로고 사진 올리기</span></label><input id="logoIn" type="file" accept="image/*" hidden>
+          <h2 id="tmName">내 클럽</h2><p id="tmSub" class="mut"></p>
+          <div class="kv tm-rec" id="tmRec"></div>
+        </aside>
+        <div class="tm-form">
+          <div class="tm-sec"><h4>구단 정보</h4>
+            <label class="tm-row"><span>구단 이름</span><input id="clubNameIn" maxlength="18" placeholder="클럽 이름"></label>
+            <label class="tm-row"><span>약자 (3글자)</span><input id="clubCodeIn" maxlength="3" placeholder="MYC"></label>
+            <label class="tm-row"><span>감독 · 내 선수 이름</span><div class="tm-nm"><input id="tmMgr" maxlength="12" placeholder="선수 이름"><em>심민성</em></div></label>
+          </div>
+          <div class="tm-sec"><h4>엠블럼</h4>
+            <div class="tm-row"><span>바탕 색</span><div class="sw" id="tmC1"></div></div>
+            <div class="tm-row"><span>테두리 · 글자 색</span><div class="sw" id="tmC2"></div></div>
+            <div class="tm-row"><span>로고</span><div class="tm-btns"><label class="btn" for="logoIn">사진으로 바꾸기</label><button class="btn" data-act="logoreset">기본 엠블럼 쓰기</button></div></div>
+          </div>
+          <div class="tm-sec"><h4>구단 기록</h4><div class="kv tm-rec2" id="tmRec2"></div></div>
+        </div>
+      </div>
+    </section>
+    <section class="page" id="pg-settings">
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1></div></div>
+      <div class="set-grid">
+        <div class="panel"><h4>그래픽 · 경기</h4>
+          <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>
+          <div class="row"><label>시간</label><div class="seg" id="timeofday"><button data-v="day" class="on">낮</button><button data-v="night">야간</button></div></div>
+          <div class="row"><label>하프 길이</label><div class="seg" id="halflen"><button data-v="120">2분</button><button data-v="240" class="on">4분</button><button data-v="420">7분</button></div></div>
+        </div>
+        <div class="panel"><h4>조작</h4><p class="mut">키보드 · 마우스 조작을 확인하세요.</p><button class="btn acc" id="ctrlBtn">조작법 보기</button></div>
+      </div>
+    </section>
+  </main>
+  <footer class="fc-bot" id="fcBot">
+    <button data-p="home">홈</button><button data-p="squad">선수 등록</button><button data-p="obj">도전 과제</button><button data-p="club">라커룸</button><button data-p="team">구단 설정</button><button data-p="celeb">세리머니</button><button data-p="market">이적시장</button><button data-p="player">선수 강화</button><button data-p="sbc">SBC</button><button data-p="store">상점</button>
+    <span class="sp"></span><span id="hintR"></span>
+    <button class="ib" data-p="obj" title="보상함"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>
+    <button class="ib" data-p="settings" title="설정"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  </footer>
+ </div>
+</div>
+<!-- 온라인: 방 목록 (FC 26 화면 구성) -->
+<div id="roomsView" class="ov fcov mxv"><div class="mx">
+  <header class="mx-top"><button class="mx-bk" id="rmClose"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>뒤로</button><div class="mx-tt"><b id="rmTitle">온라인 매치</b><span id="rmTag">온라인 · 친구와 대결</span></div><div class="mx-me" id="rmMe"></div></header>
+  <div class="mx-body">
+    <section class="mx-l">
+      <div class="mx-hero"><div><small>MATCH</small><p id="rmDesc">열려 있는 방에 들어가거나 새 방을 만들어 친구를 기다리세요.</p></div><div class="mx-live"><i></i>실시간 방 목록</div></div>
+      <div class="mx-th"><span>방식</span><span>방 제목</span><span>방장</span><span>인원</span><span>상태</span><span></span></div>
+      <div class="mx-list" id="rmList"><div class="rm-empty">불러오는 중…</div></div>
+    </section>
+    <aside class="mx-r">
+      <div class="mx-box"><h4>방 만들기</h4>
+        <label class="mx-lb">방 제목<input id="rmName" maxlength="20" placeholder="방 제목"></label>
+        <div class="mx-lb">경기 방식<div class="mx-kind" id="rmKind"><button data-v="11" class="on"><b>11 VS 11</b><small>빈 자리는 내 스쿼드 선수</small></button><button data-v="1v1"><b>1 VS 1</b><small>공격수 대결 · 골키퍼 포함</small></button></div></div>
+        <button class="mx-go" id="rmCreate">방 만들기</button>
+      </div>
+      <p class="rm-note">방을 만들면 대기실에서 친구를 기다려요. 양 팀에 사람이 모이면 방장이 경기를 시작해요.</p>
+    </aside>
+  </div>
+  <footer class="fc-hint"><span><i class="gb">A</i> 참가</span><span><i class="gb">B</i> 뒤로</span><span class="sp"></span><span class="hub-l">STADIUM HUB</span></footer>
+</div></div>
+<!-- 온라인: 대기실 (경기 전 로비) -->
+<div id="waitView" class="ov fcov mxv wtv2"><div class="mx">
+  <header class="mx-top"><button class="mx-bk" id="wtLeave"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>방 나가기</button><div class="mx-tt"><b id="wtName">방</b><span id="wtKind">11 VS 11</span></div><div class="wt-msg" id="wtMsg"></div></header>
+  <div class="lu">
+    <div class="lu-side home"><div class="lu-h" id="wtHomeH"></div><div class="lu-pitch"><div class="lu-pf"></div><div class="lu-sl" id="wtHome"></div></div><div class="lu-f" id="wtHomeF"></div></div>
+    <div class="lu-vs">VS</div>
+    <div class="lu-side away"><div class="lu-h" id="wtAwayH"></div><div class="lu-pitch"><div class="lu-pf"></div><div class="lu-sl" id="wtAway"></div></div><div class="lu-f" id="wtAwayF"></div></div>
+  </div>
+  <footer class="lu-bar"><span><i class="gb">X</i> 팀 바꾸기</span><span><i class="gb">B</i> 나가기</span><span class="sp"></span><button class="mx-sub" id="wtSwap">팀 바꾸기</button><button class="mx-go" id="wtStart">경기 시작</button></footer>
+</div></div>
+<div id="packOpen" class="ov po2"><div class="po-bg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="po-burst"></div><div class="po-smoke"></div>
+  <div class="po-top"><b id="poTitle">선수팩 개봉</b><span id="poCount"></span></div>
+  <div class="po-pack" id="poPack"></div><div class="po-walk" id="poWalk"></div><div class="po-feat" id="poFeat"></div>
+  <div class="po-res"><h4>획득한 선수</h4><div class="po-cards" id="poCards"></div></div>
+  <div class="po-skip" id="poSkip">클릭하면 건너뛰기</div><button class="btn2 acc" id="poDone">클럽에 추가</button></div>
+<!-- 경기 전 중계 화면 -->
+<div id="bcast"><div class="bc-bar"></div><div class="bc-stage" id="bcStage"></div><div class="bc-skip">클릭하면 건너뛰기</div></div>
+<div class="enhRes" id="enhRes"></div>
+<div id="toasts"></div>
+<div id="ctrls"><div class="card"><h3>조작법</h3>
+    <div class="help">
+      <span><kbd>W A S D</kbd> 이동 · <kbd>Shift</kbd> 전력질주 · <kbd>X</kbd> 걷기</span>
+      <span><kbd>마우스</kbd> 시선 (발밑 보려면 아래로)</span>
+      <span><kbd>좌클릭</kbd> 누르고 떼기 = 슛 (세기)</span>
+      <span><kbd>우클릭</kbd> 패스 · <kbd>F</kbd> 로빙/크로스</span>
+      <span><kbd>Z</kbd> 누르고 떼기 = 감아차기 (골대 안쪽으로 크게 휨 · <kbd>A</kbd>/<kbd>D</kbd> 로 방향)</span>
+      <span><kbd>Space</kbd> 헤딩 · <kbd>C</kbd> 태클(런지)</span>
+      <span><kbd>E</kbd> 태클 · <kbd>Q</kbd> 패스 달라고 외치기</span>
+      <span><kbd>Esc</kbd> 메뉴 · <kbd>V</kbd> 1인칭/3인칭 · <kbd>Tab</kbd> 이름표</span>
+    </div>
+    <div style="font-size:11px;opacity:.45;margin-top:14px">경기장: "Modern Stadium" by Razny (Sketchfab Standard License) · 선수/애니메이션: Mixamo · 공: BlenderKit · 잔디: PBRPX (CC0) · 하늘: Poly Haven (CC0)</div><button class="close" id="ctrlClose">확인</button></div></div>
+<div id="load"><i id="lb"></i>
+  <div class="lbar">
+    <div class="tip"><svg class="ic" viewBox="0 0 24 24" aria-label="팁"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="11" x2="12" y2="17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.4" r="1.3" fill="currentColor"/></svg><p id="tipText">스페이스바를 누르면 헤딩! 공이 머리 높이로 올 때 타이밍을 맞추세요.</p></div>
+    <div class="ring"><svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="32"/><circle class="fg" id="ringFg" cx="38" cy="38" r="32"/></svg><span id="ringPct">0%</span></div>
+  </div>
+</div>
+<script>
+(() => {
+  const tips = [
+    '스페이스바를 누르면 헤딩! 공이 머리 높이로 올 때 타이밍을 맞추세요.',
+    '공이 발 앞에 있을 때 차야 제대로 맞습니다. 너무 멀면 헛발질!',
+    'C 키는 태클. 뻗은 발이 공에 먼저 닿으면 공을 뺏고, 사람이 먼저면 파울이에요.',
+    '높이 뜬 공에 슛을 하면 오버헤드킥이 나올 수 있어요.',
+    '강하게 찬 슛은 골망을 깊게 밀고 들어갑니다.',
+    '달리면서 드리블하면 공을 앞으로 툭툭 치고 나가요. 멈추면 발밑에 세웁니다.',
+    '키퍼는 손이 닿는 거리 안의 공만 잡을 수 있어요. 구석을 노리세요!',
+    '친구와 같은 와이파이에 있으면 같이 멀티플레이를 할 수 있어요.',
+  ];
+  let i = Math.floor(Math.random() * tips.length);
+  const el = document.getElementById('tipText'); el.textContent = tips[i];
+  const t = setInterval(() => {
+    const ld = document.getElementById('load');
+    if (!ld || ld.style.display === 'none') { clearInterval(t); return; }
+    el.classList.add('out');
+    setTimeout(() => { i = (i + 1) % tips.length; el.textContent = tips[i]; el.classList.remove('out'); }, 450);
+  }, 4200);
+})();
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
