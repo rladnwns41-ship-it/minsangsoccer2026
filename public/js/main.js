@@ -519,9 +519,32 @@ async function openRooms() {
   if (roomsUnsub) roomsUnsub();
   roomsUnsub = N.watchRooms((list, err) => {
     if (!list) { $('rmList').innerHTML = `<div class="rm-empty">방 목록을 못 불러왔어요 (${err && err.code || '권한'})</div>`; return; }
-    $('rmList').innerHTML = list.length ? list.map(r => `<div class="rm-item"><span class="k${r.kind === '1v1' ? ' k1' : ''}">${r.kind === '1v1' ? '1 VS 1' : '11 VS 11'}</span><b class="t">${String(r.name || '').replace(/</g, '')}</b><span class="h">${String(r.hostName || '').replace(/</g, '')}</span><span class="n">${r.n}<small> / ${r.kind === '1v1' ? 2 : 22}</small></span><span class="st${r.state === 'play' ? ' on' : ''}">${r.state === 'play' ? '경기 중' : '대기 중'}</span><button class="mx-join" data-room="${r.id}" ${r.kind === '1v1' && r.n >= 2 ? 'disabled' : ''}>참가</button></div>`).join('') : '<div class="rm-empty"><b>열린 방이 없어요</b>오른쪽에서 방을 만들고 친구를 불러 보세요</div>';
+    lastRooms = list; drawRooms();
   });
 }
+// 방 목록: FC 온라인 친선경기처럼 방 카드 2줄 + 위쪽 필터(전체/대기 중/11 VS 11/1 VS 1) + 아래 빠른 입장
+let lastRooms = [], rmFilter = 'all';
+function drawRooms() {
+  const e = (v) => String(v == null ? '' : v).replace(/[<&"]/g, '');
+  const full = (r) => r.kind === '1v1' ? r.n >= 2 : r.n >= 22;
+  const list = lastRooms.filter(r => rmFilter === 'all' || (rmFilter === 'wait' ? r.state !== 'play' : rmFilter === '1v1' ? r.kind === '1v1' : r.kind !== '1v1'));
+  $$('#rmTabs button').forEach(b => { b.classList.toggle('on', b.dataset.f === rmFilter); const c = b.querySelector('em'); if (c) c.textContent = lastRooms.filter(r => b.dataset.f === 'all' || (b.dataset.f === 'wait' ? r.state !== 'play' : b.dataset.f === '1v1' ? r.kind === '1v1' : r.kind !== '1v1')).length; });
+  $('rmCount').textContent = `방 ${lastRooms.length}개 · 대기 중 ${lastRooms.filter(r => r.state !== 'play').length}개`;
+  $('rmList').innerHTML = list.length ? list.map((r, k) => {
+    const one = r.kind === '1v1', max = one ? 2 : 22, play = r.state === 'play', lock = one && r.n >= 2;
+    return `<div class="rc${play ? ' play' : ''}${lock ? ' full' : ''}">
+      <div class="rc-no">${String(k + 1).padStart(3, '0')}</div>
+      <div class="rc-main"><div class="rc-top"><span class="k${one ? ' k1' : ''}">${one ? '1 VS 1' : '11 VS 11'}</span><span class="st${play ? ' on' : ''}">${play ? '경기 중' : '대기 중'}</span></div>
+        <b class="t">${e(r.name) || '이름 없는 방'}</b>
+        <div class="rc-host"><i>${e(r.hostName).slice(0, 1) || '?'}</i><span>${e(r.hostName)}</span></div></div>
+      <div class="rc-side"><div class="rc-n"><b>${r.n}</b><small>/ ${max}</small></div><div class="rc-bar"><i style="width:${Math.min(100, r.n / max * 100)}%"></i></div>
+        <button class="mx-join" data-room="${e(r.id)}" ${lock ? 'disabled' : ''}>${lock ? '꽉 참' : play ? '관전 참가' : '참가'}</button></div></div>`;
+  }).join('') : `<div class="rm-empty"><b>${lastRooms.length ? '조건에 맞는 방이 없어요' : '열린 방이 없어요'}</b>오른쪽에서 방을 만들고 친구를 불러 보세요</div>`;
+}
+$$('#rmTabs button').forEach(b => b.addEventListener('click', () => { rmFilter = b.dataset.f; drawRooms(); }));
+$('rmQuick').addEventListener('click', () => { const r = lastRooms.find(x => x.state !== 'play' && !(x.kind === '1v1' && x.n >= 2)); const btn = r && $('rmList').querySelector(`button[data-room="${CSS.escape(r.id)}"]`); if (btn) btn.click(); else hub && hub.toast('들어갈 수 있는 방이 없어요. 방을 만들어 보세요', 'bad'); });
+$('rmRefresh').addEventListener('click', () => drawRooms());
+window.__rooms = (l) => { lastRooms = l; drawRooms(); }; // 화면 확인용
 $('rmClose').addEventListener('click', () => { ov('roomsView', false); if (roomsUnsub) { roomsUnsub(); roomsUnsub = null; } });
 $$('#rmKind button').forEach(b => b.addEventListener('click', () => $$('#rmKind button').forEach(x => x.classList.toggle('on', x === b))));
 $('rmCreate').addEventListener('click', async () => {
@@ -1374,7 +1397,7 @@ const gfx = (() => {
   st.textContent = `#lt{position:fixed;left:6vw;bottom:9vh;display:flex;align-items:stretch;font-family:Oswald,"Arial Narrow",sans-serif;color:#fff;transform:translateX(-160%);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.2,1),opacity .3s;z-index:30;filter:drop-shadow(0 10px 28px rgba(0,0,0,.55))}
 #lt.on{transform:none;opacity:1}#lt .bar{width:10px;background:var(--tc,#c8102e)}#lt .num{display:grid;place-items:center;min-width:86px;font-size:52px;font-weight:700;background:linear-gradient(180deg,#fff,#d9dee6);color:#0b1220}
 #lt .txt{padding:10px 26px 10px 20px;background:linear-gradient(180deg,rgba(20,26,38,.95),rgba(8,11,18,.95))}#lt .k{font-size:15px;letter-spacing:.32em;color:#d4ff00}#lt .n{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.05}#lt .s{font-size:14px;letter-spacing:.14em;opacity:.7;font-family:"Noto Sans KR",sans-serif}
-#rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a;animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}
+#rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a}#rp.on i{animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}
 #wipe{position:fixed;inset:0;z-index:31;pointer-events:none;background:linear-gradient(100deg,transparent 0 35%,#d4ff00 35% 45%,#0b1220 45% 100%);transform:translateX(-110%)}#wipe.go{animation:wipe .7s cubic-bezier(.6,0,.3,1)}@keyframes wipe{0%{transform:translateX(-110%)}50%{transform:translateX(-25%)}100%{transform:translateX(110%)}}
 .lbx #msg,.lbx #mini,.lbx #minimap,.lbx #power,.lbx #hint,.lbx #tip,.lbx .hud{opacity:0!important}
 .lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29}.lbx::before{top:0}.lbx::after{bottom:0}`;

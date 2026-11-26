@@ -377,8 +377,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   <div class="mx-body">
     <section class="mx-l">
       <div class="mx-hero"><div><small>MATCH</small><p id="rmDesc">열려 있는 방에 들어가거나 새 방을 만들어 친구를 기다리세요.</p></div><div class="mx-live"><i></i>실시간 방 목록</div></div>
-      <div class="mx-th"><span>방식</span><span>방 제목</span><span>방장</span><span>인원</span><span>상태</span><span></span></div>
-      <div class="mx-list" id="rmList"><div class="rm-empty">불러오는 중…</div></div>
+      <div class="rm-tabs" id="rmTabs"><button data-f="all" class="on">전체 <em>0</em></button><button data-f="wait">대기 중 <em>0</em></button><button data-f="11">11 VS 11 <em>0</em></button><button data-f="1v1">1 VS 1 <em>0</em></button><span class="sp"></span><span class="rm-count" id="rmCount"></span></div>
+      <div class="mx-list rc-grid" id="rmList"><div class="rm-empty">불러오는 중…</div></div>
+      <div class="rm-act"><button class="mx-sub" id="rmRefresh">새로고침</button><span class="sp"></span><button class="mx-go" id="rmQuick">빠른 입장</button></div>
     </section>
     <aside class="mx-r">
       <div class="mx-box"><h4>방 만들기</h4>
