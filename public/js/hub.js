@@ -148,7 +148,7 @@ const PAGES = {
           <div class="g r"><small>총 급여</small><b>${payT}<em class="cap"> / 250</em></b></div>
           <div class="g r"><small>팀 OVR</small><b>${career.teamOvr(nm)}</b></div>
         </div>
-        <div class="pitch2"><div class="pf"></div>${sq.map((c, i) => `<div class="slot2${i === st.sel ? ' sel' : ''}${i === ME_SLOT ? ' me' : ''}" data-act="slot" data-i="${i}" style="left:${(50 + (XY[i][0] - 50) * (0.62 + 0.3 * XY[i][1] / 100)).toFixed(1)}%;top:${(12 + (XY[i][1] - 10) / 80 * 76).toFixed(1)}%">${cardHTML(c, { xs: true })}<div class="sl-b"><span class="sp${ch.inPos[i] ? '' : ' off'}">${SLOT_POS[i]}</span>${chemDia(ch.per[i])}</div><div class="sl-n">${esc(smName(c.name))}</div></div>`).join('')}
+        <div class="pitch2"><div class="pf"></div>${sq.map((c, i) => `<div class="slot2${i === st.sel ? ' sel' : ''}${i === ME_SLOT ? ' me' : ''}" data-act="slot" data-i="${i}" style="left:${(50 + (XY[i][0] - 50) * (0.62 + 0.3 * XY[i][1] / 100)).toFixed(1)}%;top:${(29 + (XY[i][1] - 15) / 73 * 57).toFixed(1)}%">${cardHTML(c, { xs: true })}<div class="sl-b"><span class="sp${ch.inPos[i] ? '' : ' off'}">${SLOT_POS[i]}</span>${chemDia(ch.per[i])}</div><div class="sl-n">${esc(smName(c.name))}</div></div>`).join('')}
           <button class="btn sqauto" data-act="autobuild">${IC.refresh}자동 편성</button></div>
         <div class="sqm-bot">
           <div class="mg"><img src="${myLogo()}" alt=""><div><small>감독</small><b>${esc(smName(nm))}</b></div></div>

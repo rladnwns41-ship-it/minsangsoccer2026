@@ -1318,3 +1318,6 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .dd-o:hover{background:#23262d;color:#fff}
 .dd-o.on{color:#2fd36b;background:rgba(47,211,107,.08)}.dd-o.on svg{opacity:1}
 .dd-l::-webkit-scrollbar{width:6px}.dd-l::-webkit-scrollbar-thumb{background:#3a3e47;border-radius:3px}
+
+/* 스쿼드 경기장: 맨 위 공격수 카드까지 잔디 안에 들어오게 경기장을 위로 넓힘 */
+.sqm .pitch2 .pf{top:2%!important;bottom:1%!important;transform:perspective(1400px) rotateX(16deg)!important}
