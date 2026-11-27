@@ -975,7 +975,7 @@ function buildGoalAsset(group, side, asset, g) {
   });
   g.add(m);
   // 얇은 육각 그물 (실 두께 약 4 mm, 눈 12 cm) — 위·뒤·양옆, 가운데가 살짝 처짐
-  netMat.alphaMap = hexNetTexture(); netMat.alphaTest = 0.03; netMat.transparent = true; netMat.depthWrite = false; netMat.color.set(0xeceeea); // 반투명: 멀리선 실이 옅게 섞여 보임 (깜빡임 없음)
+  netMat.alphaMap = hexNetTexture(); netMat.alphaTest = 0.03; netMat.transparent = true; netMat.depthWrite = false; netMat.color.set(0xffffff); netMat.emissive = new THREE.Color(0x3a3d40); // 그늘진 골대 안에서도 그물이 하얗게 보이게 // 반투명: 멀리선 실이 옅게 섞여 보임 (깜빡임 없음)
   const gx = side * PITCH.HL, H = PITCH.GOAL_H - 0.02, HW = PITCH.GOAL_HW, D = PITCH.GOAL_D - 0.02, MS = 0.12;
   const panel = (nu, nv, lu, lv, fn) => {
     const pos = [], uv = [], idx = [];
@@ -995,7 +995,7 @@ function hexNetTexture() {
   // 육각 그물 한 칸(가로 1, 세로 √3) 을 타일로. 실은 가늘게
   const W = 128, Hh = Math.round(128 * Math.sqrt(3));
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
-  g.clearRect(0, 0, W, Hh); g.strokeStyle = '#fff'; g.lineWidth = 8; g.lineCap = 'round';
+  g.clearRect(0, 0, W, Hh); g.strokeStyle = '#fff'; g.lineWidth = 15; g.lineCap = 'round'; // 실을 굵게: 예전엔 멀리서 그물이 거의 안 보여서 공이 그물을 밀고 들어가는 게 안 보였음
   const s = W / 2, h = Hh / 2;
   const seg = (a, b, c2, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); };
   seg(s * 0.5, 0, s * 1.5, 0); seg(s * 0.5, Hh, s * 1.5, Hh);

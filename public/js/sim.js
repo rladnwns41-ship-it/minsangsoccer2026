@@ -422,6 +422,13 @@ export class Sim {
     return true;
   }
 
+  // 기권(몰수): 한 팀의 사람이 모두 나감 → 남은 팀 승리 (최소 3:0, 이미 더 크게 이기고 있으면 그 점수)
+  forfeit(leftTeam) {
+    const m = this.m; if (m.phase === 'fulltime') return;
+    const w = 1 - leftTeam; m.score[w] = Math.max(m.score[w], m.score[leftTeam] + 3);
+    m.phase = 'fulltime'; m.phaseT = 0; m.forfeit = leftTeam; m.msg = '기권승';
+    this.emit({ type: 'whistle', n: 3 }); this.emit({ type: 'fulltime' }); this.emit({ type: 'forfeit', team: leftTeam }); // 기권 안내가 경기 종료 문구 위에 뜨도록 나중에
+  }
   // 몸에 걸려 넘어짐 (반칙 판정과 별개): 밀려난 방향으로 고꾸라짐
   trip(vic, by, sev) {
     if (vic.downT > 0 || vic.off) return;
@@ -1132,6 +1139,9 @@ export class Sim {
       const t = this.bestPassTarget(p) || this.teamPlayers(p.team).find(q => q.role === 'DF');
       if (t) p.yaw += angDiff(Math.atan2(t.x - p.x, t.z - p.z), p.yaw) * Math.min(1, dt * 5);
       if (p.holdT > 1.8 && t) { const dist = len2(t.x - p.x, t.z - p.z); this.kick(p, dist > 20 ? 'lob' : 'throw', 0.7, 0, t); p.noCtrl = 0.8; }
+      else if (p.holdT > 1.8) { // 패스할 동료가 없음(1대1·훈련장): 앞쪽 빈 곳으로 길게 차 줌 (예전엔 공을 계속 들고만 있었음)
+        const tgt = { x: p.x + d * (28 + this.rand() * 10), z: (this.rand() - 0.5) * 24 }; p.yaw = Math.atan2(tgt.x - p.x, tgt.z - p.z);
+        this.kick(p, 'lob', 0.75, 0, tgt); p.noCtrl = 0.8; }
       return;
     }
     // 슛 예측

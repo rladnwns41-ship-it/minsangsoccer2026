@@ -641,7 +641,7 @@ window.__drawLineup = drawLineup; // 화면 확인용
 function enterWait() {
   ov('roomsView', false); if (roomsUnsub) { roomsUnsub(); roomsUnsub = null; } ov('waitView', true); lastRoomState = 'wait';
   roomUnsub = NET.watchRoom((r) => {
-    if (!r) { leaveMatch('방이 닫혔어요'); return; }
+    if (!r) { leaveMatch(lastRoomState === 'play' ? '방장이 나가서 경기가 끝났어요 (기권승)' : '방이 닫혔어요'); return; }
     const ps = Object.entries(r.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
     drawLineup(r, ps, NET.uid);
     const cnt = [ps.filter(([, p]) => !p.team).length, ps.filter(([, p]) => p.team).length], cap = kindSlots(r.kind).length;
@@ -721,6 +721,7 @@ function startHostMatch(r) {
   view = sim; mode = 'solo'; myId = NET.uid; hosting = true; hostEvents = []; pubAcc = 0;
   const ps = r.players || {};
   for (const [u, p] of Object.entries(ps).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK'))) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos);
+  startTeams = [0, 1].map(t => Object.values(ps).filter(p => (p.team ? 1 : 0) === t).length);
   myIdx = sim.humanIndex(myId);
   NET.hostListen((u, d) => sim.setHumanState(u, d), (u, a) => sim.humanAction(u, a));
   myGoals = 0; rewarded = false; rebuildNames();
@@ -732,7 +733,13 @@ function syncRemoteHumans(r) {
   const ps = r.players || {};
   for (const [u, p] of Object.entries(ps)) if (sim.humanIndex(u) < 0) { sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos); rebuildNames(); }
   for (const pl of sim.players) if (pl.human && !ps[pl.human]) { sim.removeHuman(pl.human); rebuildNames(); }
+  // 상대가 나가면 기권승: 시작할 때 사람이 있던 팀에 사람이 하나도 안 남았고, 다른 팀엔 남아 있으면
+  if (!sim.m.forfeit && sim.m.phase !== 'fulltime' && startTeams) {
+    const now = [0, 1].map(t => Object.values(ps).filter(p => (p.team ? 1 : 0) === t).length);
+    for (const t of [0, 1]) if (startTeams[t] > 0 && now[t] === 0 && now[1 - t] > 0) { sim.forfeit(t); break; }
+  }
 }
+let startTeams = null; // 경기 시작 때 팀별 사람 수 (기권 판정용)
 function hostPublishTick(dt) {
   pubAcc += dt; if (pubAcc < 1 / 15) return; pubAcc = 0;
   const list = Object.values((NET.room.data || {}).players || {}).map(p => ({ name: p.name, team: p.team ? 1 : 0 }));
@@ -794,6 +801,7 @@ const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint'
 addEventListener('keydown', (e) => {
   if (bcast.on && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); endBroadcast(); return; }
   if (mode === 'menu') return;
+  if (e.code === 'KeyB' && mode === 'solo' && sim.mode === 'train') { e.preventDefault(); exitTraining(); return; } // 훈련장 나가기
   if (spAim() && (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyW' || e.code === 'KeyS')) { // 조준 모드: 이동 대신 회전 조절
     e.preventDefault(); if (!e.repeat && (e.code === 'KeyA' || e.code === 'KeyD')) spCurve = Math.max(-1.6, Math.min(1.6, Math.round((spCurve + (e.code === 'KeyA' ? 0.4 : -0.4)) * 10) / 10)); return;
   }
@@ -1033,6 +1041,7 @@ function handleEvent(e) {
     }
     case 'trainReset': cutFade(); break;
     case 'halftime': showMsg('하프타임', '', 5); break;
+    case 'forfeit': { const myT = myIdx >= 0 && view.players[myIdx] ? view.players[myIdx].team : -1; showMsg(myT >= 0 && myT !== e.team ? '기권승!<small>상대가 경기를 나갔어요</small>' : '기권<small>팀원이 모두 나갔어요</small>', 'goal', 4); break; }
     case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]} · R 키로 다시 시작</small>`, '', 999); break;
   }
 }
@@ -1774,14 +1783,16 @@ function updateCamera(dt) {
 
 // 훈련장 HUD: 위쪽 가운데 기록판 (골 · 슈팅 · 성공률 · 선방)
 const trHud = document.createElement('div'); trHud.id = 'trHud';
-trHud.innerHTML = '<div class="tk">TRAINING<b>훈련장</b></div><div class="tv"><span><b id="trG">0</b>골</span><span><b id="trS">0</b>슈팅</span><span><b id="trP">0%</b>성공률</span><span><b id="trV">0</b>선방당함</span></div><div class="th">결과가 나오면 공이 다음 자리에 다시 놓여요 · <kbd>Esc</kbd> 메뉴</div>';
+trHud.innerHTML = '<div class="tk">TRAINING<b>훈련장</b></div><div class="tv"><span><b id="trG">0</b>골</span><span><b id="trS">0</b>슈팅</span><span><b id="trP">0%</b>성공률</span><span><b id="trV">0</b>선방당함</span></div><div class="th">결과가 나오면 공이 다음 자리에 다시 놓여요 · <kbd>B</kbd> 훈련장 나가기</div><button class="tx" id="trExit">나가기</button>';
 const trSt = document.createElement('style');
 trSt.textContent = `#trHud{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:18px;padding:8px 18px 8px 8px;background:linear-gradient(90deg,rgba(10,12,18,.92),rgba(22,25,33,.88));border-radius:8px;color:#fff;font-family:'Noto Sans KR',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 #trHud .tk{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;border-radius:6px;background:linear-gradient(135deg,#3fd9cf,#2a8fd8);color:#04141a;font:800 10px Oswald,sans-serif;letter-spacing:.18em}#trHud .tk b{font:900 17px 'Noto Sans KR';letter-spacing:0}
 #trHud .tv{display:flex;gap:16px}#trHud .tv span{display:flex;flex-direction:column;align-items:center;font-size:11px;color:#9aa3b2;min-width:46px}#trHud .tv b{font:700 22px/1.1 Oswald,sans-serif;color:#fff}
-#trHud .th{font-size:11px;color:#8b93a1;max-width:170px;line-height:1.4}#trHud kbd{background:#2b303b;border-radius:3px;padding:0 4px;color:#fff;font-size:10px}
+#trHud .th{font-size:11px;color:#8b93a1;max-width:170px;line-height:1.4}#trHud .tx{white-space:nowrap;margin-left:4px;padding:8px 14px;border:0;border-radius:5px;background:#2b303b;color:#fff;font:700 13px 'Noto Sans KR';cursor:pointer;pointer-events:auto}#trHud .tx:hover{background:#c8102e}#trHud kbd{background:#2b303b;border-radius:3px;padding:0 4px;color:#fff;font-size:10px}
 body.train #score{display:none}body.train #trHud{display:flex}`;
 document.head.appendChild(trSt); document.body.appendChild(trHud);
+function exitTraining() { if (!(mode === 'solo' && sim.mode === 'train')) return; try { document.exitPointerLock(); } catch {} mode = 'menu'; view = sim; myIdx = -1; me = null; document.body.classList.remove('train'); showMenu(); }
+trHud.querySelector('#trExit').addEventListener('click', exitTraining);
 let trKey = '';
 function updateTrain() {
   const on = mode === 'solo' && sim.mode === 'train'; document.body.classList.toggle('train', on); if (!on) return;
