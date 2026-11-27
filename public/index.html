@@ -337,10 +337,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
           <div class="kv tm-rec" id="tmRec"></div>
         </aside>
         <div class="tm-form">
-          <div class="tm-sec"><h4>구단 정보</h4>
-            <label class="tm-row"><span>구단 이름</span><input id="clubNameIn" maxlength="18" placeholder="클럽 이름"></label>
-            <label class="tm-row"><span>약자 (3글자)</span><input id="clubCodeIn" maxlength="3" placeholder="MYC"></label>
-            <label class="tm-row"><span>감독 · 내 선수 이름</span><div class="tm-nm"><input id="tmMgr" maxlength="12" placeholder="선수 이름"><em>심민성</em></div></label>
+          <div class="tm-sec tmf"><h4>구단 정보<em class="tm-saved" id="tmSaved"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>자동 저장됨</em></h4>
+            <div class="tf"><label class="tf-l" for="clubNameIn"><b>구단 이름</b><small>로비 · 방 목록 · 경기 화면에 보여요</small></label>
+              <div class="tf-in"><input id="clubNameIn" maxlength="18" placeholder="클럽 이름을 입력하세요" autocomplete="off" spellcheck="false"><button type="button" class="tf-x" data-clear="clubNameIn" aria-label="지우기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><span class="tf-c" data-for="clubNameIn">0/18</span></div></div>
+            <div class="tf"><label class="tf-l" for="clubCodeIn"><b>약자</b><small>엠블럼에 들어가는 3글자 (영문 · 숫자 · 한글)</small></label>
+              <div class="tf-in code"><input id="clubCodeIn" maxlength="3" placeholder="MYC" autocomplete="off" spellcheck="false"><span class="tf-c" data-for="clubCodeIn">0/3</span></div></div>
+            <div class="tf"><label class="tf-l" for="tmMgr"><b>감독 · 내 선수 이름</b><small>이름 뒤에는 항상 ‘심민성’이 붙어요</small></label>
+              <div class="tf-in sfx"><input id="tmMgr" maxlength="12" placeholder="선수 이름" autocomplete="off" spellcheck="false"><span class="tf-sfx">심민성</span><span class="tf-c" data-for="tmMgr">0/12</span></div></div>
           </div>
           <div class="tm-sec"><h4>엠블럼</h4>
             <div class="tm-row"><span>바탕 색</span><div class="sw" id="tmC1"></div></div>

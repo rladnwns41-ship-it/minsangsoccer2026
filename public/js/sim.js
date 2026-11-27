@@ -194,13 +194,32 @@ export class Sim {
     if (Array.isArray(opts.squads)) for (let t = 0; t < 2; t++) { const sq = opts.squads[t]; if (!Array.isArray(sq)) continue;
       this.players.filter(p => p.team === t).forEach((p, k) => { const c = sq[k]; if (!c) return; if (c.name) p.name = String(c.name).slice(0, 14); setStats(p, c.stats); }); }
     // 1대1 모드: 팀마다 골키퍼 + 9번 공격수만 남김 (나머지는 경기장에 없음)
-    this.mode = opts.mode === '1v1' ? '1v1' : '11';
+    this.mode = opts.mode === '1v1' ? '1v1' : opts.mode === 'train' ? 'train' : '11';
     if (this.mode === '1v1') for (const p of this.players) if (p.role !== 'GK' && p.num !== 9) { p.gone = true; p.x = 0; p.z = -80; }
+    // 훈련장: 나(우리 팀 9번)와 상대 골키퍼만. 시계·하프·세트피스·반칙 없음, 골/아웃/선방이면 공이 바로 다시 놓임
+    if (this.mode === 'train') for (const p of this.players) if (!(p.team === 0 && p.num === 9) && !(p.team === 1 && p.role === 'GK')) { p.gone = true; p.x = 0; p.z = -80; }
+    this.train = { goals: 0, shots: 0, saves: 0, resetT: 0, heldT: 0, spot: 0 };
     this.ball = { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, lastTouch: -1, lastTeam: 0, inGoal: false };
     this.ref = { x: -6, z: -10, yaw: 0, vx: 0, vz: 0, card: 0, cardT: 0, cardTarget: -1, point: 0, whistleT: 9 };
     this.lines = [{ x: 0, z: PITCH.HW + 1.2, flag: 0, vx: 0 }, { x: 0, z: -PITCH.HW - 1.2, flag: 0, vx: 0 }];
     this.m = { phase: 'kickoff', phaseT: 0, score: [0, 0], clock: 0, half: 1, kickTeam: 0, sp: null, lastGoal: null, msg: '' };
     this.setupKickoff(0, true);
+    if (this.mode === 'train') this.trainReset(true);
+  }
+
+  // 훈련장: 공을 공격 3분의 1 지역의 여러 자리(정면·좌우·박스 모서리·먼 거리)에 차례로 놓고, 내 선수를 공 바로 뒤로
+  trainReset(first) {
+    const T = this.train, b = this.ball, P = PITCH, m = this.m, d = this.dir(0);
+    const SPOTS = [[20, 0], [17, -9], [17, 9], [26, 0], [22, -14], [22, 14], [12, -4], [30, 6]];
+    const [dx, z] = SPOTS[T.spot++ % SPOTS.length];
+    const x = d * (P.HL - dx);
+    Object.assign(b, { x, y: BALL_R, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, lastTouch: -1, inGoal: false });
+    const me = this.players.find(p => p.team === 0 && p.num === 9);
+    if (me) { me.yaw = Math.atan2(d * P.HL - x, -z); me.x = x - Math.sin(me.yaw) * 0.9; me.z = z - Math.cos(me.yaw) * 0.9; me.vx = me.vz = 0; me.noCtrl = 0; me.downT = 0; me.tp++; }
+    const gk = this.players.find(p => p.team === 1 && p.role === 'GK');
+    if (gk) { gk.x = d * (P.HL - 0.6); gk.z = 0; gk.vx = gk.vz = 0; gk.holdT = 0; gk.dive = 0; gk.downT = 0; gk.tp++; }
+    m.phase = 'play'; m.phaseT = 0; m.msg = ''; m.sp = null; T.resetT = 0; T.heldT = 0;
+    if (!first) this.emit({ type: 'trainReset' });
   }
 
   // ───────── 유틸 ─────────
@@ -324,6 +343,7 @@ export class Sim {
     if (inSet && (sp.taker !== p.i || m.phaseT < 0.6)) return false;
     if (m.phase === 'goal' || m.phase === 'foul' || m.phase === 'halftime' || m.phase === 'fulltime') return false;
     if (inSet && sp.type === 'throw') type = 'throw';
+    if (this.mode === 'train' && p.team === 0 && (type === 'shot' || type === 'header') && !this.train.resetT) this.train.shots++;
     const header = type === 'header' || (type !== 'throw' && b.y > 1.25);
     if (header) type = 'header';
     if (!this.canReach(p, header) && !(inSet && len2(b.x - p.x, b.z - p.z) < 2.2) && !(late && len2(b.x - p.x, b.z - p.z) < 1.25 && (header ? b.y > 1.1 : b.y < 1.3))) return false;
@@ -376,6 +396,7 @@ export class Sim {
   }
 
   foul(off, vic, sev) {
+    if (this.mode === 'train') return;
     if (this.m.phase !== 'play') return;
     vic.downT = 1.6 + sev; vic.vx = vic.vz = 0;
     const m = this.m, b = this.ball;
@@ -399,6 +420,12 @@ export class Sim {
     this.time += dt;
     const m = this.m; m.phaseT += dt;
     if (this.doubleTouchT > 0) this.doubleTouchT -= dt;
+    if (this.mode === 'train') { // 훈련장: 시계 멈춤, 결과 뒤 잠깐 보여주고 공 다시 놓기
+      const T = this.train, b = this.ball;
+      if (m.phase !== 'play') { m.phase = 'play'; m.phaseT = 0; }
+      if (b.held >= 0 && this.players[b.held] && this.players[b.held].role === 'GK') { T.heldT += dt; if (T.heldT > 0.9 && !T.resetT) { T.saves++; T.resetT = 0.01; this.emit({ type: 'trainRes', r: 'save' }); } }
+      if (T.resetT) { T.resetT += dt; if (T.resetT > 1.3) this.trainReset(false); }
+    } else
     // 시계
     if (m.phase === 'play' || m.phase === 'setpiece' || m.phase === 'foul') {
       m.clock += dt * (45 * 60 / this.halfSeconds);
@@ -721,6 +748,18 @@ export class Sim {
 
   checkOut() {
     const b = this.ball, P = PITCH, m = this.m;
+    if (this.mode === 'train') { // 훈련장: 골·아웃은 기록만 하고 다시 놓기 (세트피스 없음)
+      const T = this.train;
+      if (T.resetT) return;
+      if (Math.abs(b.x) > P.HL + BALL_R) {
+        const goal = Math.abs(b.z) < P.GOAL_HW && b.y < P.GOAL_H && Math.sign(b.x) === this.dir(0);
+        if (goal) { b.inGoal = true; T.goals++; m.score[0] = T.goals; this.emit({ type: 'trainRes', r: 'goal', p: b.lastTouch }); }
+        else this.emit({ type: 'trainRes', r: 'miss' });
+        T.resetT = 0.01; return;
+      }
+      if (Math.abs(b.z) > P.HW + BALL_R) { this.emit({ type: 'trainRes', r: 'miss' }); T.resetT = 0.01; }
+      return;
+    }
     if (Math.abs(b.x) > P.HL + BALL_R) {
       const side = Math.sign(b.x);
       if (Math.abs(b.z) < P.GOAL_HW && b.y < P.GOAL_H) {

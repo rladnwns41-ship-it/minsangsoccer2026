@@ -14,6 +14,7 @@ const ICO = IC; // Lucide 무료 아이콘 (icons.js)
 const ART = (g, i = 0) => `assets/cards/${g}_${i}.webp`;
 const DIV_COL = (d) => d.elite ? '#d4ff00' : d.div <= 3 ? '#f6dd8a' : d.div <= 6 ? '#e4e9ee' : '#c9925a';
 
+let tfSync = () => {};
 let O = {}; // 콜백: name(), play(), live()
 let page = 'home';
 const S = {
@@ -93,6 +94,7 @@ const PAGES = {
       fm('playmode', 'data-m="friendly"', '친선 경기', ['VS USER'], '랭크 없이 친구와 · 11 vs 11 / 1 vs 1') +
       fm('playmode', `data-m="champs" ${open ? '' : 'disabled'}`, '챔피언스', ['VS USER', open ? '주말 리그' : '디비전 3 필요'], '', !open) +
       fm('go', 'data-p="play" data-tab="events"', '라이브 이벤트', ['VS USER', `${evs.length}개 진행 중`], evs[0] ? `${evs[0].name} · ${tLeft(UT.evTime(evs[0]).en)} 남음` : '') +
+      fm('train', '', '훈련장', ['연습'], '골키퍼 상대로 슈팅 · 감아차기 연습') +
       fm('go', 'data-p="sbc"', '스쿼드 빌딩 챌린지', ['SBC'], '') +
       fm('go', 'data-p="obj"', '도전 과제', [objN ? `보상 ${objN}` : '일일 · 시즌'], '');
     const pack = UT.myPacks()[0];
@@ -248,7 +250,7 @@ const PAGES = {
     $('tmRec2').innerHTML = rec + `<div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>최고 디비전</small><b>${UT.divOf(C.ut.rv.best).name}</b></div><div><small>시즌 레벨</small><b>${UT.seasonLv()}</b></div>`;
     const PAL = ['#c8102e', '#e35205', '#f2b53a', '#d4ff00', '#2fd36b', '#00843d', '#00a3e0', '#0b4ea2', '#1d2a5c', '#6a1b9a', '#111111', '#ffffff'];
     const sw = (k, cur) => PAL.map(c => `<button class="${c === cur ? 'on' : ''}" data-act="tcol" data-k="${k}" data-c="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('');
-    $('tmC1').innerHTML = sw('c1', C.club.c1 || '#c8102e'); $('tmC2').innerHTML = sw('c2', C.club.c2 || '#d4ff00');
+    $('tmC1').innerHTML = sw('c1', C.club.c1 || '#c8102e'); $('tmC2').innerHTML = sw('c2', C.club.c2 || '#d4ff00'); tfSync();
     return null;
   },
   settings() { return null; },
@@ -503,6 +505,7 @@ function showPack(cards, pid) {
 
 // ═════════ 클릭 처리 ═════════
 const ACT = {
+  train: () => { O.train && O.train(); },
   go: (b) => { if (b.dataset.p === 'play' && b.dataset.tab) { S.play.tab = b.dataset.tab; S.play.ev = null; } show(b.dataset.p, { tab: b.dataset.tab }); },
   resume: () => O.resume && O.resume(),
   sub: (b) => { if (!SUBSET[page] && PAGES[b.dataset.v]) { show(b.dataset.v); return; } if (SUBSET[page]) { SUBSET[page](b.dataset.v); render(); const m = $('fcMain'); if (m) m.scrollTop = 0; } },
@@ -607,6 +610,12 @@ export function initHub(opts) {
   $('tmMgr').addEventListener('input', () => { const n = $('name'); n.value = $('tmMgr').value.slice(0, 12); n.dispatchEvent(new Event('input')); });
   $('clubNameIn').addEventListener('input', () => { career.setClub({ name: $('clubNameIn').value.slice(0, 18) }); render(); O.changed && O.changed(); });
   $('clubCodeIn').addEventListener('input', () => { career.setClub({ code: $('clubCodeIn').value.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '').slice(0, 3) }); render(); O.changed && O.changed(); });
+  // 입력칸: 글자 수 · 지우기 버튼 · '자동 저장됨' 표시
+  tfSync = () => document.querySelectorAll('.tf-c[data-for]').forEach(c => { const inp = $(c.dataset.for); if (!inp) return; const n = [...inp.value].length, mx = +inp.maxLength; c.textContent = `${n}/${mx}`; c.classList.toggle('full', n >= mx); inp.parentElement.classList.toggle('has', n > 0); });
+  let savedT = 0;
+  for (const id of ['clubNameIn', 'clubCodeIn', 'tmMgr']) $(id).addEventListener('input', () => { tfSync(); const sv = $('tmSaved'); sv.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => sv.classList.remove('on'), 1400); });
+  document.querySelectorAll('.tf-x[data-clear]').forEach(b => b.addEventListener('click', () => { const inp = $(b.dataset.clear); inp.value = ''; inp.dispatchEvent(new Event('input')); inp.focus(); }));
+  tfSync();
   $('logoIn').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; try { career.setClub({ logo: await loadLogo(f) }); render(); O.changed && O.changed(); } catch (err) { console.warn(err); } e.target.value = ''; });
   $('poDone').addEventListener('click', () => { poTimers.forEach(clearTimeout); poTimers = []; $('packOpen').classList.remove('on'); render(); });
   // 시간 흐름: 이적시장 결과 · 남은 시간 표시

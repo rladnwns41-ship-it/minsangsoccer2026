@@ -452,6 +452,7 @@ hub = initHub({
   live: () => inMatch(),
   resume: () => { audio.start(); hideMenu(); },
   play: () => { audio.start(); if (inMatch()) { hideMenu(); return; } openRooms(); },
+  train: () => { audio.start(); startLocalTest('train'); requestLock(); },
   onPlayer: () => renderCareer(),
   changed: () => renderCareer(),
 });
@@ -975,6 +976,14 @@ function handleEvent(e) {
       audio.boo(); startCardShow(e); break;
     }
     case 'foul': audio.boo(); break;
+    case 'trainRes': { // 훈련장 결과
+      const T = view.train || {};
+      if (e.r === 'goal') { audio.roar(); showMsg(`GOAL!<small>${T.goals}골 / ${T.shots}슈팅</small>`, 'goal', 1.3); if (e.p >= 0 && chars[e.p]) view.players[e.p].celebrate = 1.2; }
+      else if (e.r === 'save') { audio.ooh(); showMsg('선방당함<small>다시 한 번!</small>', '', 1.2); }
+      else showMsg('빗나감<small>다시 한 번!</small>', '', 1.1);
+      break;
+    }
+    case 'trainReset': cutFade(); break;
     case 'halftime': showMsg('하프타임', '', 5); break;
     case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]} · R 키로 다시 시작</small>`, '', 999); break;
   }
@@ -1677,7 +1686,24 @@ function updateCamera(dt) {
   }
 }
 
+// 훈련장 HUD: 위쪽 가운데 기록판 (골 · 슈팅 · 성공률 · 선방)
+const trHud = document.createElement('div'); trHud.id = 'trHud';
+trHud.innerHTML = '<div class="tk">TRAINING<b>훈련장</b></div><div class="tv"><span><b id="trG">0</b>골</span><span><b id="trS">0</b>슈팅</span><span><b id="trP">0%</b>성공률</span><span><b id="trV">0</b>선방당함</span></div><div class="th">결과가 나오면 공이 다음 자리에 다시 놓여요 · <kbd>Esc</kbd> 메뉴</div>';
+const trSt = document.createElement('style');
+trSt.textContent = `#trHud{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:6;display:none;align-items:center;gap:18px;padding:8px 18px 8px 8px;background:linear-gradient(90deg,rgba(10,12,18,.92),rgba(22,25,33,.88));border-radius:8px;color:#fff;font-family:'Noto Sans KR',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#trHud .tk{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;border-radius:6px;background:linear-gradient(135deg,#3fd9cf,#2a8fd8);color:#04141a;font:800 10px Oswald,sans-serif;letter-spacing:.18em}#trHud .tk b{font:900 17px 'Noto Sans KR';letter-spacing:0}
+#trHud .tv{display:flex;gap:16px}#trHud .tv span{display:flex;flex-direction:column;align-items:center;font-size:11px;color:#9aa3b2;min-width:46px}#trHud .tv b{font:700 22px/1.1 Oswald,sans-serif;color:#fff}
+#trHud .th{font-size:11px;color:#8b93a1;max-width:170px;line-height:1.4}#trHud kbd{background:#2b303b;border-radius:3px;padding:0 4px;color:#fff;font-size:10px}
+body.train #score{display:none}body.train #trHud{display:flex}`;
+document.head.appendChild(trSt); document.body.appendChild(trHud);
+let trKey = '';
+function updateTrain() {
+  const on = mode === 'solo' && sim.mode === 'train'; document.body.classList.toggle('train', on); if (!on) return;
+  const T = sim.train, k = `${T.goals}|${T.shots}|${T.saves}`; if (k === trKey) return; trKey = k;
+  $('trG').textContent = T.goals; $('trS').textContent = T.shots; $('trV').textContent = T.saves; $('trP').textContent = T.shots ? Math.round(Math.min(1, T.goals / T.shots) * 100) + '%' : '0%';
+}
 function updateHud(dt) {
+  updateTrain();
   const m = view.m;
   for (let k = 0; k < 2; k++) { const el = $('s' + k), v = String(m.score[k]); if (el.textContent !== v) { el.textContent = v; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } } // 득점하면 숫자 번쩍
   $('clk').textContent = fmtClock(m.clock);
