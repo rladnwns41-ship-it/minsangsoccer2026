@@ -61,6 +61,7 @@ export async function joinRoom(id, me) {
   room.id = id; room.host = false; return id;
 }
 export function watchRoom(cb) { return off(onValue(ref(db, `rooms/${room.id}`), (s) => { room.data = s.val(); cb(room.data); })); }
+export function setPos(pos) { if (room.id) update(ref(db, `rooms/${room.id}/players/${uid}`), { pos: pos || null }); }
 export function setTeam(team) { if (room.id) update(ref(db, `rooms/${room.id}/players/${uid}`), { team }); }
 export async function leaveRoom() {
   const id = room.id; clearSubs(); room.id = null; room.data = null;

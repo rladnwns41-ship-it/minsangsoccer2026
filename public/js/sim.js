@@ -16,6 +16,8 @@ const FORMATION = [
   { role: 'FW', x: -8, z: -20, num: 7 }, { role: 'FW', x: -4, z: 0, num: 9 }, { role: 'FW', x: -8, z: 20, num: 11 },
 ];
 
+export const SMALL = { '3v3': 3, '5v5': 5, '7v7': 7 }; // 팀당 인원 (골키퍼 포함)
+export const FIELD_ORDER = [9, 6, 2, 3, 5, 7, 8, 10, 1, 4]; // 작은 경기에서 남길 필드 자리 순서 (FORMATION 인덱스)
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const len2 = (x, z) => Math.hypot(x, z);
 // ───────── 킥 방향·세기 계산 (실제 킥과 궤적 미리보기가 같은 계산을 씀, 무작위 오차 제외) ─────────
@@ -190,7 +192,7 @@ export class Sim {
     for (let t = 0; t < 2; t++) {
       FORMATION.forEach((f, k) => {
         this.players.push({
-          i: this.players.length, team: t, num: f.num, role: f.role, fx: f.x, fz: f.z,
+          i: this.players.length, k, team: t, num: f.num, role: f.role, fx: f.x, fz: f.z,
           name: (t === 0 ? HUMAN_NAMES_HOME : HUMAN_NAMES_AWAY)[k],
           x: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, human: null,
           slideT: 0, slideWon: false, downT: 0, kickT: 9, kickType: 0, noCtrl: 0, stamina: 1,
@@ -203,7 +205,9 @@ export class Sim {
     if (Array.isArray(opts.squads)) for (let t = 0; t < 2; t++) { const sq = opts.squads[t]; if (!Array.isArray(sq)) continue;
       this.players.filter(p => p.team === t).forEach((p, k) => { const c = sq[k]; if (!c) return; if (c.name) p.name = String(c.name).slice(0, 14); setStats(p, c.stats); }); }
     // 1대1 모드: 팀마다 골키퍼 + 9번 공격수만 남김 (나머지는 경기장에 없음)
-    this.mode = opts.mode === '1v1' ? '1v1' : opts.mode === 'train' ? 'train' : '11';
+    this.mode = opts.mode === '1v1' ? '1v1' : opts.mode === 'train' ? 'train' : SMALL[opts.mode] ? opts.mode : '11';
+    // 3대3·5대5·7대7: 골키퍼 + 정해진 필드 자리만 남김 (가운데 공격수 → 수비형 미드 → 센터백 순)
+    if (SMALL[this.mode]) { const keep = new Set([0, ...FIELD_ORDER.slice(0, SMALL[this.mode] - 1)]); for (const p of this.players) if (!keep.has(p.k)) { p.gone = true; p.x = 0; p.z = -80; } }
     if (this.mode === '1v1') for (const p of this.players) if (p.role !== 'GK' && p.num !== 9) { p.gone = true; p.x = 0; p.z = -80; }
     // 훈련장: 나(우리 팀 9번)와 상대 골키퍼만. 시계·하프·세트피스·반칙 없음, 골/아웃/선방이면 공이 바로 다시 놓임
     // (우리 팀 9번이 없으면 첫 번째 공격수 → 미드필더 → 아무나: 예전엔 9번이 없는 스쿼드면 내 선수가 없어서 아무것도 안 됐음)
@@ -245,8 +249,8 @@ export class Sim {
   face(p) { return [Math.sin(p.yaw), Math.cos(p.yaw)]; }
 
   // ───────── 사람 플레이어 ─────────
-  addHuman(id, team, name, stats) {
-    const order = ['FW', 'MF', 'DF'];
+  addHuman(id, team, name, stats, pos) {
+    const order = pos === 'GK' ? ['GK', 'FW', 'MF', 'DF'] : ['FW', 'MF', 'DF', 'GK']; // 골키퍼를 고르면 우리 팀 골키퍼, 필드 자리가 꽉 차면 마지막에 골키퍼
     let cand = null;
     for (const r of order) { cand = this.players.find(p => p.team === team && p.role === r && !p.human && this.active(p) && (r !== 'FW' || p.num === 9)) || this.players.find(p => p.team === team && p.role === r && !p.human && this.active(p)); if (cand) break; }
     if (!cand) return -1;
@@ -263,6 +267,12 @@ export class Sim {
     p.vx = clamp(s.vx || 0, -10, 10); p.vz = clamp(s.vz || 0, -10, 10); p.yaw = s.yaw || 0; p.pitch = clamp(s.pitch || 0, -1.4, 1.4); p.sprint = !!s.sprint;
   }
   humanAction(id, a) {
+    { // 골키퍼 다이빙 (사람 골키퍼: Q 왼쪽 / E 오른쪽)
+      const pp = this.players[this.humanIndex(id)];
+      if (a && a.a === 'dive') { if (!pp || pp.role !== 'GK' || pp.dive > 0 || pp.downT > 0 || this.ball.held === pp.i) return false;
+        const y = pp.yaw, sx = -Math.cos(y) * a.side, sz = Math.sin(y) * a.side; // a.side: +1 오른쪽, -1 왼쪽 (바라보는 방향 기준)
+        pp.dive = 0.9; pp.diveSide = Math.sign(sz) || a.side; pp.vx = sx * 6.5; pp.vz = sz * 6.5; return true; }
+    }
     const p = this.players[this.humanIndex(id)]; if (!p || p.off || p.downT > 0) return false;
     if (a.a === 'kick') {
       p.yaw = a.yaw ?? p.yaw; p.pitch = a.pitch ?? p.pitch;
@@ -415,7 +425,12 @@ export class Sim {
   foul(off, vic, sev) {
     if (this.mode === 'train') return;
     if (this.m.phase !== 'play') return;
-    vic.downT = 1.6 + sev; vic.vx = vic.vz = 0;
+    { // 넘어질 때: 달리던 속도 + 태클 들어온 방향으로 밀림 → 그 방향을 보고 앞으로 고꾸라짐
+      const ox = vic.x - off.x, oz = vic.z - off.z, ol = Math.hypot(ox, oz) || 1, push = 2 + sev * 3;
+      vic.vx = vic.vx * 0.6 + ox / ol * push; vic.vz = vic.vz * 0.6 + oz / ol * push;
+      if (Math.hypot(vic.vx, vic.vz) > 1) vic.yaw = Math.atan2(vic.vx, vic.vz);
+      vic.downT = 1.6 + sev;
+    }
     const m = this.m, b = this.ball;
     const pos = { x: vic.x, z: vic.z };
     const dOff = this.dir(off.team);
@@ -468,7 +483,8 @@ export class Sim {
       if (p.pendKick) { const k = p.pendKick; k.t -= dt; if (k.t <= 0) { p.pendKick = null; if (this.m.phase === 'play') this.kick(p, k.type, k.power, k.curve, null, true); } }
       p.kickT += dt; p.noCtrl -= dt; p.callT += dt; p.recvT = (p.recvT ?? 9) + dt; p.tackT = (p.tackT ?? 9) + dt;
       if (p.celebrate > 0) p.celebrate -= dt;
-      if (p.downT > 0) { p.downT -= dt; p.vx *= 0.8; p.vz *= 0.8; }
+      if (p.grabCd > 0) p.grabCd -= dt;
+      if (p.downT > 0) { p.downT -= dt; const k = Math.exp(-dt * 3.2); p.vx *= k; p.vz *= k; } // 넘어지면 달리던 힘으로 미끄러지다 멈춤 (예전엔 그 자리에 뚝 멈춤)
       if (p.dive > 0) p.dive -= dt;
       if (p.off && !p.gone) { // 퇴장: 터널로 걸어감
         const dx = 0 - p.x, dz = -40 - p.z, d = Math.hypot(dx, dz);
@@ -630,7 +646,12 @@ export class Sim {
       const own = -this.dir(p.team) * PITCH.HL;
       const inBox = Math.sign(b.x) === Math.sign(own) && Math.abs(b.x) > PITCH.HL - PITCH.BOX_D && Math.abs(b.z) < PITCH.BOX_HW;
       if (!inBox) continue;
-      const reach = p.dive > 0 ? 2.3 : 1.15; // 손이 실제로 닿는 거리 (서서 팔 뻗기 / 다이빙)
+      if (p.trk && p.beaten) continue; // 이번 슛은 손이 안 닿음 (반응·예측에서 이미 졌음)
+      if (b.ctrl >= 0 && this.players[b.ctrl].team !== p.team && p.dive <= 0) { // 드리블 중인 공 덮치기: 1초에 한 번, 성공률 45%
+        if ((p.grabCd || 0) > 0 || len2(b.x - p.x, b.z - p.z) > 1.15) continue;
+        p.grabCd = 1; if (this.rand() > 0.45) continue;
+      }
+      const reach = p.dive > 0 ? 1.7 + (this.mode === '11' ? 0.5 : SMALL[this.mode] ? 0.4 : 0.25) : 1.1; // 손이 실제로 닿는 거리 (서서 팔 뻗기 / 다이빙)
       const d = len2(b.x - p.x, b.z - p.z);
       if (d < reach && b.y < (p.dive > 0 ? 2.3 : 2.5)) {
         const lt = b.lastTouch >= 0 ? this.players[b.lastTouch] : null;
@@ -1105,19 +1126,31 @@ export class Sim {
     let tx, tz;
     const towards = b.vx * -d > 0 ? false : true; // 공이 우리 골 쪽으로?
     const vToGoal = (gx - b.x) !== 0 ? b.vx / Math.sign(gx - b.x) : 0;
+    // 사람 같은 키퍼: 슛마다 ① 반응 시간 ② 예측 오차 ③ 구석·빠른 슛·감아찬 공은 손이 안 닿을 확률을 한 번 정함
+    // (예전: 공 궤적을 즉시·정확히 계산하고 9 m/s 로 다이빙 → 1대1에서 거의 다 막음). 11대11 키퍼가 1대1·훈련장 키퍼보다 조금 더 잘함
+    const skill = (this.mode === '11' ? 0.78 : SMALL[this.mode] ? 0.7 : 0.6) * (p.stats ? clamp(1 + (p.stats.def + p.stats.phy - 140) * 0.004, 0.85, 1.15) : 1);
     if (vToGoal > 8 && Math.abs(b.x - gx) < 35) {
-      const t = (p.x - b.x) / b.vx; const zc = b.z + b.vz * Math.max(0, t);
+      const t = (p.x - b.x) / b.vx; let zc = b.z + b.vz * Math.max(0, t);
       if (Math.abs(zc) < PITCH.GOAL_HW + 1.2) {
+        if (!p.trk) {
+          const spd = Math.hypot(b.vx, b.vz), corner = clamp(Math.abs(zc) / PITCH.GOAL_HW, 0, 1), fast = clamp((spd - 12) / 16, 0, 1), spin = Math.abs(b.wy) > 6 ? 0.18 : 0;
+          p.trk = true; p.reactT = 0; p.guess = (this.rand() - 0.5) * (1.1 - skill) * 3.2 * (0.5 + fast);
+          p.beaten = this.rand() < clamp((1 - skill) * 0.55 + corner * corner * 0.5 * (0.4 + fast) + spin, 0.04, 0.85);
+        }
+        p.reactT += dt;
+        if (p.reactT < 0.36 - skill * 0.22) { p.vx *= 0.85; p.vz *= 0.85; return; } // 아직 반응 전 (공을 보는 중)
+        zc += p.guess;
         tz = clamp(zc, -PITCH.GOAL_HW, PITCH.GOAL_HW); tx = p.x;
         if (Math.abs(tz - p.z) > 1.0 && p.dive <= 0 && t < 0.7) { p.dive = 0.9; p.diveSide = Math.sign(tz - p.z); }
-        const s = p.dive > 0 ? 9 : 6;
+        const s = p.dive > 0 ? 5.5 + skill * 3 : 4 + skill * 2;
         this.moveTo(p, tx, tz, s, dt, true); return;
       }
     }
+    p.trk = false; p.beaten = false;
     const bd = len2(b.x - gx, b.z);
     const inBox = Math.abs(b.x - gx) < PITCH.BOX_D && Math.abs(b.z) < PITCH.BOX_HW;
     const loose = b.ctrl < 0 || this.players[b.ctrl].team !== p.team;
-    if (inBox && loose && bd < 13 && (b.ctrl < 0 || len2(b.x - p.x, b.z - p.z) < 6)) { tx = b.x; tz = b.z; this.moveTo(p, tx, tz, 7, dt, true); }
+    if (inBox && loose && bd < 13 && (b.ctrl < 0 || len2(b.x - p.x, b.z - p.z) < 6)) { tx = b.x; tz = b.z; this.moveTo(p, tx, tz, 4.5 + skill * 3, dt, true); } // 튀어나오기 (예전 7 m/s 고정)
     else {
       const k = clamp(bd / 40, 0.05, 1) * 2.4;
       const ang = Math.atan2(b.z, (b.x - gx) * d);

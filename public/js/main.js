@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick } from './sim.js';
+import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick, SMALL, FIELD_ORDER } from './sim.js';
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, kitTime } from './characters.js';
 import { Audio } from './audio.js';
@@ -483,7 +483,7 @@ function startBroadcast(lineup) {
   const st = $('bcStage'), T = (ms, f) => bcast.timers.push(setTimeout(f, ms));
   bcast.on = true; $('bcast').classList.add('on');
   st.innerHTML = `<div class="bc-vs"><div class="bc-team l"><img src="${H.logo}" alt=""><div class="tn">${esc(H.name)}</div><div class="to">OVR ${avg(H.cards)}</div></div>
-    <div class="bc-mid"><span>MATCHDAY</span><b>VS</b><span>${kind === '1v1' ? '1 VS 1' : 'ONLINE MATCH'}</span></div>
+    <div class="bc-mid"><span>MATCHDAY</span><b>VS</b><span>${kind !== '11' ? KIND_LABEL[kind] || '1 VS 1' : 'ONLINE MATCH'}</span></div>
     <div class="bc-team r"><img src="${A.logo}" alt=""><div class="tn">${esc(A.name)}</div><div class="to">OVR ${avg(A.cards)}</div></div></div>`;
   T(60, () => { $$('.bc-team', st).forEach(e => e.classList.add('in')); $$('.bc-mid', st).forEach(e => e.classList.add('in')); });
   const lineupAt = (t, label, at) => {
@@ -493,7 +493,7 @@ function startBroadcast(lineup) {
       $$('.bc-cards .fcard', st).forEach((c, i) => T(80 + i * 140, () => c.classList.add('in')));
     });
   };
-  const L = kind === '1v1' ? 1600 : 2600;
+  const L = kind !== '11' ? 1600 + Math.min(1000, (H.cards.length - 2) * 200) : 2600;
   lineupAt(H, 'STARTING XI · HOME', 2600);
   lineupAt(A, 'STARTING XI · AWAY', 2600 + L + 600);
   T(2600 + 2 * (L + 600), () => { st.innerHTML = '<div class="bc-ko">KICK OFF</div>'; T(40, () => $$('.bc-ko', st).forEach(e => e.classList.add('in'))); });
@@ -558,19 +558,31 @@ async function openRooms() {
     lastRooms = list; drawRooms();
   });
 }
+// ───────── 경기 방식(인원) ─────────
+// 1대1(공격수+골키퍼), 3대3·5대5·7대7(골키퍼 포함), 11대11. 사람 자리 = 팀당 인원 × 2, 빈 자리는 AI
+const KIND_LABEL = { '1v1': '1 VS 1', '3v3': '3 VS 3', '5v5': '5 VS 5', '7v7': '7 VS 7', '11': '11 VS 11' };
+const kindSlots = (kind) => kind === '1v1' ? [0, 9] : SMALL[kind] ? [0, ...FIELD_ORDER.slice(0, SMALL[kind] - 1)] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const kindMax = (kind) => kind === '1v1' ? 2 : kindSlots(kind).length * 2;
+// 사람이 앉는 자리 순서 (sim.addHuman 과 같은 순서): 골키퍼를 고른 사람은 0번, 나머지는 공격수 → 미드 → 수비, 필드가 꽉 차면 골키퍼
+function seatHumans(kind, list) {
+  const keep = kindSlots(kind), field = [9, 8, 10, 5, 6, 7, 1, 2, 3, 4].filter(k => keep.includes(k)), seat = {};
+  const gkFirst = [...list.filter(([, p]) => p.pos === 'GK'), ...list.filter(([, p]) => p.pos !== 'GK')];
+  for (const h of gkFirst) { const want = h[1].pos === 'GK' && seat[0] === undefined ? 0 : field.find(k => seat[k] === undefined); const k = want !== undefined ? want : seat[0] === undefined ? 0 : undefined; if (k !== undefined) seat[k] = h; }
+  return seat; // { 자리 인덱스: [uid, player] }
+}
 // 방 목록: FC 온라인 친선경기처럼 방 카드 2줄 + 위쪽 필터(전체/대기 중/11 VS 11/1 VS 1) + 아래 빠른 입장
 let lastRooms = [], rmFilter = 'all';
 function drawRooms() {
   const e = (v) => String(v == null ? '' : v).replace(/[<&"]/g, '');
-  const full = (r) => r.kind === '1v1' ? r.n >= 2 : r.n >= 22;
+  const full = (r) => r.n >= kindMax(r.kind);
   const list = lastRooms.filter(r => rmFilter === 'all' || (rmFilter === 'wait' ? r.state !== 'play' : rmFilter === '1v1' ? r.kind === '1v1' : r.kind !== '1v1'));
   $$('#rmTabs button').forEach(b => { b.classList.toggle('on', b.dataset.f === rmFilter); const c = b.querySelector('em'); if (c) c.textContent = lastRooms.filter(r => b.dataset.f === 'all' || (b.dataset.f === 'wait' ? r.state !== 'play' : b.dataset.f === '1v1' ? r.kind === '1v1' : r.kind !== '1v1')).length; });
   $('rmCount').textContent = `방 ${lastRooms.length}개 · 대기 중 ${lastRooms.filter(r => r.state !== 'play').length}개`;
   $('rmList').innerHTML = list.length ? list.map((r, k) => {
-    const one = r.kind === '1v1', max = one ? 2 : 22, play = r.state === 'play', lock = one && r.n >= 2;
+    const one = r.kind === '1v1', max = kindMax(r.kind), play = r.state === 'play', lock = r.n >= max;
     return `<div class="rc${play ? ' play' : ''}${lock ? ' full' : ''}">
       <div class="rc-no">${String(k + 1).padStart(3, '0')}</div>
-      <div class="rc-main"><div class="rc-top"><span class="k${one ? ' k1' : ''}">${one ? '1 VS 1' : '11 VS 11'}</span><span class="st${play ? ' on' : ''}">${play ? '경기 중' : '대기 중'}</span></div>
+      <div class="rc-main"><div class="rc-top"><span class="k${r.kind !== '11' ? ' k1' : ''}">${KIND_LABEL[r.kind] || '11 VS 11'}</span><span class="st${play ? ' on' : ''}">${play ? '경기 중' : '대기 중'}</span></div>
         <b class="t">${e(r.name) || '이름 없는 방'}</b>
         <div class="rc-host"><i>${e(r.hostName).slice(0, 1) || '?'}</i><span>${e(r.hostName)}</span></div></div>
       <div class="rc-side"><div class="rc-n"><b>${r.n}</b><small>/ ${max}</small></div><div class="rc-bar"><i style="width:${Math.min(100, r.n / max * 100)}%"></i></div>
@@ -578,7 +590,7 @@ function drawRooms() {
   }).join('') : `<div class="rm-empty"><b>${lastRooms.length ? '조건에 맞는 방이 없어요' : '열린 방이 없어요'}</b>오른쪽에서 방을 만들고 친구를 불러 보세요</div>`;
 }
 $$('#rmTabs button').forEach(b => b.addEventListener('click', () => { rmFilter = b.dataset.f; drawRooms(); }));
-$('rmQuick').addEventListener('click', () => { const r = lastRooms.find(x => x.state !== 'play' && !(x.kind === '1v1' && x.n >= 2)); const btn = r && $('rmList').querySelector(`button[data-room="${CSS.escape(r.id)}"]`); if (btn) btn.click(); else hub && hub.toast('들어갈 수 있는 방이 없어요. 방을 만들어 보세요', 'bad'); });
+$('rmQuick').addEventListener('click', () => { const r = lastRooms.find(x => x.state !== 'play' && x.n < kindMax(x.kind)); const btn = r && $('rmList').querySelector(`button[data-room="${CSS.escape(r.id)}"]`); if (btn) btn.click(); else hub && hub.toast('들어갈 수 있는 방이 없어요. 방을 만들어 보세요', 'bad'); });
 $('rmRefresh').addEventListener('click', () => drawRooms());
 window.__rooms = (l) => { lastRooms = l; drawRooms(); }; // 화면 확인용
 $('rmClose').addEventListener('click', () => { ov('roomsView', false); if (roomsUnsub) { roomsUnsub(); roomsUnsub = null; } });
@@ -594,26 +606,25 @@ function drawLineup(r, ps, myUid) {
     const LXY = [[50, 88], [85, 68], [62, 72], [38, 72], [15, 68], [72, 46], [50, 54], [28, 46], [82, 22], [50, 15], [18, 22]];
     const FILL = [9, 10, 8, 6, 5, 7, 2, 3, 1, 4, 0]; // 사람은 공격수 자리부터
     const side = (list, away) => {
-      const mine = list.some(([u]) => u === myUid), one = r.kind === '1v1';
+      const mine = list.some(([u]) => u === myUid), one = r.kind !== '11';
       const sq = mine ? career.squadCards(SMS(settings.name)) : null;
-      const slots = one ? [9, 0] : FILL;
-      const who = {}; list.forEach(([u, p], k) => { if (k < slots.length) who[slots[k]] = [u, p]; });
+      const who = seatHumans(r.kind, list); void FILL;
       const ovrs = list.map(([, p]) => p.stats ? ovrOf(p.stats, 'CM') : 60);
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
       const first = list[0] && list[0][1], cl = (first && first.club) || {};
       const crest = mine ? myLogo() : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
       const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : '-'}</b><div class="n"><b>${list.length ? esc(cl.name || '클럽') : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
-      const dots = (one ? [9, 0] : LXY.map((_, i) => i)).map(i => {
+      const dots = kindSlots(r.kind).map(i => {
         const h = who[i], [x, y] = LXY[i];
         const nm = h ? SMS(h[1].name) : sq ? SMS(sq[i].name) : '스쿼드 선수';
         const ov = h ? (h[1].stats ? ovrOf(h[1].stats, SLOT_POS[i]) : '') : sq ? sq[i].ovr : '';
         return `<div class="lu-p${h ? ' hu' : ''}${h && h[0] === myUid ? ' me' : ''}" style="left:${50 + (x - 50) * (0.74 + 0.26 * y / 90)}%;top:${30 + (y - 10) / 80 * 62}%"><i>${esc(SLOT_POS[i])}</i><b>${esc(nm)}</b>${ov ? `<span>${ov}</span>` : ''}${h && h[0] === r.host ? '<em>방장</em>' : ''}</div>`;
       }).join('');
-      const foot = `<div><small>감독</small><b>${first ? esc(SMS(first.name)) : '-'}</b></div><div><small>사람</small><b>${list.length}명</b></div><div><small>빈 자리</small><b>${one ? '-' : '스쿼드 선수'}</b></div><div class="r"><small>포메이션</small><b>${one ? '1 VS 1' : '4-3-3'}</b></div>`;
+      const foot = `<div><small>감독</small><b>${first ? esc(SMS(first.name)) : '-'}</b></div><div><small>사람</small><b>${list.length}명</b></div><div><small>빈 자리</small><b>${list.length >= kindSlots(r.kind).length ? '-' : 'AI 선수'}</b></div><div class="r"><small>포메이션</small><b>${one ? KIND_LABEL[r.kind] : '4-3-3'}</b></div>`;
       return { head, dots, foot };
     };
     const H = side(ps.filter(([, p]) => !p.team), false), A = side(ps.filter(([, p]) => p.team), true);
-    $('wtName').textContent = r.name || '방'; $('wtKind').textContent = r.kind === '1v1' ? '1 VS 1' : '11 VS 11';
+    $('wtName').textContent = r.name || '방'; $('wtKind').textContent = KIND_LABEL[r.kind] || '11 VS 11';
     $('wtHomeH').innerHTML = H.head; $('wtHome').innerHTML = H.dots; $('wtHomeF').innerHTML = H.foot;
     $('wtAwayH').innerHTML = A.head; $('wtAway').innerHTML = A.dots; $('wtAwayF').innerHTML = A.foot;
     try { const bg = $('lobbyBg') && $('lobbyBg').src; if (bg) $('waitView').style.setProperty('--lbg', `url("${bg}")`); } catch {}
@@ -625,14 +636,21 @@ function enterWait() {
     if (!r) { leaveMatch('방이 닫혔어요'); return; }
     const ps = Object.entries(r.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
     drawLineup(r, ps, NET.uid);
-    const okStart = ps.length >= 2 && (r.kind !== '1v1' || (ps.filter(([, p]) => !p.team).length === 1 && ps.filter(([, p]) => p.team).length === 1));
+    const cnt = [ps.filter(([, p]) => !p.team).length, ps.filter(([, p]) => p.team).length], cap = kindSlots(r.kind).length;
+    const okStart = r.kind === '1v1' ? cnt[0] === 1 && cnt[1] === 1 : ps.length >= 1 && cnt[0] <= cap && cnt[1] <= cap; // 1대1 말고는 혼자서도(AI 상대) 시작 가능
+    const meP = (r.players || {})[NET.uid]; $('wtGK').classList.toggle('on', !!(meP && meP.pos === 'GK')); $('wtGK').textContent = meP && meP.pos === 'GK' ? '골키퍼 그만하기' : '골키퍼 하기';
     $('wtStart').style.display = NET.room.host ? '' : 'none'; $('wtStart').disabled = !okStart;
-    $('wtMsg').textContent = NET.room.host ? (okStart ? '준비 완료!' : r.kind === '1v1' ? '양쪽 팀에 한 명씩 있어야 시작할 수 있어요' : '친구가 들어오면 시작할 수 있어요 (2명 이상)') : '방장이 시작하면 경기가 열려요';
+    $('wtMsg').textContent = NET.room.host ? (okStart ? '준비 완료!' : r.kind === '1v1' ? '양쪽 팀에 한 명씩 있어야 시작할 수 있어요' : `한 팀은 ${cap}명까지예요 · 팀 바꾸기로 맞춰 주세요`) : '방장이 시작하면 경기가 열려요';
     if (r.state === 'play' && lastRoomState !== 'play') { lastRoomState = 'play'; ov('waitView', false); if (NET.room.host) startHostMatch(r); else startClientMatch(r); }
     else if (r.state === 'wait' && lastRoomState === 'play') { lastRoomState = 'wait'; leaveToWait(); }
     if (NET.room.host && hosting && r.state === 'play') syncRemoteHumans(r);
   });
 }
+$('wtGK').addEventListener('click', () => { const r = NET.room.data; if (!r) return; const me = (r.players || {})[NET.uid]; if (me) NET.setPos(me.pos === 'GK' ? null : 'GK'); });
+$('wtInvite').addEventListener('click', async () => { // 초대 링크: 받은 사람이 열면 바로 이 방에 들어옴
+  const url = `${location.origin}${location.pathname}?room=${encodeURIComponent(NET.room.id)}`;
+  try { await navigator.clipboard.writeText(url); hub && hub.toast('초대 링크를 복사했어요. 친구에게 보내 주세요', 'ok'); } catch { prompt('이 링크를 친구에게 보내 주세요', url); }
+});
 $('wtSwap').addEventListener('click', () => { const r = NET.room.data; if (!r) return; const me = (r.players || {})[NET.uid]; if (me) NET.setTeam(me.team ? 0 : 1); });
 $('wtStart').addEventListener('click', async () => {
   const r = NET.room.data; if (!r) return;
@@ -665,11 +683,11 @@ function buildLineup(r) {
   const humans = [home, away];
   const teams = [0, 1].map(t => {
     const cards = squads[t].map(c => ({ ...c }));
-    // 사람 선수: 공격수(9번) → 미드필더 → 수비 순으로 자리 차지 (sim.addHuman 과 같은 순서)
-    const order = [9, 8, 10, 5, 6, 7, 1, 2, 3, 4];
-    humans[t].forEach(([u, p], k) => { const slot = order[k]; if (slot === undefined) return; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; });
+    // 사람 선수 자리 (골키퍼 선택 → 0번, 나머지 공격수 → 미드 → 수비: sim.addHuman 과 같은 순서)
+    const seat = seatHumans(kind, humans[t]);
+    for (const [k, [u, p]] of Object.entries(seat)) { const slot = +k; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; }
     const club = t === hostTeam ? { name: clubName(), code: career.data.club.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
-    return { name: club.name, code: club.code, cards: kind === '1v1' ? [cards[0], cards[9]] : cards };
+    return { name: club.name, code: club.code, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });
   void awayCap;
   return JSON.stringify({ kind, teams });
@@ -689,12 +707,12 @@ function shieldLogo(code, c1, c2) {
 // ── 방장: 경기를 내 브라우저에서 돌리고 상태를 올림 ──
 function startHostMatch(r) {
   const L = JSON.parse(r.lineup || '{}'); const kind = r.kind;
-  const sq = (t) => { const c = L.teams[t].cards; return kind === '1v1' ? SLOT_POS.map((_, i) => i === 0 ? c[0] : i === 9 ? c[1] : null) : c; };
+  const sq = (t) => { const c = L.teams[t].cards, ks = kindSlots(kind); return kind === '11' ? c : SLOT_POS.map((_, i) => ks.includes(i) ? c[ks.indexOf(i)] : null); };
   sim = new Sim({ halfSeconds: settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })] });
   turfDmg.reset(); soloKind = kind;
   view = sim; mode = 'solo'; myId = NET.uid; hosting = true; hostEvents = []; pubAcc = 0;
   const ps = r.players || {};
-  for (const [u, p] of Object.entries(ps)) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats);
+  for (const [u, p] of Object.entries(ps).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK'))) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos);
   myIdx = sim.humanIndex(myId);
   NET.hostListen((u, d) => sim.setHumanState(u, d), (u, a) => sim.humanAction(u, a));
   myGoals = 0; rewarded = false; rebuildNames();
@@ -704,7 +722,7 @@ function startHostMatch(r) {
 // 경기 중에 들어오고 나간 사람 반영
 function syncRemoteHumans(r) {
   const ps = r.players || {};
-  for (const [u, p] of Object.entries(ps)) if (sim.humanIndex(u) < 0) { sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats); rebuildNames(); }
+  for (const [u, p] of Object.entries(ps)) if (sim.humanIndex(u) < 0) { sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos); rebuildNames(); }
   for (const pl of sim.players) if (pl.human && !ps[pl.human]) { sim.removeHuman(pl.human); rebuildNames(); }
 }
 function hostPublishTick(dt) {
@@ -777,8 +795,13 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyZ' && !e.repeat) startCharge('finesse'); // 감아차기
   if (e.code === 'Space') { e.preventDefault(); queueKick({ a: 'kick', type: 'header', power: 0.7 }); }
   if (e.code === 'KeyC') act({ a: 'slide' });
+  const iAmGK = myIdx >= 0 && view.players[myIdx] && view.players[myIdx].role === 'GK';
+  if (iAmGK && (e.code === 'KeyQ' || e.code === 'KeyE')) { // 사람 골키퍼: Q 왼쪽 / E 오른쪽 다이빙
+    if (!e.repeat && !(localDive.t > 0)) { const side = e.code === 'KeyE' ? 1 : -1; act({ a: 'dive', side }); localDive = { t: 0.75, vx: -Math.cos(input.yaw) * side * 6.5, vz: Math.sin(input.yaw) * side * 6.5 }; }
+  } else {
   if (e.code === 'KeyE') act({ a: 'tackle' });
   if (e.code === 'KeyQ') { act({ a: 'call' }); showPrompt('“패스!”', 1); }
+  }
   if (e.code === 'Tab') { e.preventDefault(); showTags = true; }
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; if (myIdx >= 0) setFirstPerson(chars[myIdx], !thirdPerson); }
   if (e.code === 'KeyR' && view.m.phase === 'fulltime' && hosting && NET) { NET.backToWait(); leaveToWait(); }
@@ -814,6 +837,8 @@ function pushOut(p, idx) {
 }
 // ───────── 세트피스 조준 모드: 프리킥·페널티·코너킥·골킥은 내 선수가 공 뒤에 서서 멈춤 ─────────
 // 마우스 = 방향·높이, A/D = 회전(감기) 단계 조절, 클릭 길게 = 힘, 우클릭 = 패스, F = 띄우기, Z = 감아차기. 궤적 미리보기로 공이 어디로 갈지 보면서 참
+let localDive = { t: 0 }; // 내가 골키퍼일 때 다이빙 중 이동
+function diveMove(p, dt) { localDive.t -= dt; const k = Math.exp(-dt * 2.6); localDive.vx *= k; localDive.vz *= k; p.x += localDive.vx * dt; p.z += localDive.vz * dt; }
 let spCurve = 0;
 const SP_AIM = { freekick: 1, penalty: 1, corner: 1, goalkick: 1 };
 function spAim() { const m = view.m, sp = m && m.sp; return myIdx >= 0 && !replay.on && m.phase === 'setpiece' && sp && sp.taker === myIdx && !!SP_AIM[sp.type] && view.players[myIdx] && !view.players[myIdx].off; }
@@ -1228,8 +1253,9 @@ function frame(now) {
   if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
     const p = sim.players[myIdx];
     if (spAim()) holdAtBall(p, dt);
+    else if (localDive.t > 0) diveMove(p, dt);
     else if (p.downT <= 0 && p.slideT <= 0 && !p.off) { stepHumanMove(p, input, dt); pushOut(p, myIdx); }
-    else { p.yaw = p.slideT > 0 ? p.yaw : input.yaw; }
+    else { p.yaw = p.slideT > 0 || p.downT > 0 ? p.yaw : input.yaw; if (p.downT > 0) { p.x += p.vx * dt; p.z += p.vz * dt; } } // 넘어진 동안은 밀려난 방향으로 미끄러짐
     tryKick();
     acc += dt; let n = 0;
     while (acc >= 1 / 60 && n < 5) { capturePrev(); sim.step(1 / 60); acc -= 1 / 60; n++; for (const e of sim.events) { handleEvent(e); if (hosting) hostEvents.push(e); } sim.events.length = 0; }
@@ -1239,6 +1265,7 @@ function frame(now) {
   } else if (mode === 'online' && me) {
     const sp = view.players[me.idx];
     if (spAim()) holdAtBall(me, dt);
+    else if (localDive.t > 0) diveMove(me, dt);
     else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
     tryKick();
     sendAcc += dt; pingTimer += dt;
@@ -1878,6 +1905,10 @@ function prewarmShaders() {
 }
 prewarmShaders();
 window.DONE = true;
+{ // 초대 링크(?room=방ID)로 들어오면 바로 그 방에 참가
+  const rid = new URLSearchParams(location.search).get('room');
+  if (rid) setTimeout(async () => { try { history.replaceState(null, '', location.pathname); const N = await getNet(); await N.joinRoom(rid, myEntry()); enterWait(); } catch (e) { hub && hub.toast('초대받은 방에 들어가지 못했어요 (방이 닫혔을 수 있어요)', 'bad'); } }, 1500);
+}
 setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500); // 로비가 아닌 곳으로 바로 간 경우 대비
 setTimeout(hideLoad, 8000); // 그래도 안 걷히면 DONE 후 8초
 }
