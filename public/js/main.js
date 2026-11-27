@@ -790,7 +790,7 @@ function startOnline(tp) {
       myIdx = view.humanIndex(myId);
       if (myIdx >= 0) {
         const sp = view.players[myIdx];
-        if (!me || me.tp !== sp.tp || me.idx !== myIdx || ((sp.downT > 0 || sp.slideT > 0) && Math.hypot(me.x - sp.x, me.z - sp.z) > 1.5)) {
+        if (!me || me.tp !== sp.tp || me.idx !== myIdx || ((sp.downT > 0 || (sp.slideT > 0 && !(localSlide.t > 0))) && Math.hypot(me.x - sp.x, me.z - sp.z) > 1.5) || (localSlide.t > 0 && Math.hypot(me.x - sp.x, me.z - sp.z) > 3)) {
           if (!me || me.idx !== myIdx) input.yaw = sp.yaw;
           me = { idx: myIdx, x: sp.x, z: sp.z, vx: 0, vz: 0, yaw: input.yaw, pitch: input.pitch, stamina: sp.stamina, tp: sp.tp };
         }
@@ -819,7 +819,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') startCharge('lob');
   if (e.code === 'KeyZ' && !e.repeat) startCharge('finesse'); // 감아차기
   if (e.code === 'Space') { e.preventDefault(); queueKick({ a: 'kick', type: 'header', power: 0.7 }); }
-  if (e.code === 'KeyC') act({ a: 'slide' });
+  if (e.code === 'KeyC') { act({ a: 'slide' });
+    // 온라인: 서버 확인 기다리지 않고 내 화면에서 바로 미끄러짐 (서버와 같은 식) → 늦게 출발하거나 제자리로 되돌아가는 느낌 없음
+    const vp = myIdx >= 0 && view.players[myIdx];
+    if (mode === 'online' && me && vp && view.m.phase === 'play' && vp.role !== 'GK' && vp.slideT <= 0 && vp.downT <= 0 && !(localSlide.t > 0)) {
+      const sp = Math.max(Math.hypot(me.vx, me.vz), 4) + 2.0; localSlide = { t: 0.5, age: 0, vx: Math.sin(input.yaw) * sp, vz: Math.cos(input.yaw) * sp }; } }
   const iAmGK = myIdx >= 0 && view.players[myIdx] && view.players[myIdx].role === 'GK';
   if (iAmGK && (e.code === 'KeyQ' || e.code === 'KeyE')) { // 사람 골키퍼: Q 왼쪽 / E 오른쪽 다이빙
     if (!e.repeat && !(localDive.t > 0)) { const side = e.code === 'KeyE' ? 1 : -1; act({ a: 'dive', side }); localDive = { t: 0.75, vx: -Math.cos(input.yaw) * side * 6.5, vz: Math.sin(input.yaw) * side * 6.5 }; }
@@ -863,6 +867,8 @@ function pushOut(p, idx) {
 // ───────── 세트피스 조준 모드: 프리킥·페널티·코너킥·골킥은 내 선수가 공 뒤에 서서 멈춤 ─────────
 // 마우스 = 방향·높이, A/D = 회전(감기) 단계 조절, 클릭 길게 = 힘, 우클릭 = 패스, F = 띄우기, Z = 감아차기. 궤적 미리보기로 공이 어디로 갈지 보면서 참
 let localDive = { t: 0 }; // 내가 골키퍼일 때 다이빙 중 이동
+let localSlide = { t: 0 }; // 온라인: 내 태클(런지) 이동 예측
+function slideMove(p, dt) { localSlide.t -= dt; localSlide.age += dt; const k = 1 - 2.2 * dt; localSlide.vx *= k; localSlide.vz *= k; p.vx = localSlide.vx; p.vz = localSlide.vz; p.x += p.vx * dt; p.z += p.vz * dt; }
 function diveMove(p, dt) { localDive.t -= dt; const k = Math.exp(-dt * 2.6); localDive.vx *= k; localDive.vz *= k; p.x += localDive.vx * dt; p.z += localDive.vz * dt; }
 let spCurve = 0;
 const SP_AIM = { freekick: 1, penalty: 1, corner: 1, goalkick: 1 };
@@ -1292,7 +1298,8 @@ function frame(now) {
     const sp = view.players[me.idx];
     if (spAim()) holdAtBall(me, dt);
     else if (localDive.t > 0) diveMove(me, dt);
-    else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
+    else if (localSlide.t > 0 && !(sp && sp.slideT <= 0 && localSlide.age > 0.35)) slideMove(me, dt); // 서버에서 태클이 (부딪혀) 먼저 끝나면 같이 멈춤
+    else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { localSlide.t = 0; stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
     tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
@@ -1362,7 +1369,7 @@ function frame(now) {
 
   // 캐릭터 업데이트
   const camP = camera.position;
-  const m = view.m, b = view.ball;
+  const m = view.m, b = view.ball, cdt = replay.on ? dt * (replay.rate ?? 1) : dt; // 리플레이 슬로모션이면 동작도 같이 느리게
   view.players.forEach((p, i) => {
     const ch = chars[i], s = smooth.players[i];
     ch.root.visible = !p.gone && !bench.hideChars;
@@ -1414,7 +1421,7 @@ function frame(now) {
       celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
       call: p.callT < 1.2 && !isMe, pitch: isMe ? input.pitch : 0,
       protest: replay.cam === 'card' && i === replay.cardP ? replay.protK : 0, shame: replay.cam === 'card' && i === replay.cardP && replay.dejected,
-    }, dt, far);
+    }, cdt, far);
     if (isMe && !ch.firstPerson && !thirdPerson) setFirstPerson(ch, true);
     if (isMe && ch.firstPerson && thirdPerson) setFirstPerson(ch, false);
     if (!isMe && ch.firstPerson) setFirstPerson(ch, false);
@@ -1423,8 +1430,8 @@ function frame(now) {
     const r = view.ref, rs = smooth.ref; refCh.root.position.set(rs.x, 0, rs.z); refCh.visYaw = refCh.visYaw === undefined ? rs.yaw : refCh.visYaw + lerpAng(0, rs.yaw - refCh.visYaw, 1) * (1 - Math.exp(-dt * 7)); refCh.root.rotation.y = refCh.visYaw; // 심판도 부드럽게 돌기
     { const d = Math.hypot(rs.x - camP.x, rs.z - camP.z); setLOD(refCh, (refCh.lod === 1 ? d > 18 : d > 20) ? 1 : 0, false); }
     view.lines.forEach((l, i) => setLOD(lineChs[i], 1, false));
-    updateCharacter(refCh, { speed: Math.hypot(r.vx, r.vz), fwd: r.vx * Math.sin(rs.yaw) + r.vz * Math.cos(rs.yaw), side: r.vx * Math.cos(rs.yaw) - r.vz * Math.sin(rs.yaw), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, card: r.cardT > 0.15 ? r.card : 0, point: r.point }, dt, false);
-    view.lines.forEach((l, i) => { const c = lineChs[i], ls = smooth.lines[i]; c.root.position.set(ls.x, 0, ls.z); c.root.rotation.y = l.z > 0 ? Math.PI : 0; updateCharacter(c, { speed: Math.abs(l.vx), fwd: 0, side: l.vx * Math.cos(c.root.rotation.y), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, flag: l.flag > 0 }, dt, true); });
+    updateCharacter(refCh, { speed: Math.hypot(r.vx, r.vz), fwd: r.vx * Math.sin(rs.yaw) + r.vz * Math.cos(rs.yaw), side: r.vx * Math.cos(rs.yaw) - r.vz * Math.sin(rs.yaw), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, card: r.cardT > 0.15 ? r.card : 0, point: r.point }, cdt, false);
+    view.lines.forEach((l, i) => { const c = lineChs[i], ls = smooth.lines[i]; c.root.position.set(ls.x, 0, ls.z); c.root.rotation.y = l.z > 0 ? Math.PI : 0; updateCharacter(c, { speed: Math.abs(l.vx), fwd: 0, side: l.vx * Math.cos(c.root.rotation.y), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, flag: l.flag > 0 }, cdt, true); });
   }
 
   // 공
@@ -1438,7 +1445,12 @@ function frame(now) {
       const hb = chars[holder].bones; chars[holder].root.updateMatrixWorld(true);
       hb.LeftHand.getWorldPosition(tmpV); hb.RightHand.getWorldPosition(headPos); tmpV.add(headPos).multiplyScalar(0.5);
       const fx = Math.sin(smooth.players[holder].yaw), fz = Math.cos(smooth.players[holder].yaw);
-      s.x = tmpV.x + fx * 0.08; s.y = Math.max(BALL_R, tmpV.y); s.z = tmpV.z + fz * 0.08;
+      if (b.held < 0) { // 스로인: 손이 머리 뒤에 있으면 손 가운데 = 머리 속 → 공을 머리 밖(위·뒤)으로 밀어내서 머리와 안 겹치게
+        hb.Head.getWorldPosition(_thp); _thp.y += 0.09; // 머리 뼈(목 위) → 머리 중심
+        let ux = tmpV.x - _thp.x, uy = tmpV.y - _thp.y + 0.12, uz = tmpV.z - _thp.z; const ul = Math.hypot(ux, uy, uz) || 1, need = 0.25;
+        if (tmpV.distanceTo(_thp) < need) tmpV.set(_thp.x + ux / ul * need, _thp.y + uy / ul * need, _thp.z + uz / ul * need);
+        s.x = tmpV.x; s.y = tmpV.y; s.z = tmpV.z;
+      } else { s.x = tmpV.x + fx * 0.08; s.y = Math.max(BALL_R, tmpV.y); s.z = tmpV.z + fz * 0.08; }
     }
     const bm = ballObj.mesh; const dx = s.x - bm.position.x, dz = s.z - bm.position.z, dy = s.y - bm.position.y;
     bm.position.set(s.x, s.y, s.z);
@@ -1675,7 +1687,7 @@ window.addEventListener('keydown', (e) => { if ((replay.on || replay.cam) && (e.
 const _rv = { players: [], ball: {}, ref: {}, lines: [{}, {}], m: null };
 function applyReplay(dt) {
   const F = replay.frames; if (!F || F.length < 2) return;
-  replay.t += dt * (replay.slow ? 0.55 : 1);
+  replay.t += dt * (replay.rate ?? 1);
   const t0 = F[0].t, T = t0 + replay.t;
   let k = 1; while (k < F.length - 1 && F[k].t < T) k++;
   const A = F[k - 1], B = F[k], u = Math.max(0, Math.min(1, (T - A.t) / Math.max(1e-3, B.t - A.t)));
@@ -1689,7 +1701,7 @@ function applyReplay(dt) {
   replay.left = Math.min(F[F.length - 1].t, t0 + (replay.endAt ?? 1e9)) - T; // 골 들어가고 1.9초 뒤까지만 (그물에 공이 가만히 있는 장면 생략)
   replay.toGoal = (replay.tg ?? 0) - replay.t;
 }
-const _ls = new THREE.Vector3(), _rs = new THREE.Vector3(), _hp = new THREE.Vector3(), _bc = new THREE.Vector3(), _bl = new THREE.Vector3();
+const _thp = new THREE.Vector3(), _ls = new THREE.Vector3(), _rs = new THREE.Vector3(), _hp = new THREE.Vector3(), _bc = new THREE.Vector3(), _bl = new THREE.Vector3();
 function broadcastCam(dt) {
   replay.t2 = (replay.t2 || 0) + dt;
   if (replay.cam === 'face') {
@@ -1697,7 +1709,7 @@ function broadcastCam(dt) {
     replay.t2 = replay.t2;
     const ch = replay.scorer >= 0 ? chars[replay.scorer] : null;
     if (!ch || (performance.now() - replay.start) / 1000 > 3.4) {
-      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe(); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } replay.t = Math.max(0, replay.tg - 4.2); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.rp.classList.add('on'); }, 330); }
+      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe(); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } planReplay(); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.rp.classList.add('on'); }, 330); }
       else endGoalShow();
       return true;
     }
@@ -1719,37 +1731,76 @@ function broadcastCam(dt) {
   if (replay.cam === 'wipe') return true; // 화면 전환(와이프) 중엔 카메라 그대로
   if (!replay.on) return false;
   const b = smooth.ball;
-  if (replay.left < 0.05) { replay.endT = (replay.endT || 0) + dt; if (replay.endT > 1.2) { replay.endT = 0; gfx.doWipe(); setTimeout(endGoalShow, 330); replay.on = false; replay.cam = 'wipe'; } }
-  // 리플레이 = 중계 3앵글 (앵글 바뀔 때 와이프 + 왼쪽 위에 앵글 이름 · 진행 막대)
-  //  ① MAIN CAM: 본부석 높은 곳, 공보다 살짝 앞을 망원으로 부드럽게 따라감
-  //  ② TRACKING: 공이 날아가는 방향 뒤 낮은 곳에서 공을 쫓아감 (슛 궤적이 보임)
-  //  ③ NET CAM: 골망 바로 뒤 낮은 곳, 슬로모션으로 공이 그물을 때리는 순간
-  if (!replay.total) replay.total = Math.max(2, replay.left);
-  const tg = replay.toGoal ?? replay.left; const want = tg > 1.5 ? 'wide' : tg > 0.15 ? 'track' : 'goal'; // 골 들어가기 1.5초 전부터 공 추적, 들어가는 순간 골망 뒤 슬로
-  if (replay.cam !== want && (replay.cam === 'wide' || replay.cam === 'track')) { replay.cam = want; replay.camInit = false; gfx.doWipe(); if (want === 'goal') replay.slow = true; }
-  { const rc = $('rpCam'), lab = { wide: 'MAIN CAM', track: 'TRACKING', goal: 'NET CAM · SLOW' }[replay.cam] || ''; if (rc && rc.textContent !== lab) rc.textContent = lab;
-    const bar = $('rpBar'); if (bar) bar.firstChild.style.width = Math.round(Math.max(0, Math.min(1, 1 - replay.left / replay.total)) * 100) + '%'; }
-  let kp = 3, kl = 6;
-  const pbx = replay.px, pbz = replay.pz; void pbx; void pbz;
-  if (replay.cam === 'wide') {
-    const lead = Math.max(-6, Math.min(6, (replay.px !== undefined && dt > 0 ? (b.x - replay.px) / dt : 0) * 0.35));
-    _bc.set(Math.max(-PITCH.HL + 6, Math.min(PITCH.HL - 6, b.x + lead)), 12, -PITCH.HW - 9); _bl.set(b.x + lead * 0.5, 0.6, b.z);
-    if (camera.fov !== 15) { camera.fov = 15; camera.updateProjectionMatrix(); } kp = 2.4; kl = 4.5;
-  } else if (replay.cam === 'track') {
-    const vx = replay.px !== undefined && dt > 0 ? (b.x - replay.px) / dt : 0, vz = replay.pz !== undefined && dt > 0 ? (b.z - replay.pz) / dt : 0, vl = Math.hypot(vx, vz); // 리플레이 중 공 이동 방향 (위치 변화로)
-    if (vl > 2) { replay.tdx = vx / vl; replay.tdz = vz / vl; }
-    const dx = replay.tdx ?? (Math.sign(b.x) || 1), dz = replay.tdz ?? 0;
-    _bc.set(b.x - dx * 5.5 + dz * 1.6, Math.max(1.1, b.y * 0.6 + 1.0), b.z - dz * 5.5 - dx * 1.6); _bl.set(b.x + dx * 3, Math.max(0.4, b.y), b.z + dz * 3);
-    if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); } kp = 5; kl = 9;
-  } else {
-    const side = Math.sign(b.x) || 1, gx = side * (PITCH.HL + PITCH.GOAL_D + 1.1), sz = (b.z >= 0 ? -1 : 1);
-    _bc.set(gx, 1.3, sz * (PITCH.GOAL_HW + 1.3)); _bl.set(side * (PITCH.HL + 0.6), Math.max(0.6, b.y * 0.8), b.z * 0.7); // 골대 뒤 대각선: 그물 너머로 공이 꽂히는 게 보임
-    if (camera.fov !== 44) { camera.fov = 44; camera.updateProjectionMatrix(); } kp = 1.6; kl = 4;
+  // 리플레이 = 중계 3앵글 + 되감기 (앵글마다 같은 장면을 다시 보여줌, 바뀔 때 와이프)
+  //  ① MAIN CAM: 본부석 높은 곳에서 빌드업부터 골까지 정상 속도
+  //  ② 슈터 뒤 낮은 앵글: 슛 0.8초 전으로 되감아, 차는 순간 초슬로(0.2배) → 공이 날아가며 점점 빨라짐 (스피드 램프)
+  //  ③ NET CAM: 골망 뒤 낮은 곳, 공이 그물에 꽂히는 순간 슬로 + 천천히 다가감
+  const seg = replay.segs && replay.segs[replay.seg];
+  if (!seg) { if (!replay.ending) { replay.ending = true; gfx.doWipe(); setTimeout(endGoalShow, 330); } return true; }
+  if (replay.cutAt) { // 와이프가 화면을 덮는 순간(0.3초 뒤)에 앵글 전환 → 카메라 점프가 안 보임
+    if (performance.now() < replay.cutAt) { replay.rate = 0.15; return true; }
+    replay.cutAt = 0; replay.seg++; const nx = replay.segs[replay.seg]; if (nx) { replay.t = nx.from; replay.camInit = false; replay.segT = 0; replay.px = undefined; } return true;
   }
+  if (replay.t >= seg.to || replay.left < 0.02) { if (replay.seg + 1 < replay.segs.length) { gfx.doWipe(); replay.cutAt = performance.now() + 300; } else replay.seg++; return true; }
+  replay.segT = (replay.segT || 0) + dt;
+  const cam = seg.cam, ts = replay.ts, tg = replay.tg;
+  if (cam === 'shooter') { const u = Math.abs(replay.t - ts); replay.rate = 0.2 + 0.55 * Math.min(1, Math.max(0, (u - 0.12) / 0.6)) ** 2; } // 차는 순간 가장 느림
+  else replay.rate = seg.rate;
+  { const rc = $('rpCam'), lab = { wide: 'MAIN CAM', shooter: 'SUPER SLOW', net: 'NET CAM' }[cam] || ''; if (rc && rc.textContent !== lab) rc.textContent = lab;
+    const bar = $('rpBar'); if (bar) bar.firstChild.style.width = Math.round(Math.max(0, Math.min(1, (replay.seg + (replay.t - seg.from) / Math.max(0.1, seg.to - seg.from)) / replay.segs.length)) * 100) + '%'; }
+  let kp = 3, kl = 6, fov = 40, shake = 0;
+  const side = replay.side, sh = replay.shotPos;
+  if (cam === 'wide') {
+    // 공보다 살짝 앞을 보는 높은 중계 카메라 (망원 대신 적당한 화각 → 선수들 움직임이 같이 보임)
+    const vx = replay.px !== undefined && dt > 0 ? (b.x - replay.px) / Math.max(1e-3, dt * (replay.rate || 1)) : 0;
+    replay.lead = (replay.lead || 0) + (Math.max(-7, Math.min(7, vx * 0.45)) - (replay.lead || 0)) * (1 - Math.exp(-dt * 2));
+    const fx = Math.max(-PITCH.HL + 8, Math.min(PITCH.HL - 8, b.x + replay.lead));
+    _bc.set(fx * 0.92, 17, -PITCH.HW - 16); _bl.set(b.x + replay.lead * 0.6, 0.4, b.z * 0.85);
+    fov = 21; kp = 2.6; kl = 4;
+  } else if (cam === 'shooter') {
+    // 슛한 자리 뒤 4.6 m · 높이 1.25 m, 골문 쪽을 봄. 천천히 앞으로 밀고 들어감(돌리 인) + 손으로 든 듯한 미세 흔들림
+    const gx = side * PITCH.HL, dx = gx - sh.x, dz = (sh.z * 0.15) - sh.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
+    const push = Math.min(1.6, replay.segT * 0.45), back = 4.6 - push;
+    _bc.set(sh.x - ux * back - uz * 1.1, 1.25, sh.z - uz * back + ux * 1.1);
+    const k = Math.min(1, Math.max(0, (replay.t - ts) / Math.max(0.3, tg - ts))); // 차기 전엔 슈터, 차고 나면 공 → 골문 쪽으로 시선 이동
+    _bl.set(sh.x + ux * 1.5 + (b.x - sh.x - ux * 1.5) * k, 0.9 + (Math.max(0.5, b.y) - 0.9) * k, sh.z + uz * 1.5 + (b.z - sh.z - uz * 1.5) * k);
+    fov = 38 - push * 3; kp = 6; kl = 5; shake = 1;
+  } else {
+    // 골대 뒤, 공이 들어오는 쪽 대각선 낮은 곳. 그물 너머로 공·슈터가 다 보임
+    const gz = replay.goalZ, sz = gz >= 0 ? 1 : -1, push = Math.min(1.2, replay.segT * 0.35);
+    _bc.set(side * (PITCH.HL + PITCH.GOAL_D + 2.4 - push), 1.05, -sz * (PITCH.GOAL_HW * 0.55) + gz * 0.3);
+    _bl.set(side * (PITCH.HL - 1.5), Math.max(0.7, b.y * 0.7 + 0.35), gz * 0.6);
+    fov = 34 - push * 4; kp = 4; kl = 3; shake = 0.6;
+  }
+  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = replay.camInit ? camera.fov + (fov - camera.fov) * (1 - Math.exp(-dt * 6)) : fov; camera.updateProjectionMatrix(); }
   if (!replay.camInit) { camera.position.copy(_bc); replay.look = _bl.clone(); replay.camInit = true; }
   camera.position.lerp(_bc, 1 - Math.exp(-dt * kp)); replay.look.lerp(_bl, 1 - Math.exp(-dt * kl));
   camera.lookAt(replay.look); replay.px = b.x; replay.pz = b.z;
+  if (shake) { const T = performance.now() / 1000; camera.rotateX((Math.sin(T * 1.7) * 0.6 + Math.sin(T * 3.1 + 1) * 0.4) * 0.0035 * shake); camera.rotateY((Math.sin(T * 1.3 + 2) * 0.6 + Math.sin(T * 2.7) * 0.4) * 0.0035 * shake); }
   return true;
+}
+// 리플레이 구성: 골 들어간 순간(tg)과 슛한 순간(ts)을 기록에서 찾아 앵글별 구간을 정함
+function planReplay() {
+  const F = replay.frames, t0 = F[0].t, endT = F[F.length - 1].t - t0;
+  const gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3);
+  const tg = gk > 0 ? F[gk].t - t0 : endT - 1.5, gi = gk > 0 ? gk : F.length - 1;
+  let si = -1; const sc = replay.scorer;
+  for (let k = gi; k > 0 && F[gi].t - F[k].t < 4; k--) { // 득점자가 마지막으로 찬 프레임 (kickT 가 0 근처로 리셋)
+    const a = F[k - 1].p[sc], c = F[k].p[sc]; if (sc >= 0 && a && c && c.kickT < 0.15 && c.kickT < a.kickT - 0.05) { si = k; break; }
+  }
+  if (si < 0) for (let k = gi; k > 0 && F[gi].t - F[k].t < 4; k--) { const v1 = Math.hypot(F[k].b.vx, F[k].b.vz), v0 = Math.hypot(F[k - 1].b.vx, F[k - 1].b.vz); if (v1 - v0 > 6) { si = k; break; } }
+  if (si < 0) si = Math.max(0, gi - 20);
+  const ts = F[si].t - t0;
+  replay.tg = tg; replay.ts = ts; replay.endAt = Math.min(endT, tg + 1.9);
+  replay.side = Math.sign(F[gi].b.x) || 1; replay.goalZ = Math.max(-PITCH.GOAL_HW, Math.min(PITCH.GOAL_HW, F[gi].b.z));
+  replay.shotPos = { x: F[si].b.x, z: F[si].b.z };
+  replay.segs = [
+    { cam: 'wide', from: Math.max(0, ts - 3.4), to: Math.min(replay.endAt, tg + 0.7), rate: 1 },
+    { cam: 'shooter', from: Math.max(0, ts - 0.8), to: Math.min(replay.endAt, tg + 0.15, ts + 2.6), rate: 0.4 },
+    { cam: 'net', from: Math.max(0, tg - 0.5), to: Math.min(replay.endAt, tg + 1.3), rate: 0.42 },
+  ].filter(g => g.to - g.from > 0.25);
+  replay.seg = 0; replay.segT = 0; replay.ending = false; replay.cutAt = 0; replay.lead = 0; replay.rate = 1;
+  replay.t = replay.segs.length ? replay.segs[0].from : 0;
 }
 
 function updateCamera(dt) {
@@ -1764,14 +1815,15 @@ function updateCamera(dt) {
       camSpd += (Math.min(1, Math.max(0, (msp3 - 4) / 4.4)) - camSpd) * (1 - Math.exp(-dt * 3));
       // 전력질주하면 카메라가 살짝 뒤로 빠지고 시야가 넓어짐 → 속도감
       const fovT = 70 + camSpd * 7; if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
-      const back = 3.8 + camSpd * 0.6, side = 0.55, cp = Math.cos(input.pitch), sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
+      const msp = view.m.sp, myThrow = view.m.phase === 'setpiece' && msp && msp.type === 'throw' && msp.taker === myIdx; // 내 스로인: 터치라인 밖이라 카메라가 뒤로 못 빠짐 → 높이 올리고 옆으로 비켜서 머리·공이 화면을 안 가리게
+      const back = myThrow ? 2.9 : 3.8 + camSpd * 0.6, side = myThrow ? 1.0 : 0.55, cp = Math.cos(input.pitch), sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
       let tx = s.x - sy * back * cp - cy * side, tz = s.z - cy * back * cp + sy * side;
-      let ty = Math.max(0.45, 1.75 - Math.sin(input.pitch) * back);
+      let ty = Math.max(myThrow ? 2.8 : 0.45, 1.75 - Math.sin(input.pitch) * back);
       // 카메라 충돌: 광고판(경기장 끝 +3 m) 밖·관중석 안으로 빠지지 않게, 골대 안/뒤로 들어가면 앞으로 당김
-      { const LX = PITCH.HL + 2.5, LZ = PITCH.HW + 2.5;
+      { const LX = PITCH.HL + 2.5, LZ = PITCH.HW + (myThrow ? 3.0 : 2.5);
         let cx = tx, cz = tz, cyy = ty; const ox = s.x, oz = s.z;
         let t = 1; if (Math.abs(cx) > LX) t = Math.min(t, (Math.sign(cx) * LX - ox) / (cx - ox || 1e-6)); if (Math.abs(cz) > LZ) t = Math.min(t, (Math.sign(cz) * LZ - oz) / (cz - oz || 1e-6));
-        t = Math.max(0.15, Math.min(1, t)); cx = ox + (cx - ox) * t; cz = oz + (cz - oz) * t; cyy = 1.75 + (cyy - 1.75) * t;
+        t = Math.max(0.15, Math.min(1, t)); cx = ox + (cx - ox) * t; cz = oz + (cz - oz) * t; if (!myThrow) cyy = 1.75 + (cyy - 1.75) * t;
         if (Math.abs(cx) > PITCH.HL - 0.3 && Math.abs(cz) < 4.0 && cyy < 2.7) cx = Math.sign(cx) * (PITCH.HL - 0.3); // 골대 그물 안
         tx = cx; tz = cz; ty = cyy; }
       if (!camInit) camera.position.set(tx, ty, tz);

@@ -145,6 +145,22 @@ export function statMods(st) {
     drain: Math.max(0.5, 1 - d('phy') * 0.01),           // 전력질주 체력 소모
   };
 }
+// ───────── AI 두뇌: 카드 능력치 → 반응 속도·추격 속도·볼 터치·판단 주기·태클 (AI 도 사람처럼 실수하고, 능력치 높을수록 잘함) ─────────
+export function aiBrain(p) {
+  if (p._br && p._brS === p.stats) return p._br;
+  const s = p.stats || { pac: 66, sho: 66, pas: 66, dri: 66, def: 66, phy: 66 }, g = (k) => (s[k] - 70) / 30, sm = statMods(s);
+  const ovr = (s.pac + s.sho + s.pas + s.dri + s.def + s.phy) / 6;
+  p._br = {
+    react: clamp(0.36 - g('def') * 0.07 - (ovr - 70) * 0.004, 0.16, 0.55), // 공 방향 바뀐 걸 알아채기까지 (초)
+    chase: clamp(7.3 + g('pac') * 1.1, 6.4, 8.4),                          // 공 쫓는 속도
+    ctrlR: clamp(0.66 + sm.ctrl, 0.55, 0.85),                               // 볼 잡는 범위
+    keep: clamp(0.45 - g('dri') * 0.22, 0.2, 0.65),                         // 퍼스트 터치 때 튀어나가는 정도
+    think: clamp(0.5 - g('pas') * 0.16, 0.28, 0.7),                         // 공 가졌을 때 판단 주기
+    tackle: clamp(sm.tackle * 0.82, 0.18, 0.7),                             // 서서 태클 성공률
+    tackleCd: clamp(0.95 - g('def') * 0.3, 0.55, 1.35),                     // 태클 사이 쉬는 시간
+  };
+  p._brS = p.stats; return p._br;
+}
 function setStats(p, st) {
   p.stats = cleanStats(st); if (!p.human) p.cardStats = p.stats;
   if (p.stats) { const m = statMods(p.stats); p.mvAI = Object.assign({}, MOVE.ai, { maxS: MOVE.ai.maxS * m.speed, acc: MOVE.ai.acc * m.accel }); p.spdK = m.speed; }
@@ -260,7 +276,7 @@ export class Sim {
   removeHuman(id) { for (const p of this.players) if (p.human === id) { p.human = null; setStats(p, p.cardStats || null); } }
   humanIndex(id) { const p = this.players.find(q => q.human === id); return p ? p.i : -1; }
   setHumanState(id, s) {
-    const p = this.players[this.humanIndex(id)]; if (!p || p.downT > 0 || p.off) return;
+    const p = this.players[this.humanIndex(id)]; if (!p || p.downT > 0 || p.off || p.slideT > 0) return; // 슬라이딩 중엔 서버가 몸을 움직임 (클라 옛 위치로 끌려가 '롤백'되던 문제)
     if (!isFinite(s.x) || !isFinite(s.z)) return;
     if (s.tp !== undefined && s.tp !== p.tp) return;
     p.x = clamp(s.x, -PITCH.HL - 6, PITCH.HL + 6); p.z = clamp(s.z, -PITCH.HW - 5, PITCH.HW + 5);
@@ -416,7 +432,7 @@ export class Sim {
     const b = this.ball; const c = b.ctrl >= 0 ? this.players[b.ctrl] : null;
     if (!c || c.team === p.team || len2(c.x - p.x, c.z - p.z) > 1.8) return false;
     const r = this.rand(); p.tackT = 0;
-    if (r < (p.stats ? statMods(p.stats).tackle : 0.5)) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
+    if (r < (p.human ? (p.stats ? statMods(p.stats).tackle : 0.5) : aiBrain(p).tackle)) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
     else if (r > 0.88) this.foul(p, c, 0.25);
     p.noCtrl = 0.25;
     return true;
@@ -627,13 +643,13 @@ export class Sim {
       if (this.doubleTouchT > 0 && p.i === this.lastTaker) continue;
       const d = len2(b.x - p.x, b.z - p.z);
       const rel = len2(b.vx - p.vx, b.vz - p.vz);
-      if (d < (p.i === b.ctrl ? 1.1 : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : 0.78) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? -0.25 : 0); if (score < bd) { bd = score; best = p; } }
+      if (d < (p.i === b.ctrl ? 1.1 : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : aiBrain(p).ctrlR) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? -0.25 : 0); if (score < bd) { bd = score; best = p; } }
     }
     if (!best) { b.ctrl = -1; return; }
     if (b.ctrl !== best.i) {
       b.lastTouch = best.i; b.lastTeam = best.team; this.emit({ type: 'touch', p: best.i }); if (len2(b.vx, b.vz) > 3.5 && best.recvT > 1) best.recvT = 0;
       // 퍼스트 터치: 발에 닿는 순간 공의 상대 속도를 흡수 (사람 조작 선수는 더 부드럽게 붙음)
-      const keep = best.human ? (best.stats ? statMods(best.stats).touch : 0.2) : 0.4;
+      const keep = best.human ? (best.stats ? statMods(best.stats).touch : 0.2) : aiBrain(best).keep;
       b.vx = best.vx + (b.vx - best.vx) * keep; b.vz = best.vz + (b.vz - best.vz) * keep; b.vy *= 0.3; b.wx *= 0.3; b.wy *= 0.3; b.wz *= 0.3;
     }
     b.ctrl = best.i;
@@ -940,11 +956,15 @@ export class Sim {
       const ctrlP = b.ctrl >= 0 ? this.players[b.ctrl] : null;
       const chaser = this.chaser(p.team);
       if (chaser === p) {
-        const t = 0.25 + len2(b.x - p.x, b.z - p.z) / 14;
-        tx = b.x + b.vx * t; tz = b.z + b.vz * t; speed = 8.2;
+        // 사람처럼 반응 지연: 공 상태를 react 초마다 한 번씩 '보고' 그 사이엔 본 대로 예측해서 뜀 (공이 갑자기 꺾이면 늦게 따라옴)
+        const br = aiBrain(p); p.seeT = (p.seeT || 0) - dt;
+        if (!p.see || p.seeT <= 0) { p.see = { x: b.x, z: b.z, vx: b.vx, vz: b.vz, t: this.time }; p.seeT = br.react * (0.7 + this.rand() * 0.6); }
+        const age = this.time - p.see.t, sx = p.see.x + p.see.vx * age, sz = p.see.z + p.see.vz * age;
+        const t = 0.25 + len2(sx - p.x, sz - p.z) / 14;
+        tx = sx + p.see.vx * t; tz = sz + p.see.vz * t; speed = br.chase * (len2(b.x - p.x, b.z - p.z) > 22 ? 0.85 : 1);
         if (ctrlP && ctrlP.team !== p.team) {
           const dd = len2(ctrlP.x - p.x, ctrlP.z - p.z);
-          if (dd < 1.6 && p.think <= 0) { p.think = 0.5 + this.rand() * 0.6; if (this.rand() < 0.08 && p.stamina > 0.3) this.startSlide(p); else this.standTackle(p); }
+          if (dd < 1.6 && p.think <= 0) { p.think = br.tackleCd + this.rand() * 0.5; if (this.rand() < 0.07 && p.stamina > 0.3) this.startSlide(p); else this.standTackle(p); }
         }
         if (b.y > 1.2 && len2(b.x - p.x, b.z - p.z) < 1.0 && b.vy < 0) this.kick(p, 'header', 0.6, 0, { x: d * PITCH.HL, z: 0 });
       } else {
@@ -1104,7 +1124,7 @@ export class Sim {
     let press = 99, presser = null;
     for (const o of this.players) { if (o.team === p.team || !this.active(o)) continue; const dd = len2(o.x - p.x, o.z - p.z); if (dd < press) { press = dd; presser = o; } }
     if (p.think <= 0) {
-      p.think = 0.25 + this.rand() * 0.25;
+      p.think = aiBrain(p).think * (0.7 + this.rand() * 0.6);
       const humanCall = this.teamPlayers(p.team).find(q => q.human && q.callT < 1.2 && len2(q.x - p.x, q.z - p.z) < 40);
       if (humanCall) { p.yaw = Math.atan2(humanCall.x - b.x, humanCall.z - b.z); if (this.kick(p, len2(humanCall.x - b.x, humanCall.z - b.z) > 28 ? 'lob' : 'pass', 0.6, 0, humanCall)) { humanCall.callT = 9; return; } }
       const one = this.mode === '1v1'; // 1대1: 패스할 동료가 없으니 더 먼 거리에서도 과감하게 슛
