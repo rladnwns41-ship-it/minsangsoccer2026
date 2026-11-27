@@ -31,17 +31,22 @@ const gpuName = (() => { try { const g = document.createElement('canvas').getCon
 const weakGPU = /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
 const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '앙까라', time: 'day' };
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {} // v8: 렉 줄이려고 기본 그래픽을 한 단계 낮춤 (설정에서 다시 올릴 수 있음)
+// v9: 내장 그래픽(인텔 UHD 등)은 공유 메모리가 적어 '보통' 이상에서 그래픽 메모리 부족으로 크롬 GPU가 죽음 → 사용자가 직접 고르기 전까진 '낮음'
+if (weakGPU && !settings.picked) settings.quality = 'low';
 settings.v = 8;
 const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stringify(settings)); } catch {} };
 
 // ───────── 렌더러 / 씬 ─────────
 const canvas = $('c');
-let q = QUALITY[settings.quality] || QUALITY.medium;
+// 내장 그래픽 전용 다이어트: 어떤 화질을 골라도 그래픽 메모리를 크게 먹는 것만 빼고 적용
+// (MSAA→SMAA, 화면 AO 끔, 그림자 1024, 내부 해상도 최대 100%, 잔디 1.4만) — 인텔은 MSAA가 특히 느리고 메모리도 큼
+const fitGPU = (qq) => weakGPU ? Object.assign({}, qq, { pr: Math.min(qq.pr, 1), aa: false, samples: 0, smaa: true, ao: false, shadowMap: Math.min(qq.shadowMap || 1024, 1024), softShadow: false, blades: Math.min(qq.blades, 14000), fixed: false }) : qq;
+let q = fitGPU(QUALITY[settings.quality] || QUALITY.medium);
 if (settings.safe && settings.quality === 'low') q = Object.assign({}, q, { shadows: false, blades: 6000, samples: 0, aa: false }); // 한 번 멈췄던 PC: 가장 가벼운 안전 모드
 const NIGHT = settings.time === 'night'; // 야간 경기 (조명탑 + 밤하늘)
 // 화면(캔버스)은 항상 모니터 해상도로 출력하고, 3D 장면은 내부 해상도(dynPR)로 그린 뒤 고급 업스케일(바이큐빅+CAS)로 키움
 // → 약한 노트북에서도 울트라의 모든 효과(그림자 4096, AO, 3D 잔디, MSAA)를 그대로 유지한 채 내부 해상도만 자동 조절
-const outPR = window.devicePixelRatio || 1; // 화면 실제 픽셀 그대로 출력
+const outPR = weakGPU ? 1 : (window.devicePixelRatio || 1); // 화면 실제 픽셀 그대로 출력 (내장 그래픽은 배율 150%여도 1배: 화면 버퍼 메모리 2.25배 절약)
 const startPR = (qq) => qq.pr; // 해상도 고정 (자동으로 낮추지 않음)
 let dynPR = startPR(q), perfAcc = 0, perfN = 0, lowFps = 0, goodFps = 0;
 // 3D를 못 켜면(크롬이 이 사이트의 WebGL을 막았거나 하드웨어 가속이 꺼진 경우) 빈 화면 대신 해결 방법을 보여줌
@@ -400,7 +405,7 @@ const ballRot = new THREE.Quaternion();
 function seg(id, key, cast = (v) => v) {
   const el = $(id); const btns = [...el.querySelectorAll('button')];
   const sync = () => btns.forEach(b => b.classList.toggle('on', String(settings[key]) === b.dataset.v));
-  btns.forEach(b => b.addEventListener('click', () => { settings[key] = cast(b.dataset.v); sync(); saveSettings(); if (key === 'quality') applyQuality(); if (key === 'time' && mode === 'menu') location.reload(); }));
+  btns.forEach(b => b.addEventListener('click', () => { settings[key] = cast(b.dataset.v); if (key === 'quality') settings.picked = true; sync(); saveSettings(); if (key === 'quality') applyQuality(); if (key === 'time' && mode === 'menu') location.reload(); }));
   sync();
 }
 settings.team = 0; // 내 클럽은 항상 홈 (빨강)
@@ -482,7 +487,7 @@ function startBroadcast(lineup) {
 let myGoals = 0, rewarded = false;
 
 function applyQuality() {
-  q = QUALITY[settings.quality];
+  q = fitGPU(QUALITY[settings.quality]);
   dynPR = startPR(q); applyRes();
   renderer.shadowMap.enabled = q.shadows; sun.castShadow = q.shadows;
   renderer.shadowMap.type = q.softShadow ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; renderer.shadowMap.needsUpdate = true;
