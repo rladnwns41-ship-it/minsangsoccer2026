@@ -46,6 +46,18 @@ export class Audio {
       g.connect(this.master);
     }
   }
+  // 카드 임팩트: 밑에서 올라오는 쉭 소리 + 묵직한 쿵 (레드는 더 낮고 길게)
+  stinger(red) {
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime;
+    const n = c.createBufferSource(); n.buffer = this.white; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+    bp.frequency.setValueAtTime(400, t0); bp.frequency.exponentialRampToValueAtTime(5000, t0 + 0.3);
+    const ng = c.createGain(); ng.gain.setValueAtTime(0.001, t0); ng.gain.exponentialRampToValueAtTime(0.22, t0 + 0.28); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+    n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.45);
+    const o = c.createOscillator(); const f0 = red ? 90 : 120, len = red ? 1.4 : 0.9;
+    o.frequency.setValueAtTime(f0, t0 + 0.3); o.frequency.exponentialRampToValueAtTime(f0 * 0.38, t0 + 0.3 + len);
+    const g = c.createGain(); g.gain.setValueAtTime(0.001, t0); g.gain.setValueAtTime(0.001, t0 + 0.29); g.gain.exponentialRampToValueAtTime(0.75, t0 + 0.31); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3 + len);
+    o.connect(g); g.connect(this.master); o.start(t0 + 0.28); o.stop(t0 + 0.32 + len);
+  }
   kick(power, dist) {
     if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, v = this.vol(dist) * (0.3 + power * 0.7);
     const o = c.createOscillator(); o.frequency.setValueAtTime(160, t0); o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);

@@ -372,6 +372,7 @@ function uprightBone(b, k) {
   b.quaternion.premultiply(_uq.setFromAxisAngle(_uax, ang * k));
 }
 function rot(b, x, y, z) { if (!b) return; if (x) b.quaternion.multiply(_q.setFromAxisAngle(_ax.set(1, 0, 0), x)); if (y) b.quaternion.multiply(_q.setFromAxisAngle(_ax.set(0, 1, 0), y)); if (z) b.quaternion.multiply(_q.setFromAxisAngle(_ax.set(0, 0, 1), z)); }
+const _qI = new THREE.Quaternion();
 
 // st: { speed, fwd, side, kickT, kickType, slideT, downT, dive, diveSide, diveRight, celebrate, holding, throwing, card, point, flag, call }
 const pick = (...ns) => { const ok = ns.filter(n => clips[n]); return ok[Math.floor(Math.random() * ok.length)] || ns[0]; };
@@ -525,9 +526,14 @@ export function updateCharacter(ch, st, dt, far) {
   }
   // ── 손으로 하는 신호 (심판 카드, 부심 깃발, 패스 요청) ──
   if (st.card) {
-    rot(B.RightArm, 0, 0, -2.2); rot(B.RightForeArm, 0, 0, -0.15);
+    // 카드를 아래에서 위로 번쩍 (끝에서 살짝 튕김), 팔 쭉 펴고 몸은 살짝 젖힘
+    ch.cardK = Math.min(1, (ch.cardK || 0) + adt * 4.5); const ck = ch.cardK, k = 1 + 2.7 * Math.pow(ck - 1, 3) + 1.7 * Math.pow(ck - 1, 2);
+    rot(B.RightArm, 0, 0, -2.45 * k); if (B.RightForeArm) B.RightForeArm.quaternion.slerp(_qI, k * 0.9); rot(B.Spine1, -0.07 * k, 0, 0.06 * k);
     if (ch.prop) { ch.prop.visible = true; ch.prop.material.color.setHex(st.card === 2 ? 0xe00000 : 0xffdd00); ch.prop.material.emissive.setHex(st.card === 2 ? 0x400000 : 0x332800); }
-  } else if (ch.prop && ch.prop.isMesh) ch.prop.visible = false;
+  } else { ch.cardK = 0; if (ch.prop && ch.prop.isMesh) ch.prop.visible = false; }
+  // 항의 (카드 받은 선수): 두 팔을 벌리고 '왜요?'
+  if (st.protest > 0.01) { const k = st.protest; rot(B.RightArm, 0, 0, -1.05 * k); rot(B.LeftArm, 0, 0, 1.05 * k); rot(B.RightForeArm, 0, 0, -0.55 * k); rot(B.LeftForeArm, 0, 0, 0.55 * k); rot(B.Head, 0.12 * k, 0, 0); }
+  if (st.shame) { ch.shameK = Math.min(1, (ch.shameK || 0) + adt * 2); const k = ch.shameK; rot(B.Neck, 0.3 * k, 0, 0); rot(B.Head, 0.4 * k, 0, 0); rot(B.Spine2, 0.12 * k, 0, 0); } else ch.shameK = 0;
   if (st.point) rot(B.LeftArm, 0, 0, 1.3);
   if (st.flag) rot(B.RightArm, 0, 0, -2.1);
   if (st.call && !ch.one) rot(B.RightArm, 0, 0, -2.0);

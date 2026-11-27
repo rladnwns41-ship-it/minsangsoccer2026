@@ -1255,6 +1255,7 @@ function frame(now) {
       speed: sp, fwd: vx * syaw + vz * cyaw, side: vx * cyaw - vz * syaw, diveRight: p.diveSide * Math.sin(s.yaw), kickT: p.kickT, kickType: p.kickType, slideT: p.slideT, downT: p.downT, dive: p.dive, diveSide: p.diveSide,
       celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
       call: p.callT < 1.2 && !isMe, pitch: isMe ? input.pitch : 0,
+      protest: replay.cam === 'card' && i === replay.cardP ? replay.protK : 0, shame: replay.cam === 'card' && i === replay.cardP && replay.dejected,
     }, dt, far);
     if (isMe && !ch.firstPerson && !thirdPerson) setFirstPerson(ch, true);
     if (isMe && ch.firstPerson && thirdPerson) setFirstPerson(ch, false);
@@ -1423,11 +1424,39 @@ function startGoalShow(e) {
   setTimeout(() => gfx.lt.classList.add('on'), 350);
   gfx.box(true);
 }
-// ───────── 카드 연출: ① 받는 선수 어깨 너머로 심판이 카드 드는 순간 → ② 심판 발밑 로우앵글 망원 회전 ─────────
+// ───────── 카드 연출 (약 4.6초) ─────────
+// ① 받는 선수 어깨 너머 → 심판이 카드를 번쩍 드는 순간: 충격음 + 화면 번쩍 + 카메라 흔들림 + 카드 그래픽 꽂힘, 돌리 줌(배경이 빨려 들어감)
+// ② 심판 발밑 로우앵글로 돌며 하늘 배경에 카드  ③ 받는 선수 얼굴 클로즈업, 기울어진 앵글 (레드면 주저앉음, 옐로면 항의)
+const cardFx = (() => {
+  const st = document.createElement('style');
+  st.textContent = `#cslam{position:fixed;left:50%;top:40%;z-index:30;pointer-events:none;display:flex;align-items:center;gap:28px;transform:translate(-50%,-50%);opacity:0}
+#cslam .cd{width:118px;height:168px;border-radius:9px;background:linear-gradient(135deg,rgba(255,255,255,.55),transparent 38%),var(--cc);border:3px solid rgba(255,255,255,.9);box-shadow:0 0 60px var(--cc),0 18px 40px rgba(0,0,0,.6)}
+#cslam .tx{font:italic 800 96px/0.9 Oswald,"Arial Narrow",sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 30px var(--cc),0 6px 0 rgba(0,0,0,.35);white-space:nowrap}
+#cslam .tx small{display:block;font-size:30px;letter-spacing:.5em;color:var(--cc);text-shadow:none;margin-top:8px}
+#cslam.go{animation:csIn 1.9s cubic-bezier(.2,.9,.2,1) forwards}#cslam.go .cd{animation:cdIn .5s cubic-bezier(.2,1.4,.3,1) both}#cslam.go .tx{animation:txIn .55s .08s cubic-bezier(.2,1,.3,1) both}
+@keyframes csIn{0%{opacity:1}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.08)}}
+@keyframes cdIn{0%{transform:perspective(600px) translateY(-60vh) rotateY(540deg) rotate(-40deg) scale(2.4)}100%{transform:perspective(600px) rotateY(0) rotate(-9deg)}}
+@keyframes txIn{0%{opacity:0;transform:translateX(30vw) skewX(-25deg);letter-spacing:.6em}100%{opacity:1;transform:none}}
+#cflash{position:fixed;inset:0;z-index:29;pointer-events:none;opacity:0;background:radial-gradient(ellipse at 50% 45%,rgba(255,255,255,.85),var(--cc) 35%,transparent 75%);mix-blend-mode:screen}
+#cflash.go{animation:cfl .7s ease-out}@keyframes cfl{0%{opacity:.9}100%{opacity:0}}
+#cvig{position:fixed;inset:0;z-index:28;pointer-events:none;opacity:0;transition:opacity .4s;box-shadow:inset 0 0 22vh 2vh var(--cc)}#cvig.on{opacity:.55}`;
+  document.head.appendChild(st);
+  const slam = document.createElement('div'); slam.id = 'cslam'; slam.innerHTML = '<div class="cd"></div><div class="tx"></div>';
+  const flash = document.createElement('div'); flash.id = 'cflash';
+  const vig = document.createElement('div'); vig.id = 'cvig';
+  document.body.append(slam, flash, vig);
+  return { slam, flash, vig,
+    hit(col, title, sub) { for (const e of [slam, flash, vig]) e.style.setProperty('--cc', col);
+      slam.querySelector('.tx').innerHTML = `${title}<small>${sub}</small>`;
+      slam.classList.remove('go'); flash.classList.remove('go'); void slam.offsetWidth; slam.classList.add('go'); flash.classList.add('go'); vig.classList.add('on'); },
+    off() { slam.classList.remove('go'); vig.classList.remove('on'); } };
+})();
 function startCardShow(e) {
   if (mode === 'menu' || replay.on || replay.cam || !(e.p >= 0)) return;
   const pl = view.players[e.p], red = e.color === 'red';
-  replay.cam = 'card'; replay.cardP = e.p; replay.t2 = 0; replay.camInit = false; replay.shot = 0;
+  replay.cam = 'card'; replay.cardP = e.p; replay.t2 = 0; replay.camInit = false; replay.shot = 0; replay.red = red; replay.hit = false; replay.shake = 0; replay.protK = 0; replay.dejected = false;
+  replay.cardTitle = e.second ? 'SENT OFF' : red ? 'RED CARD' : 'YELLOW CARD';
+  replay.cardCol = red ? '#ff1a1a' : '#ffd400';
   gfx.lt.style.setProperty('--tc', red ? '#e00000' : '#ffd400');
   gfx.lt.classList.add('cardv'); gfx.lt.classList.toggle('red', red);
   gfx.lt.querySelector('.k').textContent = e.second ? 'SECOND YELLOW · SENT OFF' : red ? 'RED CARD' : 'YELLOW CARD';
@@ -1435,42 +1464,53 @@ function startCardShow(e) {
   gfx.lt.querySelector('.n').textContent = (pl.name || '').toUpperCase();
   gfx.lt.querySelector('.s').textContent = `${fmtClock(view.m.clock)}  ·  ${pl.team === 0 ? 'FC SEOUL' : 'RIVERSIDE'}${red ? '  ·  퇴장' : '  ·  경고'}`;
   cutFade(); gfx.box(true);
-  setTimeout(() => { if (replay.cam === 'card') gfx.lt.classList.add('on'); }, 700);
 }
-const _rh = new THREE.Vector3(), _op = new THREE.Vector3();
+const _rh = new THREE.Vector3(), _fh = new THREE.Vector3();
 function cardCam(dt) {
   replay.t2 += dt;
   const T = replay.t2;
-  if (T > 3.6) { gfx.doWipe(); replay.cam = 'wipe'; setTimeout(endGoalShow, 330); return; }
-  const rs = smooth.ref, os = smooth.players[replay.cardP] || rs;
+  if (T > 4.7) { gfx.doWipe(); replay.cam = 'wipe'; cardFx.off(); setTimeout(endGoalShow, 330); return; }
+  const rs = smooth.ref, os = smooth.players[replay.cardP] || rs, och = chars[replay.cardP];
+  // 카드가 올라가는 순간 = 임팩트
+  if (!replay.hit && T > 0.35) { replay.hit = true; replay.shake = 1; cardFx.hit(replay.cardCol, replay.cardTitle, (view.players[replay.cardP].name || '').toUpperCase()); audio.stinger(replay.red); }
   refCh.root.updateMatrixWorld(true);
   if (refCh.bones && refCh.bones.Head) refCh.bones.Head.getWorldPosition(_rh); else _rh.set(rs.x, 1.68, rs.z);
   let dx = os.x - rs.x, dz = os.z - rs.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   const px = -dz, pz = dx;
-  const shot = T < 1.7 ? 0 : 1;
-  if (shot !== replay.shot) { replay.shot = shot; replay.camInit = false; cutFade(); }
-  let fov;
+  const shot = T < 1.9 ? 0 : T < 3.3 ? 1 : 2;
+  if (shot !== replay.shot) { replay.shot = shot; replay.camInit = false; gfx.doWipe(); if (shot === 1) gfx.lt.classList.add('on'); if (shot === 2) replay.dejected = replay.red; }
+  let fov, roll = 0;
   if (shot === 0) {
-    // ① 카드 받는 선수 등 뒤(어깨 너머)에서 심판 얼굴+들어 올린 카드를 망원으로, 천천히 밀고 들어감
-    const back = 3.4 - T * 0.4;
-    _bc.set(os.x + dx * back + px * 1.05, 1.6, os.z + dz * back + pz * 1.05);
-    _bl.set(_rh.x, _rh.y + 0.18, _rh.z);
-    // 심판이 아직 멀리서 뛰어오는 중이어도 망원으로 당겨서 상반신+카드가 화면을 채움
-    const dist = Math.hypot(_bc.x - _rh.x, _bc.z - _rh.z); fov = Math.max(9, Math.min(32, 2 * Math.atan(1.25 / Math.max(1, dist)) * 57.3)) - T * 2;
+    // 돌리 줌: 카메라는 뒤로 빠지고 줌은 당김 → 심판 크기는 그대로, 뒤 관중석이 확 빨려 들어옴
+    const k = Math.min(1, T / 1.9), e = k * k * (3 - 2 * k), back = 2.4 + e * 4.2;
+    _bc.set(os.x + dx * back + px * (0.9 + e * 0.5), 1.55, os.z + dz * back + pz * (0.9 + e * 0.5));
+    _bl.set(_rh.x, _rh.y + 0.12, _rh.z);
+    const dist = Math.hypot(_bc.x - _rh.x, _bc.z - _rh.z); fov = Math.max(8, Math.min(40, 2 * Math.atan(1.15 / Math.max(1, dist)) * 57.3));
+  } else if (shot === 1) {
+    // 심판 발밑 로우앵글, 주위를 돌며 하늘 배경에 카드
+    const u = T - 1.9, ang = Math.atan2(dx, dz) + 0.7 - u * 0.55, R = 4.2 - u * 0.5;
+    _bc.set(rs.x + Math.sin(ang) * R, 0.7, rs.z + Math.cos(ang) * R);
+    _bl.set(_rh.x, _rh.y - 0.3, _rh.z); fov = 30; roll = -0.05;
   } else {
-    // ② 심판 발밑 로우앵글, 주위를 천천히 돌며 위로 올려다봄 (카드가 하늘 배경에)
-    const u = T - 1.7, ang = Math.atan2(dx, dz) + 0.7 - u * 0.4, R = 4.2 - u * 0.35;
-    _bc.set(rs.x + Math.sin(ang) * R, 0.75, rs.z + Math.cos(ang) * R);
-    _bl.set(_rh.x, _rh.y - 0.38, _rh.z); fov = 30;
+    // 받는 선수 얼굴 클로즈업, 기울어진 앵글(더치)로 천천히 밀고 들어감
+    const u = T - 3.3;
+    if (och) { och.root.updateMatrixWorld(true); och.bones.Head.getWorldPosition(_fh); _fh.y += 0.04; } else _fh.set(os.x, 1.65, os.z);
+    const fy = (och ? och.root.rotation.y : 0) + 0.45, R = 2.3 - u * 0.35;
+    _bc.set(_fh.x + Math.sin(fy) * R, _fh.y + (replay.dejected ? -0.15 : 0.02), _fh.z + Math.cos(fy) * R);
+    _bl.set(_fh.x, _fh.y - 0.1, _fh.z); fov = 26; roll = 0.16;
   }
   if (!replay.camInit) { camera.position.copy(_bc); replay.look = _bl.clone(); replay.camInit = true; }
-  camera.position.lerp(_bc, 1 - Math.exp(-dt * 6)); replay.look.lerp(_bl, 1 - Math.exp(-dt * 8));
+  camera.position.lerp(_bc, 1 - Math.exp(-dt * 7)); replay.look.lerp(_bl, 1 - Math.exp(-dt * (shot === 2 ? 4 : 9)));
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
   camera.lookAt(replay.look);
+  if (roll) camera.rotateZ(roll);
+  // 임팩트 흔들림 (핸드헬드 느낌, 빠르게 잦아듦)
+  if (replay.shake > 0.01) { const a = replay.shake * replay.shake * 0.035, tt = T * 47; camera.rotateX(Math.sin(tt) * a); camera.rotateY(Math.sin(tt * 1.31 + 1) * a); camera.rotateZ(Math.sin(tt * 0.77 + 2) * a * 0.6); replay.shake *= Math.exp(-dt * 4.5); }
+  replay.protK += ((replay.dejected ? 0 : 1) - replay.protK) * (1 - Math.exp(-dt * 6));
 }
 function endGoalShow() {
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
-  gfx.rp.classList.remove('on'); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
+  gfx.rp.classList.remove('on'); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
   if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
 }
 window.addEventListener('keydown', (e) => { if ((replay.on || replay.cam) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { gfx.doWipe(); setTimeout(endGoalShow, 300); } });
