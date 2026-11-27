@@ -537,7 +537,7 @@ float sunVis(vec3 wp, vec3 nW){
   vec4 c = uSM * vec4(wp + nW * 0.12 + uSunW * 0.05, 1.0); vec3 sc = c.xyz * 0.5 + 0.5;
   if (sc.x < 0.0 || sc.x > 1.0 || sc.y < 0.0 || sc.y > 1.0) return 1.0;
   float v = 0.0;
-  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec2 o = (vec2(float(x), float(y)) - 0.5) * uSTx * 1.5; v += step(sc.z - 0.0004, texture2D(uSS, sc.xy + o).r); } // 4탭 (16 → 4, 경기장 전체 픽셀 비용 큰 폭 감소)
+  for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++) { vec2 o = (vec2(float(x), float(y)) - 0.5) * uSTx * 1.5; v += step(sc.z - 0.0004, textureLod(uSS, sc.xy + o, 0.0).r); } // textureLod: 분기 안 텍스처 읽기 경고(X3595) 없음, 밉맵 없는 그림자맵이라 결과 동일 · 4탭 (16 → 4, 경기장 전체 픽셀 비용 큰 폭 감소)
   return v / 4.0;
 }
 float hh(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -587,7 +587,8 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     if (!o.material.map && g.attributes.uv) g.deleteAttribute('uv');
     const c = g.attributes.color;
     // 좌석: 구운 그림자가 의자 하나 단위로 깍두기처럼 끊겨 보임 → 주변 0.75 m 안 정점끼리 부드럽게 섞어 실제 그림자 경계처럼
-    if (c && !(c.array instanceof Uint8Array) && seatSet.has(o.material.name)) {
+    // (stadium4.glb 는 이 블러를 미리 구워 둠 → seatBlurred 이면 건너뜀: 로딩 0.5초 절약)
+    if (c && !(info && info.seatBlurred) && !(c.array instanceof Uint8Array) && seatSet.has(o.material.name)) {
       const t0 = performance.now(), P = g.attributes.position, n = c.count, wp = new Float32Array(n * 3), v = new THREE.Vector3();
       o.updateMatrixWorld(true);
       for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z; }
@@ -605,7 +606,6 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
         // 의자 자체의 음영(등받이 아래 그늘 등)은 일부 남김
         if (w > 0) { const m = 0.7; c.setXYZ(i, src[i * 3] * (1 - m) + r / w * m, src[i * 3 + 1] * (1 - m) + gg / w * m, src[i * 3 + 2] * (1 - m) + bb / w * m); }
       }
-      console.log('seat blur', n, (performance.now() - t0) | 0, 'ms');
     }
     if (c && !(c.array instanceof Uint8Array)) {
       const n = c.count, out = new Uint8Array(n * 4);
