@@ -120,7 +120,7 @@ export function assistReach(p, b, header) {
 // 목표 속도(tvx,tvz)를 주면: 서 있을 땐 그 방향으로 바로 출발, 달리는 중엔 속도가 빠를수록 크게 돌고(회전 반경),
 // 거의 반대 방향이면 먼저 발 딛고 멈춘 뒤 돌아섬. 순간 방향전환·미끄러짐·덜덜 떨림이 구조적으로 안 생김.
 export const MOVE = {
-  human: { acc: 30, brake: 32, turn: 18, maxS: 8.4 }, // 사람: 더 즉각적으로 출발·회전
+  human: { acc: 26, brake: 22, turn: 14, maxS: 8.4 }, // 사람: 즉각 출발하되 멈출 땐 두어 걸음 미끄러지듯 감속, 빠를 땐 크게 돌아감 (관성)
   ai: { acc: 20, brake: 22, turn: 9, maxS: 8.4 },
   ref: { acc: 12, brake: 14, turn: 6, maxS: 6.5 },
 };
@@ -1242,10 +1242,14 @@ export function stepHumanMove(p, inp, dt, stats) {
   if (inp.l) { fx += cy; fz -= sy; } if (inp.r) { fx -= cy; fz += sy; }
   const l = Math.hypot(fx, fz); if (l > 0) { fx /= l; fz /= l; }
   const back = inp.b && !inp.f;
-  let max = (inp.sprint && p.stamina > 0.05 && !back ? 8.4 : 5.6) * sm.speed;
+  // 이동 엔진: 보는 방향 기준 — 앞으로만 전력질주, 옆걸음은 느리게, 뒷걸음은 더 느리게, 공 몰 땐 살짝 느리게
+  const fwdDot = l > 0 ? fx * sy + fz * cy : 1;
+  const canSprint = inp.sprint && p.stamina > 0.05 && fwdDot > 0.5;
+  let max = (canSprint ? 8.4 * (0.82 + 0.18 * Math.min(1, (fwdDot - 0.5) / 0.4)) : 5.6 * (0.78 + 0.22 * Math.max(0, fwdDot))) * sm.speed;
+  if (inp.carry) max *= canSprint ? 0.93 : 0.96;
   if (back) max = 3.6;
   if (inp.walk && !inp.sprint) max = back ? 1.1 : 1.4; // 걷기 (실제 사람 보행 속도)
-  if (inp.sprint && l > 0) p.stamina = Math.max(0, p.stamina - 0.11 * sm.drain * dt); else p.stamina = Math.min(1, p.stamina + 0.06 * dt);
+  if (canSprint && l > 0) p.stamina = Math.max(0, p.stamina - 0.11 * sm.drain * dt); else p.stamina = Math.min(1, p.stamina + 0.06 * dt);
   locomote(p, fx * max, fz * max, dt, sm.speed === 1 && sm.accel === 1 ? MOVE.human : Object.assign({}, MOVE.human, { maxS: MOVE.human.maxS * sm.speed, acc: MOVE.human.acc * sm.accel }));
   p.x += p.vx * dt; p.z += p.vz * dt; p.yaw = inp.yaw; p.pitch = inp.pitch;
   p.x = clamp(p.x, -PITCH.HL - 5, PITCH.HL + 5); p.z = clamp(p.z, -PITCH.HW - 4.5, PITCH.HW + 4.5);

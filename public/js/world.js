@@ -930,9 +930,11 @@ function netTexture() {
   return tex;
 }
 
-function netShader(mat, uni) {
+function netShader(mat, uni, farFade) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
+    // 멀리서 그물 눈이 몇 픽셀보다 작아지면 실이 뭉쳐 회색 판처럼 보임 → 그만큼 옅게
+    if (farFade) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  { float fw = length(fwidth(vAlphaMapUv)); diffuseColor.a *= mix(1.0, 0.4, smoothstep(0.12, 0.45, fw)); }');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uHit; uniform float uHitT; uniform float uSide; uniform float uTime; uniform vec3 uBall; uniform float uBallIn; uniform vec3 uPush; uniform vec3 uHitN; uniform float uHitA;')
       .replace('#include <begin_vertex>', `vec3 transformed = position;
   vec3 wp0 = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -991,11 +993,11 @@ function buildGoalAsset(group, side, asset, g) {
   group.add(g);
   return { group: g, uni };
 }
-function hexNetTexture() {
+function hexNetTexture(lw = 15) {
   // 육각 그물 한 칸(가로 1, 세로 √3) 을 타일로. 실은 가늘게
   const W = 128, Hh = Math.round(128 * Math.sqrt(3));
   const c = document.createElement('canvas'); c.width = W; c.height = Hh; const g = c.getContext('2d');
-  g.clearRect(0, 0, W, Hh); g.strokeStyle = '#fff'; g.lineWidth = 15; g.lineCap = 'round'; // 실을 굵게: 예전엔 멀리서 그물이 거의 안 보여서 공이 그물을 밀고 들어가는 게 안 보였음
+  g.clearRect(0, 0, W, Hh); g.strokeStyle = '#fff'; g.lineWidth = lw; g.lineCap = 'round'; // 실을 굵게: 예전엔 멀리서 그물이 거의 안 보여서 공이 그물을 밀고 들어가는 게 안 보였음
   const s = W / 2, h = Hh / 2;
   const seg = (a, b, c2, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c2, d); g.stroke(); };
   seg(s * 0.5, 0, s * 1.5, 0); seg(s * 0.5, Hh, s * 1.5, Hh);
@@ -1004,7 +1006,66 @@ function hexNetTexture() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t;
 }
 
+// ───────── 경기장용 골대 (실제 프로 경기 골대 구조) ─────────
+// 타원 단면 흰 골대(12×10 cm, 클리어코트 도장) + 뒤로 뻗었다 둥글게 꺾여 내려가는 흰 지지대(스탠션) + 바닥 프레임
+// 그물: 지붕→뒤로 둥글게 이어지는 한 장 + 양옆, 실 두께 얇은 육각 그물, 가운데가 처지고 바닥에 살짝 깔림, 멀리선 옅게
+function buildGoalPro(group, side) {
+  const g = new THREE.Group();
+  const gx = side * PITCH.HL, H = PITCH.GOAL_H, HW = PITCH.GOAL_HW, D = PITCH.GOAL_D, R = 0.06, BR = 0.42; // BR: 지지대 꺾이는 반지름
+  const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.05, clearcoat: 0.7, clearcoatRoughness: 0.18 });
+  const steel = new THREE.MeshPhysicalMaterial({ color: 0xf4f4f2, roughness: 0.38, metalness: 0.2, clearcoat: 0.4, clearcoatRoughness: 0.3 });
+  const px = gx + side * R; // 골대 중심선 (골라인 뒤쪽 면에 맞춤)
+  // 골대·크로스바: 타원 단면 (앞뒤 12 cm, 옆 10 cm)
+  for (const sz of [-1, 1]) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, H + R, 28), paint); m.scale.set(1, 1, 0.85); m.position.set(px, (H + R) / 2, sz * (HW + R * 0.85)); m.castShadow = true; m.receiveShadow = true; g.add(m);
+    const j = new THREE.Mesh(new THREE.SphereGeometry(R, 24, 16), paint); j.scale.set(1, 1, 0.85); j.position.set(px, H + R, sz * (HW + R * 0.85)); j.castShadow = true; g.add(j); // 모서리 이음새 둥글게
+  }
+  { const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R, HW * 2 + R * 1.7, 28), paint); m.rotation.x = Math.PI / 2; m.scale.set(1, 1, 0.85); m.position.set(px, H + R, 0); m.castShadow = true; m.receiveShadow = true; g.add(m); }
+  // 지지대(스탠션): 크로스바 끝에서 뒤로 → 둥글게 꺾여 → 바닥까지 (양쪽) + 위 뒤 연결대 + 바닥 프레임
+  const tube = (pts, r) => { const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal'); const m = new THREE.Mesh(new THREE.TubeGeometry(c, 48, r, 12, false), steel); m.castShadow = true; g.add(m); return m; };
+  const prof = []; // 옆에서 본 지지대 모양 (x 깊이, y 높이)
+  const xb = D - BR;
+  prof.push([0.1, H + 0.02]); prof.push([xb * 0.5, H + 0.02]); prof.push([xb, H + 0.02]);
+  for (let k = 1; k < 8; k++) { const a = k / 8 * Math.PI / 2; prof.push([xb + Math.sin(a) * BR, H + 0.02 - BR + Math.cos(a) * BR]); }
+  prof.push([D, H - BR]); prof.push([D, (H - BR) * 0.5]); prof.push([D, 0.035]);
+  for (const sz of [-1, 1]) tube(prof.map(([x, y]) => new THREE.Vector3(gx + side * x, y, sz * (HW + 0.05))), 0.024);
+  tube([new THREE.Vector3(gx + side * D, H - BR, -HW - 0.05), new THREE.Vector3(gx + side * D, H - BR, HW + 0.05)], 0.02); // 위 뒤 연결대
+  tube([new THREE.Vector3(gx + side * D, 0.03, -HW - 0.05), new THREE.Vector3(gx + side * D, 0.03, HW + 0.05)], 0.022); // 바닥 뒤
+  for (const sz of [-1, 1]) tube([new THREE.Vector3(px, 0.03, sz * (HW + 0.05)), new THREE.Vector3(gx + side * D, 0.03, sz * (HW + 0.05))], 0.022); // 바닥 옆
+  // 그물
+  const uni = { uHit: { value: new THREE.Vector3(0, -10, 0) }, uHitT: { value: 99 }, uSide: { value: side }, uTime: { value: 0 }, uBall: { value: new THREE.Vector3(0, -10, 0) }, uBallIn: { value: 0 }, uPush: { value: new THREE.Vector3() }, uHitN: { value: new THREE.Vector3(side, 0, 0) }, uHitA: { value: 0 } };
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaMap: hexNetTexture(9), alphaTest: 0.02, transparent: true, depthWrite: false, emissive: new THREE.Color(0x2c2f33) });
+  netShader(netMat, uni, true);
+  const MS = 0.12; // 그물 눈 12 cm
+  const panel = (nu, nv, lu, lv, fn) => {
+    const pos = [], uv = [], idx = [];
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const p = fn(i / nu, j / nv); pos.push(p[0], p[1], p[2]); uv.push(i / nu * lu / MS, j / nv * lv / MS); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+    const mm = new THREE.Mesh(geo, netMat); mm.castShadow = true; mm.renderOrder = 2; g.add(mm);
+  };
+  // 지붕→뒤: 지지대 모양을 따라가는 한 장. s(0~1) 는 지지대 길이 방향, 가운데(z=0)일수록 처짐/불룩
+  const Lr = xb, La = Math.PI / 2 * BR, Lb = H - BR, Lt = Lr + La + Lb;
+  const along = (t) => { let l = t * Lt; if (l < Lr) return [l, H]; l -= Lr; if (l < La) { const a = l / BR; return [xb + Math.sin(a) * BR, H - BR + Math.cos(a) * BR]; } l -= La; return [D, H - BR - l]; };
+  panel(40, 46, HW * 2, Lt, (u, v) => {
+    const [x, y] = along(v), w = Math.sin(Math.PI * u); // w: 가로 가운데일수록 1
+    const roofSag = y > H - 0.01 ? 0.13 * w * Math.sin(Math.PI * Math.min(1, x / xb)) : 0; // 지붕 처짐
+    const bulge = x > D - 0.01 ? 0.1 * w * Math.sin(Math.PI * Math.min(1, (H - BR - y) / (H - BR))) : 0; // 뒤 그물 불룩
+    const foot = x > D - 0.01 && y < 0.25 ? (0.25 - y) * 0.5 * (0.5 + 0.5 * w) : 0; // 바닥에 깔리는 자락
+    return [gx + side * (Math.min(x, D - 0.015) + bulge + foot), Math.max(0.015, y - roofSag), (u * 2 - 1) * (HW - 0.02)];
+  });
+  // 옆 그물: 골대~지지대 사이 판. 지지대의 둥근 모서리 밖은 모서리 위로 붙임
+  for (const sz of [-1, 1]) panel(20, 22, D, H, (u, v) => {
+    let x = u * (D - 0.015), y = v * H;
+    if (x > xb && y > H - BR) { const cx = x - xb, cy = y - (H - BR), r = Math.hypot(cx, cy); if (r > BR - 0.015) { x = xb + cx / r * (BR - 0.015); y = H - BR + cy / r * (BR - 0.015); } }
+    const w = Math.sin(Math.PI * Math.min(1, x / D)) * Math.sin(Math.PI * Math.min(1, y / H));
+    return [gx + side * Math.max(R * 2, x), Math.max(0.015, y), sz * (HW - 0.02 + 0.06 * w)];
+  });
+  group.add(g);
+  return { group: g, uni };
+}
 export function buildGoal(group, side, asset) {
+  if (!asset) return buildGoalPro(group, side);
   const g = new THREE.Group();
   if (asset) return buildGoalAsset(group, side, asset, g);
   const gx = side * PITCH.HL, R = 0.06, H = PITCH.GOAL_H, HWg = PITCH.GOAL_HW, D = PITCH.GOAL_D;

@@ -143,7 +143,7 @@ const draco = new DRACOLoader(); draco.setDecoderPath('vendor/addons/libs/draco/
 const gltfLoader = new GLTFLoader(); gltfLoader.setDRACOLoader(draco);
 const loadGLB = (u, from, to) => new Promise((res, rej) => gltfLoader.load(u, res, (e) => { if (e.total) setLoad(from + (to - from) * e.loaded / e.total); }, rej));
 const stadiumGltf = await loadGLB('assets/stadium4.glb', 0.2, 0.45);
-let goalGltf = null; try { goalGltf = await loadGLB('assets/goal.glb', 0.45, 0.47); } catch (e) { console.warn('goal asset', e); }
+const goalGltf = null; // 골대는 직접 만든 프로 경기용 골대 사용 (예전 에셋 goal.glb 은 안 불러옴)
 let ballGltf = null; try { ballGltf = await loadGLB('assets/ball.glb', 0.45, 0.5); } catch (e) { console.warn('ball', e); }
 await loadCharacterAssets((e) => { if (e.total) setLoad(0.5 + 0.4 * e.loaded / e.total); });
 setLoad(0.9);
@@ -1282,6 +1282,7 @@ function frame(now) {
 
   // 입력 → 내 선수 이동
   if (charge) charge.t += dt;
+  input.carry = myIdx >= 0 && view.ball && view.ball.ctrl === myIdx; // 공 몰고 갈 땐 조금 느리게 (이동 엔진)
   if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
     const p = sim.players[myIdx];
     if (spAim()) holdAtBall(p, dt);
@@ -1566,28 +1567,71 @@ function recordHistory(now) {
 }
 // 하단 자막 + 리플레이 표시 (중계 그래픽)
 const gfx = (() => {
+  // 중계 그래픽 패키지: 하단 자막(골·카드), 리플레이 표시(왼쪽 위), 점수(오른쪽 위), 앵글 전환 스팅어, 레터박스
   const st = document.createElement('style');
-  st.textContent = `#lt{position:fixed;left:6vw;bottom:9vh;display:flex;align-items:stretch;font-family:Oswald,"Arial Narrow",sans-serif;color:#fff;transform:translateX(-160%);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.2,1),opacity .3s;z-index:30;filter:drop-shadow(0 10px 28px rgba(0,0,0,.55))}
-#lt.on{transform:none;opacity:1}#lt .bar{width:10px;background:var(--tc,#c8102e)}#lt .num{display:grid;place-items:center;min-width:86px;font-size:52px;font-weight:700;background:linear-gradient(180deg,#fff,#d9dee6);color:#0b1220}
-#lt .txt{padding:10px 26px 10px 20px;background:linear-gradient(180deg,rgba(20,26,38,.95),rgba(8,11,18,.95))}#lt .k{font-size:15px;letter-spacing:.32em;color:#d4ff00}#lt .n{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.05}#lt .s{font-size:14px;letter-spacing:.14em;opacity:.7;font-family:"Noto Sans KR",sans-serif}
-#rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a}#rp.on i{animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}#rp em{font:600 11px Oswald,sans-serif;letter-spacing:.22em;color:#d4ff00;font-style:normal;padding-left:12px;margin-left:2px;border-left:1px solid rgba(255,255,255,.2)}#rp b{position:absolute;left:0;right:0;bottom:-3px;height:3px;background:rgba(255,255,255,.12)}#rp b s{display:block;height:100%;width:0;background:#d4ff00}#rp{position:fixed}
-#wipe{position:fixed;inset:0;z-index:31;pointer-events:none;background:linear-gradient(100deg,transparent 0 35%,#d4ff00 35% 45%,#0b1220 45% 100%);transform:translateX(-110%)}#wipe.go{animation:wipe .7s cubic-bezier(.6,0,.3,1)}@keyframes wipe{0%{transform:translateX(-110%)}50%{transform:translateX(-25%)}100%{transform:translateX(110%)}}
-.lbx #msg,.lbx #mini,.lbx #minimap,.lbx #power,.lbx #hint,.lbx #tip,.lbx .hud{opacity:0!important}
-#lt.cardv .k{color:var(--tc)}#lt.cardv .txt{padding-left:34px}#lt.cardv .num{background:var(--tc);color:#0b1220;position:relative}#lt.cardv.red .num{color:#fff}#lt.cardv .num::after{content:"";position:absolute;right:-14px;top:50%;width:26px;height:38px;margin-top:-19px;background:var(--tc);border:2px solid #fff;border-radius:3px;transform:rotate(12deg);box-shadow:0 4px 10px rgba(0,0,0,.5)}\n.lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29}.lbx::before{top:0}.lbx::after{bottom:0}`;
+  st.textContent = `
+#lt{position:fixed;left:5vw;bottom:10vh;display:flex;align-items:stretch;height:96px;font-family:Oswald,"Arial Narrow",sans-serif;color:#fff;z-index:30;pointer-events:none;filter:drop-shadow(0 14px 30px rgba(0,0,0,.5));opacity:0;transition:opacity .25s}
+#lt.on{opacity:1}
+#lt .bar{display:none}
+#lt .num{position:relative;display:grid;place-items:center;width:104px;font:italic 700 62px/1 Oswald,sans-serif;color:#fff;background:linear-gradient(135deg,color-mix(in srgb,var(--tc,#c8102e) 82%,#fff),var(--tc,#c8102e) 60%,color-mix(in srgb,var(--tc,#c8102e) 70%,#000));clip-path:polygon(0 0,100% 0,82% 100%,0 100%);margin-right:-18px;text-shadow:0 3px 0 rgba(0,0,0,.25);transform:translateX(-30px);opacity:0;transition:transform .45s .08s cubic-bezier(.2,.9,.2,1),opacity .3s .08s;z-index:1}
+#lt .txt{position:relative;display:flex;flex-direction:column;justify-content:center;padding:0 46px 0 40px;min-width:380px;background:linear-gradient(100deg,rgba(14,18,28,.92),rgba(8,11,18,.78));backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3);clip-path:polygon(0 0,100% 0,calc(100% - 22px) 100%,0 100%);transform-origin:left;transform:scaleX(0);transition:transform .5s .12s cubic-bezier(.2,.9,.2,1);overflow:hidden}
+#lt .txt::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.16) 45%,transparent 60%);transform:translateX(-120%)}
+#lt.on .bar{transform:none}#lt.on .num{transform:none;opacity:1}#lt.on .txt{transform:none}#lt.on .txt::after{animation:ltShine 1.3s .55s ease-out}
+@keyframes ltShine{to{transform:translateX(120%)}}
+#lt .k{align-self:flex-start;font:700 13px Oswald,sans-serif;letter-spacing:.38em;padding:3px 10px 3px 12px;background:#d4ff00;color:#0b1220;margin-bottom:6px;opacity:0;transform:translateY(8px);transition:all .35s .4s}
+#lt .n{font:italic 700 40px/1.02 Oswald,sans-serif;letter-spacing:.02em;white-space:nowrap;opacity:0;transform:translateY(10px);transition:all .4s .3s}
+#lt .s{font:500 14px "Noto Sans KR",sans-serif;letter-spacing:.08em;opacity:0;margin-top:4px;color:rgba(255,255,255,.72);transition:opacity .4s .5s}
+#lt.on .k,#lt.on .n{opacity:1;transform:none}#lt.on .s{opacity:1}
+#lt.cardv .k{background:var(--tc);color:#0b1220}#lt.cardv.red .k{color:#fff}#lt.cardv .num{position:relative}
+#lt.cardv .num::after{content:"";position:absolute;right:20px;top:14px;width:22px;height:32px;background:var(--tc);border:2px solid #fff;border-radius:3px;transform:rotate(12deg);box-shadow:0 4px 10px rgba(0,0,0,.5)}
+#rp{position:fixed;left:4vw;top:calc(7vh + 22px);z-index:30;pointer-events:none;color:#fff;opacity:0;transform:translateX(-30px) skewX(-8deg);transition:opacity .3s,transform .5s cubic-bezier(.2,1,.3,1)}
+#rp.on{opacity:1;transform:none}
+#rp .t1{display:flex;align-items:baseline;gap:16px;white-space:nowrap}
+#rp .rw{font:italic 700 44px/0.9 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;color:#fff;text-shadow:0 0 24px rgba(212,255,0,.35),0 4px 0 rgba(0,0,0,.3)}
+#rp em{font:600 13px Oswald,sans-serif;font-style:normal;letter-spacing:.42em;color:#d4ff00;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+#rp #rpSpd{font:italic 700 15px Oswald,sans-serif;color:rgba(255,255,255,.75);letter-spacing:.1em}
+#rp b{display:flex;gap:6px;height:3px;margin-top:10px;width:100%}#rp b s{position:relative;flex:1;background:rgba(255,255,255,.22);overflow:hidden}
+#rp b s::after{content:"";position:absolute;inset:0;background:#d4ff00;box-shadow:0 0 10px #d4ff00;transform-origin:left;transform:scaleX(var(--p,0))}
+#rpSc{position:fixed;right:4vw;top:calc(7vh + 26px);display:flex;align-items:center;gap:12px;z-index:30;pointer-events:none;font:italic 700 26px/1 Oswald,sans-serif;color:#fff;letter-spacing:.06em;text-shadow:0 3px 10px rgba(0,0,0,.6);opacity:0;transform:translateX(30px);transition:opacity .3s,transform .5s cubic-bezier(.2,1,.3,1)}
+#rpSc.on{opacity:1;transform:none}
+#rpSc .h,#rpSc .a{font-size:17px;letter-spacing:.22em;padding-bottom:4px;border-bottom:3px solid var(--c,#fff)}#rpSc .mn{font-size:14px;color:#d4ff00;letter-spacing:.2em;margin-left:4px}
+#rpFx{position:fixed;inset:0;z-index:28;pointer-events:none;opacity:0;transition:opacity .5s;background:linear-gradient(180deg,rgba(0,0,0,.55),transparent 24%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.42) 100%)}#rpFx.on{opacity:1}
+#wipe{position:fixed;inset:0;z-index:31;pointer-events:none;overflow:hidden;visibility:hidden}
+#wipe.go{visibility:visible}
+#wipe i{position:absolute;top:-20vh;bottom:-20vh;left:0;transform:translateX(-240vw) skewX(-16deg)}
+#wipe .w2{width:1.2vw;background:#d4ff00;box-shadow:0 0 30px #d4ff00}#wipe .w3{width:170vw;background:#0b1220;display:flex;align-items:center;justify-content:center}
+#wipe .w3 span{transform:skewX(16deg);font:italic 700 120px/1 Oswald,"Arial Narrow",sans-serif;letter-spacing:.04em;color:#fff;text-shadow:0 0 40px var(--wc,#d4ff00)}
+#wipe .w3 span:empty{display:none}
+#wipe.go .w3 span{animation:wpT .78s both}@keyframes wpT{0%,32%{opacity:0;transform:skewX(16deg) translateX(18vw)}46%,62%{opacity:1;transform:skewX(16deg)}100%{opacity:1;transform:skewX(16deg) translateX(-6vw)}}
+#wipe.go .w2{animation:wpB .78s .0s cubic-bezier(.65,0,.35,1) both;margin-left:168vw}#wipe.go .w3{animation:wpB .78s cubic-bezier(.65,0,.35,1) both}
+@keyframes wpB{0%{transform:translateX(-200vw) skewX(-16deg)}38%,54%{transform:translateX(-35vw) skewX(-16deg)}100%{transform:translateX(130vw) skewX(-16deg)}}
+.lbx #msg,.lbx #mini,.lbx #minimap,.lbx #power,.lbx #hint,.lbx #tip,.lbx .hud,.lbx #prompt{opacity:0!important}
+.lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29;pointer-events:none;animation:lbIn .45s cubic-bezier(.2,.9,.2,1)}.lbx::before{top:0}.lbx::after{bottom:0}
+@keyframes lbIn{from{height:0}}`;
   document.head.appendChild(st);
   const lt = document.createElement('div'); lt.id = 'lt'; lt.innerHTML = '<div class="bar"></div><div class="num"></div><div class="txt"><div class="k">GOAL</div><div class="n"></div><div class="s"></div></div>';
-  const rp = document.createElement('div'); rp.id = 'rp'; rp.innerHTML = '<i></i>REPLAY<em id="rpCam"></em><b id="rpBar"><s></s></b>';
-  const wipe = document.createElement('div'); wipe.id = 'wipe';
-  document.body.append(lt, rp, wipe);
-  return { lt, rp, wipe, doWipe() { wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); }, box(on) { document.body.classList.toggle('lbx', on); } };
+  const rp = document.createElement('div'); rp.id = 'rp';
+  rp.innerHTML = '<div class="t1"><span class="rw">REPLAY</span><em id="rpCam"></em><span id="rpSpd"></span></div><b id="rpBar"><s></s><s></s><s></s></b>';
+  const sc = document.createElement('div'); sc.id = 'rpSc'; sc.innerHTML = '<span class="h">FCS</span><span class="sc">0 - 0</span><span class="a">ATR</span><span class="mn"></span>';
+  const fx = document.createElement('div'); fx.id = 'rpFx';
+  const wipe = document.createElement('div'); wipe.id = 'wipe'; wipe.innerHTML = '<i class="w3"><span></span></i><i class="w2"></i>';
+  document.body.append(lt, rp, sc, fx, wipe);
+  return { lt, rp, sc, fx, wipe,
+    doWipe(label = '', col) { wipe.querySelector('span').textContent = label; wipe.style.setProperty('--wc', col || '#c8102e'); wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); clearTimeout(wipe._t); wipe._t = setTimeout(() => wipe.classList.remove('go'), 900); },
+    replayOn(on, m) { rp.classList.toggle('on', on); sc.classList.toggle('on', on); fx.classList.toggle('on', on);
+      if (on && m) { const tn = (i) => (document.getElementById('tn' + i) || {}).textContent || (i ? 'AWY' : 'HOM'); // 경기 중 점수판과 같은 팀 약칭·색
+        const tc = (i) => { const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); return e ? getComputedStyle(e).getPropertyValue('--c').trim() : ''; };
+        sc.children[0].textContent = tn(0); sc.children[2].textContent = tn(1); sc.children[0].style.setProperty('--c', tc(0) || '#fff'); sc.children[2].style.setProperty('--c', tc(1) || '#fff'); sc.children[1].textContent = `${m.score[0]} - ${m.score[1]}`; sc.children[3].textContent = (m.goalInfo && m.goalInfo.minute ? m.goalInfo.minute + "'" : ''); } },
+    box(on) { document.body.classList.toggle('lbx', on); } };
 })();
+window.__gfx = gfx;
 function startGoalShow(e) {
   if (mode === 'menu' || replay.on || replay.cam) return;
   const gi = view.m.goalInfo || {};
   replay.scorer = e.p >= 0 ? e.p : -1; replay.cam = 'face'; replay.t = 0; replay.t2 = 0; replay.endT = 0; replay.camInit = false; replay.start = performance.now();
   replay.frames = history.slice(); history.length = 0;
   const pl = replay.scorer >= 0 ? view.players[replay.scorer] : null;
-  gfx.lt.style.setProperty('--tc', (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0');
+  gfx.lt.style.setProperty('--tc', (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0'); replay.tcol = (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0';
   gfx.lt.querySelector('.num').textContent = gi.num || (pl && pl.num) || '';
   gfx.lt.querySelector('.n').textContent = (gi.name || (pl && pl.name) || '').toUpperCase();
   gfx.lt.querySelector('.s').textContent = `${gi.minute || ''}'  ·  ${gi.own ? '자책골' : (gi.team === 0 ? 'FC SEOUL' : 'RIVERSIDE')}  ${view.m.score[0]} - ${view.m.score[1]}`;
@@ -1680,7 +1724,7 @@ function cardCam(dt) {
 }
 function endGoalShow() {
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
-  gfx.rp.classList.remove('on'); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
+  gfx.replayOn(false); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
   if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
 }
 window.addEventListener('keydown', (e) => { if ((replay.on || replay.cam) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { gfx.doWipe(); setTimeout(endGoalShow, 300); } });
@@ -1709,7 +1753,7 @@ function broadcastCam(dt) {
     replay.t2 = replay.t2;
     const ch = replay.scorer >= 0 ? chars[replay.scorer] : null;
     if (!ch || (performance.now() - replay.start) / 1000 > 3.4) {
-      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe(); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } planReplay(); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.rp.classList.add('on'); }, 330); }
+      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe('REPLAY', replay.tcol); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } planReplay(); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.replayOn(true, view.m); }, 330); }
       else endGoalShow();
       return true;
     }
@@ -1741,13 +1785,15 @@ function broadcastCam(dt) {
     if (performance.now() < replay.cutAt) { replay.rate = 0.15; return true; }
     replay.cutAt = 0; replay.seg++; const nx = replay.segs[replay.seg]; if (nx) { replay.t = nx.from; replay.camInit = false; replay.segT = 0; replay.px = undefined; } return true;
   }
-  if (replay.t >= seg.to || replay.left < 0.02) { if (replay.seg + 1 < replay.segs.length) { gfx.doWipe(); replay.cutAt = performance.now() + 300; } else replay.seg++; return true; }
+  if (replay.t >= seg.to || replay.left < 0.02) { if (replay.seg + 1 < replay.segs.length) { gfx.doWipe('REPLAY', replay.tcol); replay.cutAt = performance.now() + 300; } else replay.seg++; return true; }
   replay.segT = (replay.segT || 0) + dt;
   const cam = seg.cam, ts = replay.ts, tg = replay.tg;
   if (cam === 'shooter') { const u = Math.abs(replay.t - ts); replay.rate = 0.2 + 0.55 * Math.min(1, Math.max(0, (u - 0.12) / 0.6)) ** 2; } // 차는 순간 가장 느림
   else replay.rate = seg.rate;
   { const rc = $('rpCam'), lab = { wide: 'MAIN CAM', shooter: 'SUPER SLOW', net: 'NET CAM' }[cam] || ''; if (rc && rc.textContent !== lab) rc.textContent = lab;
-    const bar = $('rpBar'); if (bar) bar.firstChild.style.width = Math.round(Math.max(0, Math.min(1, (replay.seg + (replay.t - seg.from) / Math.max(0.1, seg.to - seg.from)) / replay.segs.length)) * 100) + '%'; }
+    const bar = $('rpBar'); if (bar) { if (bar.children.length !== replay.segs.length) bar.innerHTML = replay.segs.map(() => '<s></s>').join('');
+      [...bar.children].forEach((e, k) => e.style.setProperty('--p', k < replay.seg ? 1 : k > replay.seg ? 0 : Math.max(0, Math.min(1, (replay.t - seg.from) / Math.max(0.1, seg.to - seg.from))).toFixed(3))); }
+    const sp = $('rpSpd'), r = replay.rate ?? 1, txt = r > 0.97 ? '' : r.toFixed(2) + 'x'; if (sp && sp.textContent !== txt) sp.textContent = txt; }
   let kp = 3, kl = 6, fov = 40, shake = 0;
   const side = replay.side, sh = replay.shotPos;
   if (cam === 'wide') {
@@ -1760,8 +1806,8 @@ function broadcastCam(dt) {
   } else if (cam === 'shooter') {
     // 슛한 자리 뒤 4.6 m · 높이 1.25 m, 골문 쪽을 봄. 천천히 앞으로 밀고 들어감(돌리 인) + 손으로 든 듯한 미세 흔들림
     const gx = side * PITCH.HL, dx = gx - sh.x, dz = (sh.z * 0.15) - sh.z, dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl;
-    const push = Math.min(1.6, replay.segT * 0.45), back = 4.6 - push;
-    _bc.set(sh.x - ux * back - uz * 1.1, 1.25, sh.z - uz * back + ux * 1.1);
+    const push = Math.min(1.6, replay.segT * 0.45), back = 6.4 - push;
+    _bc.set(sh.x - ux * back - uz * 1.7, 1.35, sh.z - uz * back + ux * 1.7);
     const k = Math.min(1, Math.max(0, (replay.t - ts) / Math.max(0.3, tg - ts))); // 차기 전엔 슈터, 차고 나면 공 → 골문 쪽으로 시선 이동
     _bl.set(sh.x + ux * 1.5 + (b.x - sh.x - ux * 1.5) * k, 0.9 + (Math.max(0.5, b.y) - 0.9) * k, sh.z + uz * 1.5 + (b.z - sh.z - uz * 1.5) * k);
     fov = 38 - push * 3; kp = 6; kl = 5; shake = 1;
