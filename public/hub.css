@@ -1299,3 +1299,22 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 
 /* 아래쪽 단축키 안내: 눌러도 동작 */
 .hk{cursor:pointer;border-radius:4px;padding:3px 6px;margin:-3px -2px;transition:background .15s,color .15s}.hk:hover{background:rgba(255,255,255,.08);color:#fff}.hk:active{background:rgba(47,211,107,.18)}
+
+/* hidden 속성은 항상 숨김 (클럽 기록 줄이 필터와 겹쳐 보이던 문제) */
+[hidden]{display:none!important}
+/* 커스텀 드롭다운 */
+.dd{position:relative;display:inline-flex;min-width:150px;flex:none}
+.dd .dd-src{position:absolute!important;opacity:0!important;pointer-events:none!important;width:1px!important;height:1px!important;min-width:0!important;padding:0!important;border:0!important}
+.dd-b{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;height:40px;padding:0 12px 0 14px;background:linear-gradient(180deg,#1b1d22,#15171b);border:1px solid #363a43;border-radius:4px;color:#fff;font:700 13px 'Noto Sans KR';cursor:pointer;transition:border-color .15s,background .15s;white-space:nowrap}
+.dd-b span{overflow:hidden;text-overflow:ellipsis}
+.dd-b svg{width:16px;height:16px;flex:none;color:#9aa1ab;transition:transform .2s,color .15s}
+.dd-b:hover{border-color:#4f5561;background:#1e2026}
+.dd.open .dd-b{border-color:#2fd36b;box-shadow:0 0 0 3px rgba(47,211,107,.14)}
+.dd.open .dd-b svg{transform:rotate(180deg);color:#2fd36b}
+.dd-l{position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:80;max-height:300px;overflow:auto;padding:6px;background:#17191e;border:1px solid #363a43;border-radius:6px;box-shadow:0 18px 40px rgba(0,0,0,.55);opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .15s,transform .18s}
+.dd.open .dd-l{opacity:1;transform:none;pointer-events:auto}
+.dd-o{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border-radius:4px;color:#cfd4dc;font:600 13px 'Noto Sans KR';cursor:pointer;white-space:nowrap}
+.dd-o svg{width:14px;height:14px;opacity:0;color:#2fd36b}
+.dd-o:hover{background:#23262d;color:#fff}
+.dd-o.on{color:#2fd36b;background:rgba(47,211,107,.08)}.dd-o.on svg{opacity:1}
+.dd-l::-webkit-scrollbar{width:6px}.dd-l::-webkit-scrollbar-thumb{background:#3a3e47;border-radius:3px}

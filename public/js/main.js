@@ -845,8 +845,8 @@ document.addEventListener('pointerlockchange', () => {
 
 // 내 선수가 다른 선수/심판 몸 안으로 못 들어가게 밀어냄
 function pushOut(p, idx) {
-  const R = 0.66; // 몸끼리 부딪힘: 한 번에 확 밀어내지 않고 절반씩 (뒤로 튕기는 '롤백' 느낌 없애기)
-  const push = (ox, oz) => { const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { const k = (R - d) / d * 0.45; p.x += dx * k; p.z += dz * k; const vn = (p.vx * dx + p.vz * dz) / d; if (vn < 0) { p.vx -= vn * dx / d; p.vz -= vn * dz / d; } } };
+  const R = 0.7; // 몸끼리 부딪힘 (내 선수): 겹친 만큼 바로 밀어냄
+  const push = (ox, oz) => { const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { const k = (R - d) / d * 0.85; p.x += dx * k; p.z += dz * k; const vn = (p.vx * dx + p.vz * dz) / d; if (vn < 0) { p.vx -= vn * dx / d; p.vz -= vn * dz / d; } } };
   view.players.forEach((q, i) => { if (i !== idx && !q.gone) push(smooth.players[i].x, smooth.players[i].z); });
   push(smooth.ref.x, smooth.ref.z);
   smooth.lines.forEach(l => push(l.x, l.z));
@@ -1542,13 +1542,13 @@ const gfx = (() => {
   st.textContent = `#lt{position:fixed;left:6vw;bottom:9vh;display:flex;align-items:stretch;font-family:Oswald,"Arial Narrow",sans-serif;color:#fff;transform:translateX(-160%);opacity:0;transition:transform .45s cubic-bezier(.2,.9,.2,1),opacity .3s;z-index:30;filter:drop-shadow(0 10px 28px rgba(0,0,0,.55))}
 #lt.on{transform:none;opacity:1}#lt .bar{width:10px;background:var(--tc,#c8102e)}#lt .num{display:grid;place-items:center;min-width:86px;font-size:52px;font-weight:700;background:linear-gradient(180deg,#fff,#d9dee6);color:#0b1220}
 #lt .txt{padding:10px 26px 10px 20px;background:linear-gradient(180deg,rgba(20,26,38,.95),rgba(8,11,18,.95))}#lt .k{font-size:15px;letter-spacing:.32em;color:#d4ff00}#lt .n{font-size:38px;font-weight:700;letter-spacing:.04em;line-height:1.05}#lt .s{font-size:14px;letter-spacing:.14em;opacity:.7;font-family:"Noto Sans KR",sans-serif}
-#rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a}#rp.on i{animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}
+#rp{position:fixed;left:3vw;top:4vh;display:flex;align-items:center;gap:10px;font:700 20px Oswald,sans-serif;letter-spacing:.3em;color:#fff;background:rgba(8,11,18,.82);padding:8px 16px 8px 12px;border-left:6px solid #d4ff00;opacity:0;transition:opacity .3s;z-index:30}#rp.on{opacity:1}#rp i{width:10px;height:10px;border-radius:50%;background:#ff2a2a}#rp.on i{animation:rpb 1s infinite}@keyframes rpb{50%{opacity:.2}}#rp em{font:600 11px Oswald,sans-serif;letter-spacing:.22em;color:#d4ff00;font-style:normal;padding-left:12px;margin-left:2px;border-left:1px solid rgba(255,255,255,.2)}#rp b{position:absolute;left:0;right:0;bottom:-3px;height:3px;background:rgba(255,255,255,.12)}#rp b s{display:block;height:100%;width:0;background:#d4ff00}#rp{position:fixed}
 #wipe{position:fixed;inset:0;z-index:31;pointer-events:none;background:linear-gradient(100deg,transparent 0 35%,#d4ff00 35% 45%,#0b1220 45% 100%);transform:translateX(-110%)}#wipe.go{animation:wipe .7s cubic-bezier(.6,0,.3,1)}@keyframes wipe{0%{transform:translateX(-110%)}50%{transform:translateX(-25%)}100%{transform:translateX(110%)}}
 .lbx #msg,.lbx #mini,.lbx #minimap,.lbx #power,.lbx #hint,.lbx #tip,.lbx .hud{opacity:0!important}
 #lt.cardv .k{color:var(--tc)}#lt.cardv .txt{padding-left:34px}#lt.cardv .num{background:var(--tc);color:#0b1220;position:relative}#lt.cardv.red .num{color:#fff}#lt.cardv .num::after{content:"";position:absolute;right:-14px;top:50%;width:26px;height:38px;margin-top:-19px;background:var(--tc);border:2px solid #fff;border-radius:3px;transform:rotate(12deg);box-shadow:0 4px 10px rgba(0,0,0,.5)}\n.lbx::before,.lbx::after{content:"";position:fixed;left:0;right:0;height:7vh;background:#000;z-index:29}.lbx::before{top:0}.lbx::after{bottom:0}`;
   document.head.appendChild(st);
   const lt = document.createElement('div'); lt.id = 'lt'; lt.innerHTML = '<div class="bar"></div><div class="num"></div><div class="txt"><div class="k">GOAL</div><div class="n"></div><div class="s"></div></div>';
-  const rp = document.createElement('div'); rp.id = 'rp'; rp.innerHTML = '<i></i>REPLAY';
+  const rp = document.createElement('div'); rp.id = 'rp'; rp.innerHTML = '<i></i>REPLAY<em id="rpCam"></em><b id="rpBar"><s></s></b>';
   const wipe = document.createElement('div'); wipe.id = 'wipe';
   document.body.append(lt, rp, wipe);
   return { lt, rp, wipe, doWipe() { wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); }, box(on) { document.body.classList.toggle('lbx', on); } };
@@ -1670,7 +1670,8 @@ function applyReplay(dt) {
   B.l.forEach((l, i) => { Object.assign(_rv.lines[i], l); smooth.lines[i].x = L(A.l[i].x, l.x); smooth.lines[i].z = l.z; });
   _rv.m = Object.assign({}, view.m, { phase: 'play' });
   view = _rv;
-  replay.left = F[F.length - 1].t - T;
+  replay.left = Math.min(F[F.length - 1].t, t0 + (replay.endAt ?? 1e9)) - T; // 골 들어가고 1.9초 뒤까지만 (그물에 공이 가만히 있는 장면 생략)
+  replay.toGoal = (replay.tg ?? 0) - replay.t;
 }
 const _ls = new THREE.Vector3(), _rs = new THREE.Vector3(), _hp = new THREE.Vector3(), _bc = new THREE.Vector3(), _bl = new THREE.Vector3();
 function broadcastCam(dt) {
@@ -1680,7 +1681,7 @@ function broadcastCam(dt) {
     replay.t2 = replay.t2;
     const ch = replay.scorer >= 0 ? chars[replay.scorer] : null;
     if (!ch || (performance.now() - replay.start) / 1000 > 3.4) {
-      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe(); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.t = Math.max(0, replay.frames[replay.frames.length - 1].t - replay.frames[0].t - 5.5); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.rp.classList.add('on'); }, 330); }
+      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe(); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } replay.t = Math.max(0, replay.tg - 4.2); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.rp.classList.add('on'); }, 330); }
       else endGoalShow();
       return true;
     }
@@ -1703,20 +1704,35 @@ function broadcastCam(dt) {
   if (!replay.on) return false;
   const b = smooth.ball;
   if (replay.left < 0.05) { replay.endT = (replay.endT || 0) + dt; if (replay.endT > 1.2) { replay.endT = 0; gfx.doWipe(); setTimeout(endGoalShow, 330); replay.on = false; replay.cam = 'wipe'; } }
-  // ② 마지막 2.4 초는 골대 뒤 낮은 앵글 + 슬로모션
-  if (replay.left < 2.4 && replay.cam === 'wide') { replay.cam = 'goal'; replay.slow = true; replay.camInit = false; }
+  // 리플레이 = 중계 3앵글 (앵글 바뀔 때 와이프 + 왼쪽 위에 앵글 이름 · 진행 막대)
+  //  ① MAIN CAM: 본부석 높은 곳, 공보다 살짝 앞을 망원으로 부드럽게 따라감
+  //  ② TRACKING: 공이 날아가는 방향 뒤 낮은 곳에서 공을 쫓아감 (슛 궤적이 보임)
+  //  ③ NET CAM: 골망 바로 뒤 낮은 곳, 슬로모션으로 공이 그물을 때리는 순간
+  if (!replay.total) replay.total = Math.max(2, replay.left);
+  const tg = replay.toGoal ?? replay.left; const want = tg > 1.5 ? 'wide' : tg > 0.15 ? 'track' : 'goal'; // 골 들어가기 1.5초 전부터 공 추적, 들어가는 순간 골망 뒤 슬로
+  if (replay.cam !== want && (replay.cam === 'wide' || replay.cam === 'track')) { replay.cam = want; replay.camInit = false; gfx.doWipe(); if (want === 'goal') replay.slow = true; }
+  { const rc = $('rpCam'), lab = { wide: 'MAIN CAM', track: 'TRACKING', goal: 'NET CAM · SLOW' }[replay.cam] || ''; if (rc && rc.textContent !== lab) rc.textContent = lab;
+    const bar = $('rpBar'); if (bar) bar.firstChild.style.width = Math.round(Math.max(0, Math.min(1, 1 - replay.left / replay.total)) * 100) + '%'; }
+  let kp = 3, kl = 6;
+  const pbx = replay.px, pbz = replay.pz; void pbx; void pbz;
   if (replay.cam === 'wide') {
-    // 본부석 높은 곳 중계 카메라: 공을 망원으로 따라감
-    _bc.set(b.x * 0.8, 12, -PITCH.HW - 9); _bl.set(b.x, 0.6, b.z * 0.85);
-    if (camera.fov !== 26) { camera.fov = 26; camera.updateProjectionMatrix(); }
+    const lead = Math.max(-6, Math.min(6, (replay.px !== undefined && dt > 0 ? (b.x - replay.px) / dt : 0) * 0.35));
+    _bc.set(Math.max(-PITCH.HL + 6, Math.min(PITCH.HL - 6, b.x + lead)), 12, -PITCH.HW - 9); _bl.set(b.x + lead * 0.5, 0.6, b.z);
+    if (camera.fov !== 15) { camera.fov = 15; camera.updateProjectionMatrix(); } kp = 2.4; kl = 4.5;
+  } else if (replay.cam === 'track') {
+    const vx = replay.px !== undefined && dt > 0 ? (b.x - replay.px) / dt : 0, vz = replay.pz !== undefined && dt > 0 ? (b.z - replay.pz) / dt : 0, vl = Math.hypot(vx, vz); // 리플레이 중 공 이동 방향 (위치 변화로)
+    if (vl > 2) { replay.tdx = vx / vl; replay.tdz = vz / vl; }
+    const dx = replay.tdx ?? (Math.sign(b.x) || 1), dz = replay.tdz ?? 0;
+    _bc.set(b.x - dx * 5.5 + dz * 1.6, Math.max(1.1, b.y * 0.6 + 1.0), b.z - dz * 5.5 - dx * 1.6); _bl.set(b.x + dx * 3, Math.max(0.4, b.y), b.z + dz * 3);
+    if (camera.fov !== 46) { camera.fov = 46; camera.updateProjectionMatrix(); } kp = 5; kl = 9;
   } else {
-    const side = Math.sign(b.x) || 1;
-    _bc.set(side * (PITCH.HL + 7), 1.9, b.z * 0.35 + (b.z > 0 ? -3 : 3)); _bl.set(b.x, Math.max(0.6, b.y * 0.8), b.z);
-    if (camera.fov !== 34) { camera.fov = 34; camera.updateProjectionMatrix(); }
+    const side = Math.sign(b.x) || 1, gx = side * (PITCH.HL + PITCH.GOAL_D + 1.1), sz = (b.z >= 0 ? -1 : 1);
+    _bc.set(gx, 1.3, sz * (PITCH.GOAL_HW + 1.3)); _bl.set(side * (PITCH.HL + 0.6), Math.max(0.6, b.y * 0.8), b.z * 0.7); // 골대 뒤 대각선: 그물 너머로 공이 꽂히는 게 보임
+    if (camera.fov !== 44) { camera.fov = 44; camera.updateProjectionMatrix(); } kp = 1.6; kl = 4;
   }
   if (!replay.camInit) { camera.position.copy(_bc); replay.look = _bl.clone(); replay.camInit = true; }
-  camera.position.lerp(_bc, 1 - Math.exp(-dt * 3)); replay.look.lerp(_bl, 1 - Math.exp(-dt * 6));
-  camera.lookAt(replay.look);
+  camera.position.lerp(_bc, 1 - Math.exp(-dt * kp)); replay.look.lerp(_bl, 1 - Math.exp(-dt * kl));
+  camera.lookAt(replay.look); replay.px = b.x; replay.pz = b.z;
   return true;
 }
 

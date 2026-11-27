@@ -571,9 +571,12 @@ export class Sim {
         const c = ps[j]; if (!this.active(c) || c.slideT > 0) continue;
         const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = PLAYER_R * 2;
         if (d < min && d > 1e-4) {
-          const push = (min - d) * K, nx = dx / d, nz = dz / d;
+          // 몸끼리: 겹친 만큼 60% 바로 풀고, 서로 파고드는 속도는 없앰(비키며 미끄러짐) → 겹쳐서 통과해 보이는 일 없음
+          const push = (min - d) * 0.6, nx = dx / d, nz = dz / d;
           const wa = a.human ? 0 : c.human ? 1 : 0.5, wc = c.human ? 0 : a.human ? 1 : 0.5;
           a.x -= nx * push * wa; a.z -= nz * push * wa; c.x += nx * push * wc; c.z += nz * push * wc;
+          const rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
+          if (rv < 0) { if (wa) { a.vx += nx * rv * wa; a.vz += nz * rv * wa; } if (wc) { c.vx -= nx * rv * wc; c.vz -= nz * rv * wc; } }
         }
       }
     }

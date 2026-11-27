@@ -590,6 +590,26 @@ function readFilters() {
 function afterMarket() { const m = S.market; if (m.sub === 'search') m.res = UT.search(m.f); render(); O.changed && O.changed(); }
 
 // ═════════ 시작 ═════════
+// ───────── 커스텀 드롭다운: 화면의 모든 <select> 를 FC 온라인 스타일 목록으로 바꿈 ─────────
+// 원래 select 는 숨겨서 그대로 두고 값·change 이벤트만 넘겨줌 → 기존 코드(필터·정렬)는 손대지 않아도 동작
+function enhanceSelect(sel) {
+  if (sel.dataset.dd) return; sel.dataset.dd = '1';
+  const dd = document.createElement('div'); dd.className = 'dd';
+  dd.innerHTML = '<button type="button" class="dd-b"><span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button><div class="dd-l" role="listbox"></div>';
+  sel.parentNode.insertBefore(dd, sel); dd.appendChild(sel); sel.classList.add('dd-src');
+  const btn = dd.querySelector('.dd-b'), lab = btn.querySelector('span'), list = dd.querySelector('.dd-l');
+  const sync = () => { const o = sel.options[sel.selectedIndex]; lab.textContent = o ? o.textContent : ''; };
+  const build = () => { list.innerHTML = [...sel.options].map((o, i) => `<div class="dd-o${i === sel.selectedIndex ? ' on' : ''}" data-i="${i}" role="option">${esc(o.textContent)}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>`).join(''); };
+  const close = () => { dd.classList.remove('open'); };
+  btn.addEventListener('click', (e) => { e.stopPropagation(); const was = dd.classList.contains('open'); document.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')); if (!was) { build(); dd.classList.add('open'); const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' }); } });
+  list.addEventListener('click', (e) => { const o = e.target.closest('.dd-o'); if (!o) return; e.stopPropagation(); sel.selectedIndex = +o.dataset.i; sync(); close(); sel.dispatchEvent(new Event('change', { bubbles: true })); });
+  sel.addEventListener('change', sync); sync();
+}
+function enhanceAll(root) { root.querySelectorAll('select:not([data-dd])').forEach(enhanceSelect); }
+document.addEventListener('click', () => document.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')); });
+{ const root = document.getElementById('menu') || document.body; new MutationObserver(() => enhanceAll(root)).observe(root, { childList: true, subtree: true }); enhanceAll(root); } // 로비(메뉴) 안만 지켜봄 → 경기 중 HUD 변경엔 반응 안 함
+
 export function initHub(opts) {
   O = opts || {};
   const menu = $('menu');
