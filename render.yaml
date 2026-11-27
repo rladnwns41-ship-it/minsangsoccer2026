@@ -1,11 +1,26 @@
+# 정적 사이트로 배포 (서버 없음, 잠들지 않음, CDN)
+# 게임은 전부 브라우저에서 돌고, 온라인 방은 Firebase가 맡음
 services:
   - type: web
     name: minsangsoccer2026
-    runtime: node
-    plan: free
-    buildCommand: npm install
-    startCommand: npm start
-    healthCheckPath: /api/ping
-    envVars:
-      - key: NODE_VERSION
-        value: "20"
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: ./public
+    headers:
+      # 큰 에셋(경기장·선수 모델, 텍스처)은 브라우저에 오래 캐시 → 두 번째 접속부터 로딩 거의 없음
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=604800
+      - path: /vendor/*
+        name: Cache-Control
+        value: public, max-age=604800
+      # 코드·화면은 매번 새로 확인 → 업데이트가 바로 반영
+      - path: /*.html
+        name: Cache-Control
+        value: no-cache
+      - path: /js/*
+        name: Cache-Control
+        value: no-cache
+      - path: /hub.css
+        name: Cache-Control
+        value: no-cache

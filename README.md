@@ -1,6 +1,6 @@
 # STADIUM 1인칭 축구 (minsangsoccer2026)
 
-Three.js로 만든 웹 실사 축구 게임. 온라인 방(매칭)은 Firebase, 정적 파일과 예전 WebSocket 서버는 `server.js`(Node)가 맡습니다.
+Three.js로 만든 웹 실사 축구 게임. 게임은 전부 브라우저에서 돌고 온라인 방(매칭)은 Firebase가 맡는 **정적 사이트**입니다. `server.js`는 로컬에서 켜볼 때만 씁니다.
 
 ## 로컬 실행
 
@@ -12,17 +12,16 @@ npm start
 
 Windows는 `start.bat` 더블클릭으로도 켤 수 있어요 (`stop.bat`으로 끄기).
 
-## Render 배포
+## Render 배포 (정적 사이트)
 
-1. 이 저장소를 GitHub에 올립니다.
-2. Render → **New +** → **Blueprint** → 이 저장소 선택 → `render.yaml`대로 자동 설정됩니다.
-   (직접 만들 때는 **Web Service**, Runtime `Node`, Build `npm install`, Start `npm start`)
-3. 포트는 Render가 주는 `PORT` 환경변수를 자동으로 씁니다.
+1. Render → **New +** → **Blueprint** → 이 저장소 선택 → `render.yaml`대로 **Static Site**로 자동 설정됩니다.
+   (직접 만들 때는 **Static Site**, Build Command 비움, Publish Directory `public`)
+2. 서버가 없어서 잠들지 않고(무료 Web Service는 15분 뒤 잠듦), CDN으로 빠르게 나갑니다.
+3. 온라인 방은 Firebase로 브라우저끼리 연결되므로 따로 설정할 것이 없습니다.
 
-환경변수 (선택)
-- `HALF_SECONDS`: 전반 길이(초), 기본 240
+> 예전에 Web Service로 만들어 둔 게 있으면, 그건 지우고 Static Site로 새로 만드세요 (Render는 서비스 종류를 바꿀 수 없음).
 
 ## 구조
 
-- `server.js` — 정적 파일 서버 + WebSocket 경기 서버
+- `server.js` — 로컬 실행용 파일 서버 (배포에는 안 씀)
 - `public/` — 게임 (index.html, js/, assets/, vendor/three)
