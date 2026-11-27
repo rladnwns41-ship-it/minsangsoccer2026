@@ -29,11 +29,23 @@ export async function loadCharacterAssets(onProgress) {
   if (clips.jogBack && clips.idle) clips.walkBack = derivedClip('walkBack', clips.jogBack, clips.idle, 0.62, 1.4);
   if (clips.strafeL && clips.idle) clips.walkL = derivedClip('walkL', clips.strafeL, clips.idle, 0.65, 1.35);
   if (clips.strafeR && clips.idle) clips.walkR = derivedClip('walkR', clips.strafeR, clips.idle, 0.65, 1.35);
+  // 골키퍼 옆걸음은 클립이 한쪽(왼쪽)뿐 → 시간을 거꾸로 돌린 클립으로 오른쪽 옆걸음을 만듦
+  // (예전엔 오른쪽으로 움직일 때도 왼쪽 옆걸음을 재생 → 발이 반대로 움직여 미끄러지는 것처럼 보였음)
+  if (clips.gkSide) clips.gkSideR = reversedClip('gkSideR', clips.gkSide);
   base.traverse(o => {
     if (o.isMesh && o.geometry.getAttribute('color')) { o.geometry.setAttribute('aPart', o.geometry.getAttribute('color')); o.geometry.deleteAttribute('color'); }
     if (o.isMesh && o.name === 'Ch38_Body') { o.geometry.computeBoundingBox(); backRect = o.geometry.boundingBox.clone(); }
   });
   analyseClips(gltf);
+}
+
+function reversedClip(name, src) {
+  const tracks = src.tracks.map(t => {
+    const n = t.times.length, sz = t.getValueSize(), times = new Float32Array(n), values = new Float32Array(t.values.length);
+    for (let i = 0; i < n; i++) { const j = n - 1 - i; times[i] = src.duration - t.times[j]; for (let k = 0; k < sz; k++) values[i * sz + k] = t.values[j * sz + k]; }
+    return new t.constructor(t.name, times, values);
+  });
+  return new THREE.AnimationClip(name, src.duration, tracks);
 }
 
 // 원본 클립(src)의 각 뼈 회전을 기준 자세(pose 클립의 첫 프레임) 쪽으로 (1-k) 만큼 당겨 새 동작 생성
@@ -287,8 +299,8 @@ export function createCharacter(opts) {
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const k of Object.keys(clips)) actions[k] = mixer.clipAction(clips[k]);
-  const loco = (opts.role === 'GK' ? [actions.gkIdle2 && Math.random() < 0.5 ? 'gkIdle2' : 'gkIdle', 'jog', 'run', 'jogBack', 'gkSide', 'gkSide'] : [actions.idle2 && Math.random() < 0.5 ? 'idle2' : 'idle', 'jog', 'run', 'jogBack', 'strafeL', 'strafeR']).concat(['walk', 'walkBack', 'walkL', 'walkR'].map(n => actions[n] ? n : n === 'walk' ? 'jog' : n === 'walkBack' ? 'jogBack' : n === 'walkL' ? 'strafeL' : 'strafeR'));
-  if (opts.role === 'GK') { loco[8] = 'gkSide'; loco[9] = 'gkSide'; }
+  const loco = (opts.role === 'GK' ? [actions.gkIdle2 && Math.random() < 0.5 ? 'gkIdle2' : 'gkIdle', 'jog', 'run', 'jogBack', 'gkSide', actions.gkSideR ? 'gkSideR' : 'gkSide'] : [actions.idle2 && Math.random() < 0.5 ? 'idle2' : 'idle', 'jog', 'run', 'jogBack', 'strafeL', 'strafeR']).concat(['walk', 'walkBack', 'walkL', 'walkR'].map(n => actions[n] ? n : n === 'walk' ? 'jog' : n === 'walkBack' ? 'jogBack' : n === 'walkL' ? 'strafeL' : 'strafeR'));
+  if (opts.role === 'GK') { loco[8] = 'gkSide'; loco[9] = actions.gkSideR ? 'gkSideR' : 'gkSide'; }
   for (const k of new Set(loco)) { const a = actions[k]; a.play(); a.setEffectiveWeight(0); a.time = Math.random() * a.getClip().duration; }
   actions[loco[0]].setEffectiveWeight(1);
   return { root, model, mixer, actions, bones, meshes, lods, lod: 0, prop, kitU: bodyMat ? bodyMat.userData.kitU : null, loco, one: null, last: {}, skipAcc: 0, firstPerson: false, isGK: opts.role === 'GK', w: [1, 0, 0, 0, 0, 0, 0, 0, 0, 0] };

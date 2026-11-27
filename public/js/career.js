@@ -22,7 +22,6 @@ export function ovrOf(stats, pos) { const w = POS_W[posGroup(pos)]; let v = 0; f
 export const tierOf = (ovr, special) => special ? 'icon' : ovr >= 85 ? 'totw' : ovr >= 75 ? 'gold' : ovr >= 65 ? 'silver' : 'bronze';
 
 // ── 가상의 선수 이름 (실존 인물 아님) ──
-const FUN = ['앙까라', '심민성', '봉구스', '탁재훈', '마라탕', '왕꿈틀', '도도한', '김뚝딱', '오징어', '박치기', '최강록', '나몰라'];
 const SUR = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임', '한', '오', '서', '신', '권', '황', '안', '송', '류', '홍'];
 const GIV = ['도윤', '서준', '하준', '시우', '지호', '준우', '건우', '유찬', '태오', '민재', '현우', '지훈', '우진', '선우', '연우', '은호', '로운', '이안', '도현', '승민', '재윤', '한결', '시온', '태민'];
 const FOREIGN = ['Leandro Vale', 'Marco Teixo', 'Jonas Brekk', 'Theo Marlin', 'Ruben Ostra', 'Kai Morrow', 'Elias Fenn', 'Nico Darro', 'Sami Okoro', 'Luca Benni', 'Adrien Kole', 'Mateo Rivas', 'Oskar Lind', 'Jude Hallan', 'Ilya Varek', 'Tomas Ferrel'];

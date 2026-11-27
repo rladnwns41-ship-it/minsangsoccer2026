@@ -180,7 +180,7 @@ export const SBCS = [
   { id: 'hybrid', cat: '업그레이드', name: '하이브리드 리그', desc: '서로 다른 리그를 섞어서', n: 5, req: { avg: 72, diffLg: 3 }, reward: { pack: 'rare' }, rep: true, art: 'gold' },
   { id: 'nation', cat: '업그레이드', name: '국가 대항전', desc: '같은 국적 선수를 모아서', n: 5, req: { avg: 70, sameNat: 3 }, reward: { coins: 8000 }, rep: true, art: 'totw' },
   { id: 'pick82', cat: '업그레이드', name: '82+ 프로모 업그레이드', desc: '골드 선수 7명으로 프로모 팩', n: 7, req: { avg: 78, tier: ['gold', 5] }, reward: { pack: 'promo' }, rep: true, art: 'tots' },
-  { id: 'ankara', cat: '선수', name: 'TOTW 앙까라', desc: '이번 주의 팀 선정 · 한 번만', n: 7, req: { avg: 80, tier: ['gold', 4] }, reward: { card: { name: '앙까라', pos: 'ST', ovr: 91, nat: 'KOR', club: 'bsm' } }, art: 'totw' },
+  { id: 'ankara', cat: '선수', name: 'TOTW 황희찬', desc: '이번 주의 팀 선정 · 한 번만', n: 7, req: { avg: 80, tier: ['gold', 4] }, reward: { card: { name: '황희찬', pos: 'ST', ovr: 91, nat: 'KOR', club: 'bsm' } }, art: 'totw' },
   { id: 'simin', cat: '선수', name: 'ICON 심민성', desc: '전설의 미드필더 · 한 번만', n: 9, req: { avg: 83, sameLg: 3 }, reward: { card: { name: '심민성', pos: 'CM', ovr: 94, nat: 'KOR', club: 'sbw' } }, art: 'toty' },
   { id: 'wall', cat: '선수', name: 'TOTS 박치기', desc: '철벽 센터백 · 한 번만', n: 6, req: { avg: 79, sameNat: 2 }, reward: { card: { name: '박치기', pos: 'CB', ovr: 90, nat: 'KOR', club: 'ics' } }, art: 'tots' },
   { id: 'daily', cat: '도전', name: '오늘의 도전', desc: '하루 한 번 · 리그 4개 섞기', n: 4, req: { avg: 62, diffLg: 4 }, reward: { coins: 2500, xp: 200 }, dailyRep: true, art: 'special' },

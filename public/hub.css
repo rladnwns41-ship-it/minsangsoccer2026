@@ -1293,3 +1293,6 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 
 #toasts{bottom:54px!important} /* 로비 아래쪽 메뉴 줄(40px) 바로 위 */
 body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .tmf~.tm-sec .tm-row{grid-template-columns:230px minmax(0,1fr);gap:18px}
+
+/* 위쪽 바의 이름 입력칸은 없앰 (이름은 '구단 설정'에서 바꿈) — 입력칸 자체는 숨겨서 기존 연결은 그대로 */
+.who{display:none!important}

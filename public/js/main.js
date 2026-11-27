@@ -29,10 +29,12 @@ const QUALITY = {
 // 내장 그래픽(인텔 등)이면 기본 '낮음'으로 시작 — 컴퓨터가 멈추지 않게
 const gpuName = (() => { try { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
 const weakGPU = /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
-const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '앙까라', time: 'day' };
+const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '손흥민', time: 'day' };
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {} // v8: 렉 줄이려고 기본 그래픽을 한 단계 낮춤 (설정에서 다시 올릴 수 있음)
 // v9: 내장 그래픽(인텔 UHD 등)은 공유 메모리가 적어 '보통' 이상에서 그래픽 메모리 부족으로 크롬 GPU가 죽음 → 사용자가 직접 고르기 전까진 '낮음'
 if (weakGPU && !settings.picked) settings.quality = 'low';
+// 예전 기본 이름(장난 이름 '앙까라')이 남아 있으면 실제 선수 이름으로 바꿈 → '손흥민 심민성'
+if (!settings.name || settings.name === '앙까라') settings.name = '손흥민';
 settings.v = 8;
 const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stringify(settings)); } catch {} };
 
