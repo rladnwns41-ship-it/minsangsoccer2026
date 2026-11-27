@@ -259,9 +259,21 @@ const chars = sim.players.map(p => {
 const refCh = createCharacter({ kit: 'ref', prop: 'card' }); scene.add(refCh.root);
 const lineChs = [createCharacter({ kit: 'ref', prop: 'flag' }), createCharacter({ kit: 'ref', prop: 'flag' })]; lineChs.forEach(c => scene.add(c.root));
 camera.position.set(0, 20, -60); camera.lookAt(0, 0, 0);
+// 내장 그래픽 (첫 업로드 전에 줄임 → 원본을 올렸다 버리는 낭비·메모리 피크 없음): 1024px 넘는 텍스처(잔디 2048×3장, 선수 2048 등)를 1024로 줄여서 올림 → 그래픽 메모리 약 70% 절약
+// (화면에서 1024 넘게 확대되는 경우가 거의 없어 눈으로는 차이 거의 없음; 좋은 그래픽카드에선 원본 그대로)
+if (weakGPU) {
+  const seen = new Set(), MAX = 1024;
+  scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+    for (const m of ms) for (const k in m) { const t = m[k]; if (!t || !t.isTexture || seen.has(t) || t.isDataTexture || t.isRenderTargetTexture) continue; seen.add(t);
+      const im = t.image, w = im && (im.width || im.videoWidth), h = im && (im.height || im.videoHeight); if (!w || !h || Math.max(w, h) <= MAX) continue;
+      try { const k2 = MAX / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.round(w * k2); c.height = Math.round(h * k2);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close(); t.image = c; t.needsUpdate = true; } catch (e) {} } });
+}
 try { await renderer.compileAsync(scene, camera); } catch (e) { console.warn(e); }
 setLoad(1);
-$('load').style.display = 'none';
+// 로딩 화면은 셰이더 준비·첫 그림·로비 배경 사진까지 다 끝난 뒤에 걷음 → 로비에 들어온 뒤엔 무거운 작업이 하나도 안 남음
+const hideLoad = () => { const l = $('load'); if (l.style.display !== 'none') l.style.display = 'none'; };
+setTimeout(hideLoad, 20000); // 혹시 몰라 최대 20초
 
 // 렌더 포스트프로세싱
 let composer = null;
@@ -1116,7 +1128,7 @@ window.__lobbyDbg = () => ({ lobbySkip, menu: menuEl.style.display, inMatch: inM
 function lobbySnap() { // 마지막으로 그린 장면을 바로 사진으로 (같은 프레임 안이라 버퍼가 살아 있음)
   if (lobbySkip !== LOBBY_N || menuEl.style.display === 'none' || inMatch()) return;
   // toBlob: 사진 압축을 메인 스레드 밖에서 → 로비 들어올 때 0.5초 멈칫 없음 (예전 toDataURL은 화면을 멈추고 압축)
-  try { canvas.toBlob((b) => { if (!b || menuEl.style.display === 'none' || inMatch()) return; if (lobbyBg._u) URL.revokeObjectURL(lobbyBg._u); lobbyBg._u = URL.createObjectURL(b); lobbyBg.src = lobbyBg._u; lobbyBg.style.display = 'block'; canvas.style.visibility = 'hidden'; }, 'image/jpeg', 0.85); } catch (e) { /* 실패하면 그냥 캔버스를 둠 */ }
+  try { canvas.toBlob((b) => { if (!b || menuEl.style.display === 'none' || inMatch()) { hideLoad(); return; } if (lobbyBg._u) URL.revokeObjectURL(lobbyBg._u); lobbyBg._u = URL.createObjectURL(b); lobbyBg.src = lobbyBg._u; lobbyBg.style.display = 'block'; canvas.style.visibility = 'hidden'; requestAnimationFrame(hideLoad); }, 'image/jpeg', 0.85); } catch (e) { hideLoad(); }
 }
 let capT = 0;
 function frame(now) {
@@ -1726,16 +1738,6 @@ setInterval(() => {
   const body = { fps: $('fps').textContent, mode, q: settings.quality, gpu: gpuName, calls: info.calls, tris: info.triangles, shadows: renderer.shadowMap.enabled, bloom: !!composer, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, mem: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1 };
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('api/perf', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
 }, 4000);
-// 내장 그래픽: 1024px 넘는 텍스처(잔디 2048×3장, 선수 2048 등)를 1024로 줄여서 올림 → 그래픽 메모리 약 70% 절약
-// (화면에서 1024 넘게 확대되는 경우가 거의 없어 눈으로는 차이 거의 없음; 좋은 그래픽카드에선 원본 그대로)
-if (weakGPU) {
-  const seen = new Set(), MAX = 1024;
-  scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
-    for (const m of ms) for (const k in m) { const t = m[k]; if (!t || !t.isTexture || seen.has(t) || t.isDataTexture || t.isRenderTargetTexture) continue; seen.add(t);
-      const im = t.image, w = im && (im.width || im.videoWidth), h = im && (im.height || im.videoHeight); if (!w || !h || Math.max(w, h) <= MAX) continue;
-      try { const k2 = MAX / Math.max(w, h), c = document.createElement('canvas'); c.width = Math.round(w * k2); c.height = Math.round(h * k2);
-        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); if (im.close) im.close(); t.image = c; t.needsUpdate = true; } catch (e) {} } });
-}
 // 셰이더 미리 컴파일: 경기 중 처음 보는 효과(골 연출, 슬라이딩 흙 등)가 나올 때 멈칫하는 것 방지
 try { const vis = []; scene.traverse(o => { if (o.isMesh && !o.visible) { vis.push(o); o.visible = true; } }); await renderer.compileAsync(scene, camera); for (const o of vis) o.visible = false; } catch (e) { console.warn('precompile', e); }
 requestAnimationFrame(frame);
@@ -1795,4 +1797,6 @@ function prewarmShaders() {
 }
 prewarmShaders();
 window.DONE = true;
+setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500); // 로비가 아닌 곳으로 바로 간 경우 대비
+setTimeout(hideLoad, 8000); // 그래도 안 걷히면 DONE 후 8초
 }
