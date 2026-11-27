@@ -25,3 +25,8 @@ Windows는 `start.bat` 더블클릭으로도 켤 수 있어요 (`stop.bat`으로
 
 - `server.js` — 로컬 실행용 파일 서버 (배포에는 안 씀)
 - `public/` — 게임 (index.html, js/, assets/, vendor/three)
+
+## 업데이트가 바로 보이게 (캐시 무효화)
+
+커밋 전에 `python3 stamp.py` 를 실행하면 `index.html` 의 CSS·JS 주소에 파일 해시(`?v=`)가 붙어서,
+배포 후 브라우저가 예전 파일을 다시 쓰지 않습니다. 설정 화면 제목 아래 **빌드 날짜·해시**로 어떤 버전이 떠 있는지 확인할 수 있어요.
