@@ -32,11 +32,20 @@ export async function loadCharacterAssets(onProgress) {
   // 골키퍼 옆걸음은 클립이 한쪽(왼쪽)뿐 → 시간을 거꾸로 돌린 클립으로 오른쪽 옆걸음을 만듦
   // (예전엔 오른쪽으로 움직일 때도 왼쪽 옆걸음을 재생 → 발이 반대로 움직여 미끄러지는 것처럼 보였음)
   if (clips.gkSide) clips.gkSideR = reversedClip('gkSideR', clips.gkSide);
+  // 진짜 걷기 동작 (Mixamo 걷기를 이 선수 뼈대에 맞게 옮겨 온 것: assets/anim_extra.json) → 심판·골키퍼·천천히 걷는 선수가 조깅 흉내 대신 실제로 걸음
+  // 뒤로 걷기는 걷기를 거꾸로 재생. 고개 젓기(headShake)는 카드 받고 항의할 때
+  try {
+    const ex = await (await fetch('assets/anim_extra.json')).json();
+    for (const j of ex) { const c = THREE.AnimationClip.parse(j); if (c.name === 'walk') { clips.walk = c; clips.walkBack = reversedClip('walkBack', c); } else clips[c.name] = c; }
+  } catch (e) { console.warn('추가 동작을 못 불러옴 (기존 걷기 사용)', e); }
   base.traverse(o => {
     if (o.isMesh && o.geometry.getAttribute('color')) { o.geometry.setAttribute('aPart', o.geometry.getAttribute('color')); o.geometry.deleteAttribute('color'); }
     if (o.isMesh && o.name === 'Ch38_Body') { o.geometry.computeBoundingBox(); backRect = o.geometry.boundingBox.clone(); }
   });
   analyseClips(gltf);
+  // 가져온 걷기는 제자리 걷기(루트모션 없음) → 보폭으로 잰 실제 속도를 넣어 줌 (발이 땅에서 미끄러지지 않게 걸음 박자를 맞추는 데 씀)
+  if (info.walk && info.walk.speed < 0.2) info.walk = Object.assign({}, info.walk, { speed: 0.95, fwd: 1, side: 0 });
+  if (info.walkBack && info.walkBack.speed < 0.2) info.walkBack = Object.assign({}, info.walkBack, { speed: 0.85, fwd: -1, side: 0 });
 }
 
 function reversedClip(name, src) {
@@ -543,6 +552,9 @@ export function updateCharacter(ch, st, dt, far) {
     rot(B.RightArm, 0, 0, -2.45 * k); if (B.RightForeArm) B.RightForeArm.quaternion.slerp(_qI, k * 0.9); rot(B.Spine1, -0.07 * k, 0, 0.06 * k);
     if (ch.prop) { ch.prop.visible = true; ch.prop.material.color.setHex(st.card === 2 ? 0xe00000 : 0xffdd00); ch.prop.material.emissive.setHex(st.card === 2 ? 0x400000 : 0x332800); }
   } else { ch.cardK = 0; if (ch.prop && ch.prop.isMesh) ch.prop.visible = false; }
+  // 항의할 땐 고개를 저음 (실제 동작) — 팔 벌리기는 아래에서 덧입힘
+  if (st.protest > 0.5 && clips.headShake && (!ch.one || ch.one.name !== 'headShake')) playOnce(ch, 'headShake', { loop: true, full: true, fade: 0.3 });
+  else if (!(st.protest > 0.5) && ch.one && ch.one.name === 'headShake') stopOnce(ch, 0.3);
   // 항의 (카드 받은 선수): 두 팔을 벌리고 '왜요?'
   if (st.protest > 0.01) { const k = st.protest; rot(B.RightArm, 0, 0, -1.05 * k); rot(B.LeftArm, 0, 0, 1.05 * k); rot(B.RightForeArm, 0, 0, -0.55 * k); rot(B.LeftForeArm, 0, 0, 0.55 * k); rot(B.Head, 0.12 * k, 0, 0); }
   if (st.shame) { ch.shameK = Math.min(1, (ch.shameK || 0) + adt * 2); const k = ch.shameK; rot(B.Neck, 0.3 * k, 0, 0); rot(B.Head, 0.4 * k, 0, 0); rot(B.Spine2, 0.12 * k, 0, 0); } else ch.shameK = 0;
