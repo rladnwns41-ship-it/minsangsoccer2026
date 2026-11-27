@@ -105,6 +105,15 @@ export function contactReach(p, b, header) {
   const reach = 0.72 - Math.max(0, b.y - 0.45) * 0.55;
   return ahead > -0.25 && Math.hypot(b.x - footX, b.z - footZ) < reach;
 }
+// 사람 조작 선수 킥 보조: 발끝 판정(contactReach)이 안 돼도, 공이 몸 앞쪽(좌우 100° 안) 1.6 m 안이면 찬 걸로 인정
+// → 1인칭에서 공이 살짝 옆·뒤에 있어 '헛발'이 나던 문제 해결 (차는 순간 공을 발 앞으로 당겨 붙여서 자연스럽게)
+export function assistReach(p, b, header) {
+  if (contactReach(p, b, header)) return true;
+  const rx = b.x - p.x, rz = b.z - p.z, d = Math.hypot(rx, rz); if (d < 0.05) return !header;
+  const cosA = (rx * Math.sin(p.yaw) + rz * Math.cos(p.yaw)) / d;
+  if (header) return b.y > 1.1 && b.y < 2.7 && d < 1.3 && cosA > -0.2;
+  return b.y < 1.15 && d < 1.6 && cosA > -0.18;
+}
 // ───────── 공통 이동 모델 (사람·AI·심판·부심 전부 같은 규칙) ─────────
 // 목표 속도(tvx,tvz)를 주면: 서 있을 땐 그 방향으로 바로 출발, 달리는 중엔 속도가 빠를수록 크게 돌고(회전 반경),
 // 거의 반대 방향이면 먼저 발 딛고 멈춘 뒤 돌아섬. 순간 방향전환·미끄러짐·덜덜 떨림이 구조적으로 안 생김.
@@ -197,8 +206,14 @@ export class Sim {
     this.mode = opts.mode === '1v1' ? '1v1' : opts.mode === 'train' ? 'train' : '11';
     if (this.mode === '1v1') for (const p of this.players) if (p.role !== 'GK' && p.num !== 9) { p.gone = true; p.x = 0; p.z = -80; }
     // 훈련장: 나(우리 팀 9번)와 상대 골키퍼만. 시계·하프·세트피스·반칙 없음, 골/아웃/선방이면 공이 바로 다시 놓임
-    if (this.mode === 'train') for (const p of this.players) if (!(p.team === 0 && p.num === 9) && !(p.team === 1 && p.role === 'GK')) { p.gone = true; p.x = 0; p.z = -80; }
-    this.train = { goals: 0, shots: 0, saves: 0, resetT: 0, heldT: 0, spot: 0 };
+    // (우리 팀 9번이 없으면 첫 번째 공격수 → 미드필더 → 아무나: 예전엔 9번이 없는 스쿼드면 내 선수가 없어서 아무것도 안 됐음)
+    this.train = { goals: 0, shots: 0, saves: 0, resetT: 0, heldT: 0, spot: 0, me: -1 };
+    if (this.mode === 'train') {
+      const t0 = this.players.filter(p => p.team === 0 && p.role !== 'GK');
+      const me = t0.find(p => p.num === 9) || t0.find(p => p.role === 'FW') || t0.find(p => p.role === 'MF') || t0[0];
+      this.train.me = me ? me.i : -1;
+      for (const p of this.players) if (p !== me && !(p.team === 1 && p.role === 'GK')) { p.gone = true; p.x = 0; p.z = -80; }
+    }
     this.ball = { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, lastTouch: -1, lastTeam: 0, inGoal: false };
     this.ref = { x: -6, z: -10, yaw: 0, vx: 0, vz: 0, card: 0, cardT: 0, cardTarget: -1, point: 0, whistleT: 9 };
     this.lines = [{ x: 0, z: PITCH.HW + 1.2, flag: 0, vx: 0 }, { x: 0, z: -PITCH.HW - 1.2, flag: 0, vx: 0 }];
@@ -214,7 +229,7 @@ export class Sim {
     const [dx, z] = SPOTS[T.spot++ % SPOTS.length];
     const x = d * (P.HL - dx);
     Object.assign(b, { x, y: BALL_R, z, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, lastTouch: -1, inGoal: false });
-    const me = this.players.find(p => p.team === 0 && p.num === 9);
+    const me = this.players[T.me];
     if (me) { me.yaw = Math.atan2(d * P.HL - x, -z); me.x = x - Math.sin(me.yaw) * 0.9; me.z = z - Math.cos(me.yaw) * 0.9; me.vx = me.vz = 0; me.noCtrl = 0; me.downT = 0; me.tp++; }
     const gk = this.players.find(p => p.team === 1 && p.role === 'GK');
     if (gk) { gk.x = d * (P.HL - 0.6); gk.z = 0; gk.vx = gk.vz = 0; gk.holdT = 0; gk.dive = 0; gk.downT = 0; gk.tp++; }
@@ -303,7 +318,7 @@ export class Sim {
     const humans = cands.filter(p => p.human && p.downT <= 0);
     if (!taker) { const h = humans.sort((a, c) => len2(a.x - x, a.z - z) - len2(c.x - x, c.z - z))[0]; if (h && len2(h.x - x, h.z - z) < 25) taker = h; }
     if (!taker) taker = cands.filter(p => !p.human).sort((a, c) => len2(a.x - x, a.z - z) - len2(c.x - x, c.z - z))[0] || cands[0];
-    this.m.sp = { type, team, x, z, taker: taker ? taker.i : -1, wait: type === 'penalty' ? 3.5 : 2.2, timeout: 14 };
+    this.m.sp = { type, team, x, z, taker: taker ? taker.i : -1, wait: type === 'penalty' ? 3.5 : 2.2, timeout: taker && taker.human && type !== 'throw' ? 35 : 14 }; // 사람이 차면 조준할 시간 넉넉히
     this.m.msg = { throw: '스로인', corner: '코너킥', goalkick: '골킥', freekick: '프리킥', penalty: '페널티킥!' }[type] || '';
     // 사람이 스로인: 공 주우러 걸어갈 필요 없이 바로 터치라인 밖 던지는 자리로 (화면은 중계처럼 컷 전환)
     if (type === 'throw' && taker && taker.human) {
@@ -332,7 +347,7 @@ export class Sim {
     const b = this.ball; const d = len2(b.x - p.x, b.z - p.z);
     if (b.held === p.i) return true;
     if (b.ctrl === p.i && !header && d < 1.1 && b.y < 0.6) return true; // 드리블 중인 공은 발밑
-    return contactReach(p, b, header);
+    return p.human ? assistReach(p, b, header) : contactReach(p, b, header);
   }
   kick(p, type, power, curve, target, late) {
     const b = this.ball, m = this.m;
@@ -346,7 +361,9 @@ export class Sim {
     if (this.mode === 'train' && p.team === 0 && (type === 'shot' || type === 'header') && !this.train.resetT) this.train.shots++;
     const header = type === 'header' || (type !== 'throw' && b.y > 1.25);
     if (header) type = 'header';
-    if (!this.canReach(p, header) && !(inSet && len2(b.x - p.x, b.z - p.z) < 2.2) && !(late && len2(b.x - p.x, b.z - p.z) < 1.25 && (header ? b.y > 1.1 : b.y < 1.3))) return false;
+    if (!this.canReach(p, header) && !(inSet && len2(b.x - p.x, b.z - p.z) < 2.2) && !(late && len2(b.x - p.x, b.z - p.z) < (p.human ? 1.8 : 1.25) && (header ? b.y > 1.1 : b.y < 1.3))) return false;
+    // 보조 판정으로 찬 경우: 차는 순간 공을 발 앞(머리 앞)으로 붙임 → 발이 허공을 차는 것처럼 안 보임
+    if (p.human && !inSet && b.held !== p.i && !contactReach(p, b, header)) { const fx0 = Math.sin(p.yaw), fz0 = Math.cos(p.yaw); if (header) { b.x = p.x + fx0 * 0.3; b.z = p.z + fz0 * 0.3; b.y = Math.max(1.6, Math.min(2.2, b.y)); } else { b.x = p.x + fx0 * 0.55; b.z = p.z + fz0 * 0.55; b.y = Math.max(BALL_R, Math.min(b.y, 0.6)); } }
 
     const fdx = Math.sin(p.yaw), fdz = Math.cos(p.yaw);
     const sprintErr = p.sprint ? 1.6 : 1;
@@ -562,7 +579,10 @@ export class Sim {
   updateControl(dt) {
     const b = this.ball;
     if (this.gkCatch()) return;
-    if (b.y > 0.7) { b.ctrl = -1; return; }
+    // 사람 조작 선수는 가슴 높이(1.3 m)까지 떨어지는 공을 받아 세움 (예전엔 0.7 m 위 공은 그냥 몸에 튕겨 나감)
+    const hum = this.players.find(p => p.human && this.active(p) && p.noCtrl <= 0 && p.downT <= 0 && p.slideT <= 0 && len2(b.x - p.x, b.z - p.z) < 0.9);
+    if (b.y > 0.7 && !(hum && b.y < 1.3 && b.vy < 3 && len2(b.vx - hum.vx, b.vz - hum.vz) < 14)) { b.ctrl = -1; return; }
+    if (b.y > 0.7 && hum && b.ctrl !== hum.i) { b.y = Math.min(b.y, 0.9); b.vy = Math.min(b.vy, 0) * 0.2; hum.recvT = 0; }
     let best = null, bd = 1e9;
     for (const p of this.players) {
       if (!this.active(p) || p.noCtrl > 0 || p.downT > 0 || p.slideT > 0 || p.role === 'GK' && p.holdT > 0) continue;

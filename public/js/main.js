@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, predictKick } from './sim.js';
+import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick } from './sim.js';
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, kitTime } from './characters.js';
 import { Audio } from './audio.js';
@@ -768,6 +768,9 @@ const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint'
 addEventListener('keydown', (e) => {
   if (bcast.on && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); endBroadcast(); return; }
   if (mode === 'menu') return;
+  if (spAim() && (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyW' || e.code === 'KeyS')) { // 조준 모드: 이동 대신 회전 조절
+    e.preventDefault(); if (!e.repeat && (e.code === 'KeyA' || e.code === 'KeyD')) spCurve = Math.max(-1.6, Math.min(1.6, Math.round((spCurve + (e.code === 'KeyA' ? 0.4 : -0.4)) * 10) / 10)); return;
+  }
   if (keymap[e.code]) { input[keymap[e.code]] = true; e.preventDefault(); }
   if (e.repeat) return;
   if (e.code === 'KeyF') startCharge('lob');
@@ -809,12 +812,22 @@ function pushOut(p, idx) {
   push(smooth.ref.x, smooth.ref.z);
   smooth.lines.forEach(l => push(l.x, l.z));
 }
+// ───────── 세트피스 조준 모드: 프리킥·페널티·코너킥·골킥은 내 선수가 공 뒤에 서서 멈춤 ─────────
+// 마우스 = 방향·높이, A/D = 회전(감기) 단계 조절, 클릭 길게 = 힘, 우클릭 = 패스, F = 띄우기, Z = 감아차기. 궤적 미리보기로 공이 어디로 갈지 보면서 참
+let spCurve = 0;
+const SP_AIM = { freekick: 1, penalty: 1, corner: 1, goalkick: 1 };
+function spAim() { const m = view.m, sp = m && m.sp; return myIdx >= 0 && !replay.on && m.phase === 'setpiece' && sp && sp.taker === myIdx && !!SP_AIM[sp.type] && view.players[myIdx] && !view.players[myIdx].off; }
+function holdAtBall(p, dt) { // 공 바로 뒤(조준 방향 반대쪽 1.05 m)에 서서 조준 방향을 봄
+  const b = view.ball, fx = Math.sin(input.yaw), fz = Math.cos(input.yaw), tx = b.x - fx * 1.05, tz = b.z - fz * 1.05, k = 1 - Math.exp(-dt * 14);
+  p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.vx = p.vz = 0; p.yaw = input.yaw;
+}
 function startCharge(type) { charge = { type, t: 0 }; }
 function releaseCharge(type) {
   if (!charge || charge.type !== type) return;
   const power = Math.min(1, 0.25 + charge.t / 0.9);
   const curve = input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0;
   if (type === 'finesse') { const fp = finessePower(power); queueKick({ a: 'kick', type: 'shot', power: fp, curve: finesseCurve(fp) }); charge = null; return; }
+  if (spAim()) { queueKick({ a: 'kick', type, power, curve: type === 'pass' ? spCurve * 0.4 : spCurve }); charge = null; return; } // 조준 모드: A/D 로 정한 회전 그대로
   queueKick({ a: 'kick', type, power, curve: type === 'pass' ? curve * 0.4 : curve });
   charge = null;
 }
@@ -833,7 +846,7 @@ function finesseCurve(power) {
   const j = Math.min(a.length, b.length) - 1; if (j < 1) return K;
   return ((a[j][0] - b[j][0]) * px + (a[j][2] - b[j][2]) * pz) >= 0 ? K : -K;
 }
-function queueKick(a) { pendingKick = { a, until: performance.now() + 350 }; tryKick(); }
+function queueKick(a) { pendingKick = { a, until: performance.now() + 600 }; tryKick(); } // 0.6초 동안 공이 발 범위에 들어오면 자동으로 참 (헛발 줄임)
 // ───────── 세트피스 궤적 미리보기: 프리킥·코너킥·스로인·골킥·페널티 때 내가 차는 공의 예상 궤적 (끊기지 않는 직선 띠 + 끝 화살촉 + 떨어지는 자리) ─────────
 const aimLine = (() => {
   const N = 160; // 띠를 이루는 점 개수 (0.25 m 간격)
@@ -862,7 +875,7 @@ function updateAimLine(now) {
   const def = sp.type === 'throw' ? 'throw' : sp.type === 'corner' || sp.type === 'goalkick' ? 'lob' : m.phase === 'kickoff' ? 'pass' : 'shot';
   let type = sp.type === 'throw' ? 'throw' : charge ? charge.type : def;
   let power = charge ? Math.min(1, 0.25 + charge.t / 0.9) : 0.6;
-  let curve = input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0; if (type === 'pass') curve *= 0.4;
+  let curve = spAim() ? spCurve : input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0; if (type === 'pass') curve *= 0.4;
   if (type === 'finesse') { type = 'shot'; power = finessePower(power); curve = finesseCurve(power); }
   const me = view.players[myIdx], p = { x: me.x, z: me.z, team: me.team, yaw: input.yaw, pitch: input.pitch, i: myIdx };
   const { pts, land } = predictKick(view.players, view.ball, p, type, power, curve);
@@ -933,7 +946,7 @@ function tryKick() {
   if (mode === 'solo') { if (sim.humanAction(myId, a)) pendingKick = null; }
   else if (mode === 'online' && me) {
     const b = view.ball, d = Math.hypot(b.x - me.x, b.z - me.z);
-    const ok = b.held === myIdx || (b.ctrl === myIdx && a.type !== 'header' && d < 1.1 && b.y < 0.6) || contactReach(Object.assign({}, me, { yaw: input.yaw }), b, a.type === 'header' || b.y > 1.25) || ((view.m.phase === 'setpiece' || view.m.phase === 'kickoff') && view.m.sp && view.m.sp.taker === myIdx && d < 2.3);
+    const ok = b.held === myIdx || (b.ctrl === myIdx && a.type !== 'header' && d < 1.1 && b.y < 0.6) || assistReach(Object.assign({}, me, { yaw: input.yaw }), b, a.type === 'header' || b.y > 1.25) || ((view.m.phase === 'setpiece' || view.m.phase === 'kickoff') && view.m.sp && view.m.sp.taker === myIdx && d < 2.3);
     if (ok) { ws.send(JSON.stringify({ t: 'act', a })); pendingKick = null; localKickAt = performance.now(); const mp = view.players[myIdx]; mp.kickT = 0; mp.kickType = { pass: 1, shot: 2, lob: 3, header: 4, throw: 5 }[a.type] || 1; }
   }
 }
@@ -1214,7 +1227,8 @@ function frame(now) {
   if (charge) charge.t += dt;
   if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
     const p = sim.players[myIdx];
-    if (p.downT <= 0 && p.slideT <= 0 && !p.off) { stepHumanMove(p, input, dt); pushOut(p, myIdx); }
+    if (spAim()) holdAtBall(p, dt);
+    else if (p.downT <= 0 && p.slideT <= 0 && !p.off) { stepHumanMove(p, input, dt); pushOut(p, myIdx); }
     else { p.yaw = p.slideT > 0 ? p.yaw : input.yaw; }
     tryKick();
     acc += dt; let n = 0;
@@ -1224,7 +1238,8 @@ function frame(now) {
     if (sim.players[myIdx].human !== myId) myIdx = sim.humanIndex(myId);
   } else if (mode === 'online' && me) {
     const sp = view.players[me.idx];
-    if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
+    if (spAim()) holdAtBall(me, dt);
+    else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
     tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
@@ -1740,6 +1755,9 @@ function updateTrain() {
 }
 function updateHud(dt) {
   updateTrain();
+  if (spAim()) { const c = spCurve, dir = c > 0.05 ? '◀ 왼쪽으로 감김' : c < -0.05 ? '오른쪽으로 감김 ▶' : '회전 없음'; const bar = Array.from({ length: 9 }, (_, i) => Math.abs((4 - i) * 0.4 - c) < 0.2 ? '●' : '○').join('');
+    showPrompt(`<b>${{ freekick: '프리킥', penalty: '페널티킥', corner: '코너킥', goalkick: '골킥' }[view.m.sp.type]} 조준</b> · 마우스로 방향·높이 · <kbd>A</kbd>/<kbd>D</kbd> 회전 ${bar} ${dir}<br>클릭 길게 슛 · 우클릭 패스 · <kbd>F</kbd> 띄우기 · <kbd>Z</kbd> 감아차기`, 0.3); }
+  else spCurve = 0;
   const m = view.m;
   for (let k = 0; k < 2; k++) { const el = $('s' + k), v = String(m.score[k]); if (el.textContent !== v) { el.textContent = v; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } } // 득점하면 숫자 번쩍
   $('clk').textContent = fmtClock(m.clock);
@@ -1760,7 +1778,8 @@ function updateHud(dt) {
   const stam = mode === 'online' && me ? me.stamina : myP ? myP.stamina : 1;
   $('stam').firstChild.style.width = (stam * 100) + '%';
   // 상황 안내
-  if (myP && (m.phase === 'setpiece' || m.phase === 'kickoff') && m.sp && m.sp.taker === myIdx) {
+  if (spAim()) { /* 조준 모드 안내는 위에서 표시 */ }
+  else if (myP && (m.phase === 'setpiece' || m.phase === 'kickoff') && m.sp && m.sp.taker === myIdx) {
     const t = { throw: '스로인: 마우스로 방향 잡고 <kbd>좌클릭</kbd>/<kbd>우클릭</kbd>으로 던지기', corner: '코너킥: <kbd>F</kbd> 크로스 또는 <kbd>우클릭</kbd> 패스', goalkick: '골킥', freekick: '프리킥: <kbd>좌클릭</kbd> 슛 · <kbd>Z</kbd> 감아차기 / <kbd>우클릭</kbd> 패스', penalty: '페널티킥: 구석을 보고 <kbd>좌클릭</kbd>', kickoff: soloKind === '1v1' && mode === 'solo' ? '킥오프: 휘슬이 울리면 바로 몰고 나가세요' : '킥오프: 뒤로 <kbd>우클릭</kbd> 패스' }[m.sp.type];
     if (t) showPrompt(t, 0.3);
   } else if (myP && view.ball.ctrl === myIdx && m.phase === 'play') {
