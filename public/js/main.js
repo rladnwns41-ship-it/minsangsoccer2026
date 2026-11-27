@@ -991,23 +991,57 @@ function handleEvent(e) {
 
 // 미니맵
 const mini = $('mini').getContext('2d');
+// 미니맵 (FC 온라인 레이더 느낌): 경기장(줄무늬 잔디·라인·골대)은 한 번만 그려 두고, 매 프레임엔 선수·공·내 시야만
+const MINI = { W: 460, H: 300, bg: null };
+MINI.sx = (MINI.W - 28) / (PITCH.HL * 2); MINI.sz = (MINI.H - 28) / (PITCH.HW * 2);
+const mX = (x) => MINI.W / 2 + x * MINI.sx, mZ = (z) => MINI.H / 2 + z * MINI.sz;
+function miniBg() {
+  const c = document.createElement('canvas'); c.width = MINI.W; c.height = MINI.H; const g = c.getContext('2d'), P = PITCH;
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  rr(0, 0, MINI.W, MINI.H, 14); g.fillStyle = 'rgba(6,14,10,.78)'; g.fill();
+  const x0 = mX(-P.HL), x1 = mX(P.HL), z0 = mZ(-P.HW), z1 = mZ(P.HW), N = 12, sw = (x1 - x0) / N;
+  for (let k = 0; k < N; k++) { g.fillStyle = k % 2 ? 'rgba(46,120,62,.62)' : 'rgba(38,104,54,.62)'; g.fillRect(x0 + k * sw, z0, sw + 0.5, z1 - z0); } // 잔디 줄무늬
+  const vg = g.createRadialGradient(MINI.W / 2, MINI.H / 2, 40, MINI.W / 2, MINI.H / 2, MINI.W * 0.62); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)'); g.fillStyle = vg; g.fillRect(x0, z0, x1 - x0, z1 - z0);
+  g.strokeStyle = 'rgba(255,255,255,.78)'; g.lineWidth = 2;
+  g.strokeRect(x0, z0, x1 - x0, z1 - z0);
+  g.beginPath(); g.moveTo(mX(0), z0); g.lineTo(mX(0), z1); g.stroke();
+  g.beginPath(); g.arc(mX(0), mZ(0), P.CIRCLE * MINI.sx, 0, 7); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(mX(0), mZ(0), 2.2, 0, 7); g.fill();
+  for (const s of [-1, 1]) {
+    const bx = s > 0 ? mX(P.HL - P.BOX_D) : x0; g.strokeRect(bx, mZ(-P.BOX_HW), P.BOX_D * MINI.sx, P.BOX_HW * 2 * MINI.sz); // 페널티 박스
+    const six = 5.5, shw = 9.16; g.strokeRect(s > 0 ? mX(P.HL - six) : x0, mZ(-shw), six * MINI.sx, shw * 2 * MINI.sz); // 골 에어리어
+    g.beginPath(); g.arc(mX(s * (P.HL - 11)), mZ(0), 1.8, 0, 7); g.fill(); // 페널티 스폿
+    g.save(); g.beginPath(); g.rect(s > 0 ? x0 : mX(-P.HL + P.BOX_D), z0, (P.HL * 2 - P.BOX_D) * MINI.sx, z1 - z0); g.clip(); g.beginPath(); g.arc(mX(s * (P.HL - 11)), mZ(0), 9.15 * MINI.sx, 0, 7); g.stroke(); g.restore(); // 페널티 아크
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(s > 0 ? x1 : x0 - 7, mZ(-P.GOAL_HW), 7, P.GOAL_HW * 2 * MINI.sz); g.fillStyle = 'rgba(255,255,255,.85)'; // 골대
+  }
+  rr(1, 1, MINI.W - 2, MINI.H - 2, 13); g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 2; g.stroke();
+  return c;
+}
 function drawMini() {
-  const W = 460, H = 300, sx = W / (PITCH.HL * 2 + 6), sz = H / (PITCH.HW * 2 + 6);
-  const X = (x) => W / 2 + x * sx, Z = (z) => H / 2 + z * sz;
-  mini.clearRect(0, 0, W, H);
-  mini.strokeStyle = 'rgba(255,255,255,.55)'; mini.lineWidth = 2;
-  mini.strokeRect(X(-PITCH.HL), Z(-PITCH.HW), PITCH.HL * 2 * sx, PITCH.HW * 2 * sz);
-  mini.beginPath(); mini.moveTo(X(0), Z(-PITCH.HW)); mini.lineTo(X(0), Z(PITCH.HW)); mini.stroke();
-  mini.beginPath(); mini.arc(X(0), Z(0), PITCH.CIRCLE * sx, 0, 7); mini.stroke();
-  for (const s of [-1, 1]) mini.strokeRect(s > 0 ? X(PITCH.HL - PITCH.BOX_D) : X(-PITCH.HL), Z(-PITCH.BOX_HW), PITCH.BOX_D * sx, PITCH.BOX_HW * 2 * sz);
-  view.players.forEach((p, i) => {
-    if (p.gone) return;
-    mini.fillStyle = p.team === 0 ? '#ff2a45' : '#ffffff';
-    const r = i === myIdx ? 8 : 5;
-    mini.beginPath(); mini.arc(X(smooth.players[i].x), Z(smooth.players[i].z), r, 0, 7); mini.fill();
-    if (i === myIdx) { mini.strokeStyle = '#d4ff00'; mini.lineWidth = 3; mini.stroke(); mini.beginPath(); mini.moveTo(X(smooth.players[i].x), Z(smooth.players[i].z)); mini.lineTo(X(smooth.players[i].x + Math.sin(input.yaw) * 6), Z(smooth.players[i].z + Math.cos(input.yaw) * 6)); mini.stroke(); }
-  });
-  mini.fillStyle = '#d4ff00'; mini.beginPath(); mini.arc(X(smooth.ball.x), Z(smooth.ball.z), 5, 0, 7); mini.fill();
+  if (!MINI.bg) MINI.bg = miniBg();
+  const g = mini; g.clearRect(0, 0, MINI.W, MINI.H); g.drawImage(MINI.bg, 0, 0);
+  const b = view.ball, holder = b.held >= 0 ? b.held : b.ctrl;
+  // 내 시야(바라보는 방향 부채꼴)
+  if (myIdx >= 0 && smooth.players[myIdx] && !view.players[myIdx].gone) {
+    const s = smooth.players[myIdx], x = mX(s.x), z = mZ(s.z), a = Math.atan2(Math.cos(input.yaw) * MINI.sz, Math.sin(input.yaw) * MINI.sx);
+    const gr = g.createRadialGradient(x, z, 4, x, z, 70); gr.addColorStop(0, 'rgba(212,255,0,.38)'); gr.addColorStop(1, 'rgba(212,255,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x, z); g.arc(x, z, 70, a - 0.55, a + 0.55); g.closePath(); g.fill();
+  }
+  const dot = (i) => {
+    const p = view.players[i], s = smooth.players[i]; if (p.gone || p.off) return;
+    const x = mX(s.x), z = mZ(s.z), me = i === myIdx, home = p.team === 0, r = me ? 9 : 6.5;
+    if (i === holder) { g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(x, z, r + 4.5, 0, 7); g.stroke(); } // 공 가진 선수
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(x + 1, z + 1.5, r, 0, 7); g.fill();
+    g.fillStyle = p.role === 'GK' ? (home ? '#ffb020' : '#22c7a9') : home ? '#ff2a45' : '#f4f6fa';
+    g.beginPath(); g.arc(x, z, r, 0, 7); g.fill();
+    g.lineWidth = me ? 3.5 : 1.6; g.strokeStyle = me ? '#d4ff00' : home ? '#5a0714' : '#1c2433'; g.stroke();
+  };
+  for (let i = 0; i < view.players.length; i++) if (i !== myIdx) dot(i);
+  // 공: 흰 공 + 검은 테두리 + 높이 뜨면 그림자와 떨어져 보임
+  const bx = mX(smooth.ball.x), bz = mZ(smooth.ball.z), lift = Math.min(6, (smooth.ball.y || 0) * 1.2);
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(bx + 1, bz + 1.5, 4.5, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 1.6; g.beginPath(); g.arc(bx, bz - lift, 5, 0, 7); g.fill(); g.stroke();
+  if (myIdx >= 0) dot(myIdx); // 나는 맨 위에
 }
 
 // 전광판
