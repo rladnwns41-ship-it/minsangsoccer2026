@@ -1296,3 +1296,6 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 
 /* 위쪽 바의 이름 입력칸은 없앰 (이름은 '구단 설정'에서 바꿈) — 입력칸 자체는 숨겨서 기존 연결은 그대로 */
 .who{display:none!important}
+
+/* 아래쪽 단축키 안내: 눌러도 동작 */
+.hk{cursor:pointer;border-radius:4px;padding:3px 6px;margin:-3px -2px;transition:background .15s,color .15s}.hk:hover{background:rgba(255,255,255,.08);color:#fff}.hk:active{background:rgba(47,211,107,.18)}

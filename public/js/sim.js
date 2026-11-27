@@ -422,6 +422,14 @@ export class Sim {
     return true;
   }
 
+  // 몸에 걸려 넘어짐 (반칙 판정과 별개): 밀려난 방향으로 고꾸라짐
+  trip(vic, by, sev) {
+    if (vic.downT > 0 || vic.off) return;
+    const ox = vic.x - by.x, oz = vic.z - by.z, ol = Math.hypot(ox, oz) || 1, push = 2 + sev * 3;
+    vic.vx = vic.vx * 0.6 + ox / ol * push; vic.vz = vic.vz * 0.6 + oz / ol * push;
+    if (Math.hypot(vic.vx, vic.vz) > 1) vic.yaw = Math.atan2(vic.vx, vic.vz);
+    vic.downT = 1.3 + sev; if (this.ball.ctrl === vic.i) this.ball.ctrl = -1; if (this.ball.held === vic.i) { this.ball.held = -1; this.ball.vy = 1.5; }
+  }
   foul(off, vic, sev) {
     if (this.mode === 'train') return;
     if (this.m.phase !== 'play') return;
@@ -521,15 +529,19 @@ export class Sim {
     }
     for (const q of this.players) {
       if (q.team === p.team || !this.active(q) || q.downT > 0 || q.slideT > 0) continue;
-      if (len2(q.x - (p.x + lfx * 0.35), q.z - (p.z + lfz * 0.35)) < 0.55) {
+      // 몸 판정: 미끄러지는 다리(앞 0.35 m) 또는 몸통이 상대 몸(반지름 0.4)과 겹치면 부딪힘 → 통과하지 않음
+      // (예전엔 정면 좁은 범위만 봐서 옆·대각선으로 들어가면 골키퍼든 누구든 그냥 통과)
+      const dLeg = len2(q.x - (p.x + lfx * 0.35), q.z - (p.z + lfz * 0.35)), dBody = len2(q.x - p.x, q.z - p.z);
+      if (dLeg < 0.75 || dBody < 0.7) {
         const sp = len2(p.vx, p.vz) * 0.6;
         if (!p.slideWon) {
           const [qx, qz] = this.face(q); const [fx, fz] = this.face(p);
           const behind = qx * fx + qz * fz; // 같은 방향이면 뒤에서 들어간 것
           const sev = clamp(sp / 10 + (behind > 0.4 ? 0.35 : 0) + this.rand() * 0.25, 0, 1.2);
           this.foul(p, q, sev);
-        }
-        p.slideT = Math.min(p.slideT, 0.12); p.vx *= 0.3; p.vz *= 0.3;
+          if (q.downT <= 0) this.trip(q, p, 0.3); // 반칙이 안 불려도(경기 중 아님 등) 몸은 걸려 넘어짐
+        } else if (sp > 3) this.trip(q, p, 0.1); // 공을 먼저 빼낸 깨끗한 태클: 반칙 없이 다리에 걸려 넘어짐
+        p.slideT = Math.min(p.slideT, 0.12); p.vx *= 0.25; p.vz *= 0.25;
         return;
       }
     }

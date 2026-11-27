@@ -592,6 +592,14 @@ function drawRooms() {
 $$('#rmTabs button').forEach(b => b.addEventListener('click', () => { rmFilter = b.dataset.f; drawRooms(); }));
 $('rmQuick').addEventListener('click', () => { const r = lastRooms.find(x => x.state !== 'play' && x.n < kindMax(x.kind)); const btn = r && $('rmList').querySelector(`button[data-room="${CSS.escape(r.id)}"]`); if (btn) btn.click(); else hub && hub.toast('들어갈 수 있는 방이 없어요. 방을 만들어 보세요', 'bad'); });
 $('rmRefresh').addEventListener('click', () => drawRooms());
+// 아래쪽 단축키 안내(A 빠른 참가 · B 뒤로 · X 팀 바꾸기 · G 골키퍼 · I 초대)를 눌러도, 키보드로 눌러도 실제로 동작
+document.addEventListener('click', (e) => { const h = e.target.closest('.hk[data-hk]'); if (h) { const b = $(h.dataset.hk); if (b && !b.disabled) b.click(); } });
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest && e.target.closest('input,textarea,select') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  const view = $('waitView').classList.contains('on') ? 'waitView' : $('roomsView').classList.contains('on') ? 'roomsView' : null; if (!view) return;
+  const map = view === 'waitView' ? { KeyX: 'wtSwap', KeyG: 'wtGK', KeyI: 'wtInvite', KeyB: 'wtLeave', Escape: 'wtLeave', Enter: 'wtStart' } : { KeyA: 'rmQuick', KeyB: 'rmClose', Escape: 'rmClose' };
+  const id = map[e.code]; if (!id) return; const b = $(id); if (b && !b.disabled && b.offsetParent !== null) { e.preventDefault(); b.click(); }
+});
 window.__rooms = (l) => { lastRooms = l; drawRooms(); }; // 화면 확인용
 $('rmClose').addEventListener('click', () => { ov('roomsView', false); if (roomsUnsub) { roomsUnsub(); roomsUnsub = null; } });
 $$('#rmKind button').forEach(b => b.addEventListener('click', () => $$('#rmKind button').forEach(x => x.classList.toggle('on', x === b))));
