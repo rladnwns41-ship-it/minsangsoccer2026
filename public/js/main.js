@@ -1376,9 +1376,16 @@ function frame(now) {
       ch.bodyYaw += Math.abs(d) < st ? d : Math.sign(d) * st;
       byaw = ch.bodyYaw; ch.root.rotation.y = byaw;
     } else if (isMe) ch.bodyYaw = s.yaw;
+    else { // 다른 선수: 몸 방향을 부드럽게 돌림 (AI가 방향을 한 번에 바꿔도 몸이 툭 돌지 않음). 차기·슬라이딩·다이빙 땐 빠르게
+      if (ch.visYaw === undefined) ch.visYaw = s.yaw;
+      const fast = p.kickT < 0.35 || p.slideT > 0 || p.dive > 0 || p.downT > 0 || replay.on;
+      ch.visYaw += lerpAng(0, s.yaw - ch.visYaw, 1) * (1 - Math.exp(-dt * (fast ? 24 : 9)));
+      byaw = ch.visYaw; ch.root.rotation.y = byaw;
+    }
     if (ch.kitU) ch.kitU.uShade.value += (shadeAt(s.x, s.z) - ch.kitU.uShade.value) * Math.min(1, dt * 6);
     const sp = isMe && mode === 'online' && me ? Math.hypot(me.vx, me.vz) : Math.hypot(p.vx, p.vz);
     const dcam = Math.hypot(s.x - camP.x, s.z - camP.z);
+    if (thirdPerson && !isMe && dcam < 1.15 && !replay.cam) { ch.root.visible = false; return; } // 카메라 바로 앞을 지나가는 선수는 숨김 (화면 가득 머리가 끼는 것 방지)
     // 화면 밖 선수는 안 그림 (FIFA 처럼 시야 컬링). 가까운 선수(8m)는 그림자가 화면에 들어올 수 있어 유지
     _cs.center.set(s.x, 1.0, s.z);
     const inView = isMe || dcam < 8 || camFrustum.intersectsSphere(_cs);
@@ -1404,7 +1411,7 @@ function frame(now) {
     if (!isMe && ch.firstPerson) setFirstPerson(ch, false);
   });
   {
-    const r = view.ref, rs = smooth.ref; refCh.root.position.set(rs.x, 0, rs.z); refCh.root.rotation.y = rs.yaw;
+    const r = view.ref, rs = smooth.ref; refCh.root.position.set(rs.x, 0, rs.z); refCh.visYaw = refCh.visYaw === undefined ? rs.yaw : refCh.visYaw + lerpAng(0, rs.yaw - refCh.visYaw, 1) * (1 - Math.exp(-dt * 7)); refCh.root.rotation.y = refCh.visYaw; // 심판도 부드럽게 돌기
     { const d = Math.hypot(rs.x - camP.x, rs.z - camP.z); setLOD(refCh, (refCh.lod === 1 ? d > 18 : d > 20) ? 1 : 0, false); }
     view.lines.forEach((l, i) => setLOD(lineChs[i], 1, false));
     updateCharacter(refCh, { speed: Math.hypot(r.vx, r.vz), fwd: r.vx * Math.sin(rs.yaw) + r.vz * Math.cos(rs.yaw), side: r.vx * Math.cos(rs.yaw) - r.vz * Math.sin(rs.yaw), kickT: 9, kickType: 0, slideT: 0, downT: 0, dive: 0, celebrate: 0, card: r.cardT > 0.15 ? r.card : 0, point: r.point }, dt, false);

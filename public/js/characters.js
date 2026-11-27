@@ -63,7 +63,7 @@ function derivedClip(name, src, pose, k, slow) {
     if (t.name.endsWith('.position') && pt) {
       const p0 = pt.values;
       // 높이(골반 위아래 출렁임)는 기준 자세 쪽으로, 수평 이동(루트모션)은 걸음 길이에 맞게 비율대로
-      for (let i = 0; i < vals.length; i += 3) { vals[i] = vals[i] * k; vals[i + 1] = vals[i + 1] * k; vals[i + 2] = p0[2] + (vals[i + 2] - p0[2]) * k * 0.7; } // 로컬 z 가 높이(부모가 90° 돌아 있음)
+      for (let i = 0; i < vals.length; i += 3) { vals[i] = vals[i] * k; vals[i + 1] = vals[i + 1] * k; vals[i + 2] = p0[2] + (vals[i + 2] - p0[2]) * k * 0.35; } // 걷기는 골반이 거의 안 튐 (조깅처럼 통통 튀지 않게) // 로컬 z 가 높이(부모가 90° 돌아 있음)
       return new THREE.VectorKeyframeTrack(t.name, times, vals);
     }
     return t.clone();
@@ -360,15 +360,15 @@ function playOnce(ch, name, opt = {}) {
   let a = ch.actions[name]; if (!a) return;
   const upper = !FULL_BODY.test(name) && !opt.full && (ch.sS || 0) > 1.0;
   if (upper) { const uc = upperClip(name); if (uc) { a = ch.actions[name + '_up'] || (ch.actions[name + '_up'] = ch.mixer.clipAction(uc)); } }
-  if (ch.one && ch.one.a !== a) ch.one.a.fadeOut(0.1);
+  if (ch.one && ch.one.a !== a) ch.one.a.fadeOut(0.16); // 동작 → 동작 전환을 조금 더 길게 섞음 (툭 끊김 줄임)
   const clip = a.getClip();
   const start = Math.max(0, Math.min(clip.duration - 0.05, opt.start || 0));
   a.reset(); a.setLoop(opt.loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity); a.clampWhenFinished = true;
-  a.timeScale = opt.speed || 1; a.time = start; a.paused = false; a.play(); a.setEffectiveWeight(upper ? 4 : 1); a.fadeIn(opt.fade ?? 0.14);
+  a.timeScale = opt.speed || 1; a.time = start; a.paused = false; a.play(); a.setEffectiveWeight(upper ? 4 : 1); a.fadeIn(opt.fade ?? 0.2);
   ch.one = { a, name, left: (clip.duration - start) / (opt.speed || 1), loop: !!opt.loop, hold: !!opt.hold, mirror: !!opt.mirror && !upper, until: opt.until, upper };
   ch.model.scale.x = ch.one.mirror ? -1 : 1;
 }
-function stopOnce(ch, fade = 0.18) { if (!ch.one) return; ch.one.a.fadeOut(fade); ch.fadeA = ch.one.a; ch.one = null; ch.model.scale.x = 1; }
+function stopOnce(ch, fade = 0.26) { if (!ch.one) return; ch.one.a.fadeOut(fade); ch.fadeA = ch.one.a; ch.one = null; ch.model.scale.x = 1; }
 
 const _q = new THREE.Quaternion(), _ax = new THREE.Vector3();
 // 뼈의 위쪽(Y축)을 월드 위쪽으로 k 만큼 되돌림 (부모 공간에서 회전을 앞에 곱함)

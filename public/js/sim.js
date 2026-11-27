@@ -1053,7 +1053,9 @@ export class Sim {
     const ahead = { x: clamp(b.x + d * 18, -PITCH.HL + 6, PITCH.HL - 6), z: b.z * 0.4 }; // 같은 편 필드 선수가 없을 때(1대1) 앞쪽 빈 공간으로
     let ok = false;
     if (p.human && forced) { // 사람이 안 차면 대신 패스
-      const t = nearest(b, q => !q.human); if (t) { p.yaw = Math.atan2(t.x - b.x, t.z - b.z); ok = this.kick(p, sp.type === 'throw' ? 'throw' : 'pass', 0.5, 0, t); }
+      const t = nearest(b, q => !q.human) || ahead; // 같은 편이 없으면(1대1) 앞쪽 빈 곳으로 — 예전엔 아무것도 안 해서 세트피스가 영원히 안 끝났음
+      p.yaw = Math.atan2(t.x - b.x, t.z - b.z); ok = this.kick(p, sp.type === 'throw' ? 'throw' : 'pass', 0.55, 0, t);
+      if (!ok && sp.type !== 'throw') { p.x = b.x - Math.sin(p.yaw) * 0.6; p.z = b.z - Math.cos(p.yaw) * 0.6; ok = this.kick(p, 'lob', 0.6, 0, t); }
       return;
     }
     switch (sp.type) {

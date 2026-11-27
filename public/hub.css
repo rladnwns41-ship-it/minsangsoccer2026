@@ -1321,3 +1321,4 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 
 /* 스쿼드 경기장: 맨 위 공격수 카드까지 잔디 안에 들어오게 경기장을 위로 넓힘 */
 .sqm .pitch2 .pf{top:2%!important;bottom:1%!important;transform:perspective(1400px) rotateX(16deg)!important}
+.sbct .tl-b h3{padding-right:72px;word-break:keep-all;line-height:1.2} /* 제목이 오른쪽 위 팩 그림과 겹치지 않게 */
