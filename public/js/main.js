@@ -29,7 +29,7 @@ const QUALITY = {
 // 내장 그래픽(인텔 등)이면 기본 '낮음'으로 시작 — 컴퓨터가 멈추지 않게
 const gpuName = (() => { try { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
 const weakGPU = /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
-const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', half: 240, name: '앙까라', time: 'day' };
+const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '앙까라', time: 'day' };
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {} // v8: 렉 줄이려고 기본 그래픽을 한 단계 낮춤 (설정에서 다시 올릴 수 있음)
 settings.v = 8;
 const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stringify(settings)); } catch {} };
@@ -389,7 +389,7 @@ function seg(id, key, cast = (v) => v) {
   sync();
 }
 settings.team = 0; // 내 클럽은 항상 홈 (빨강)
-seg('quality', 'quality'); seg('timeofday', 'time'); seg('halflen', 'half', Number);
+seg('quality', 'quality'); seg('fpscap', 'fpsCap', Number); seg('timeofday', 'time'); seg('halflen', 'half', Number);
 $('name').value = settings.name; $('name').addEventListener('input', () => { settings.name = $('name').value; saveSettings(); renderCareer(); });
 
 // ───────── 얼티밋 팀: 클럽 · 내 선수 카드 · 스쿼드 · 팩 ─────────
@@ -1096,8 +1096,12 @@ function lobbySnap() { // 마지막으로 그린 장면을 바로 사진으로 (
   if (lobbySkip !== 8 || menuEl.style.display === 'none' || inMatch()) return;
   try { lobbyBg.src = canvas.toDataURL('image/jpeg', 0.85); lobbyBg.style.display = 'block'; canvas.style.visibility = 'hidden'; } catch (e) { /* 실패하면 그냥 캔버스를 둠 */ }
 }
+let capT = 0;
 function frame(now) {
   if (lobbyIdle()) { last = now; requestAnimationFrame(frame); return; }
+  // FPS 고정 (기본 30): 모니터 주사율과 상관없이 일정한 간격으로만 그림 → 프레임 들쭉날쭉 없음, GPU 여유가 그래픽으로
+  const cap = bench.on ? 0 : settings.fpsCap;
+  if (cap > 0) { const fi = 1000 / cap; if (now - capT < fi - 3) { requestAnimationFrame(frame); return; } capT = Math.max(capT + fi, now - fi); }
   const _ft0 = performance.now();
   renderer.info.reset(); frameNo++;
   camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); camFrustum.setFromProjectionMatrix(_pm);
@@ -1112,7 +1116,7 @@ function frame(now) {
     if (q.fixed && !window.__noAuto) {
       // 울트라: 그림자·AO·잔디·MSAA 전부 유지, 내부 해상도만 55~60fps 맞춤 (화면 출력은 항상 원래 해상도)
       np = q.pr; // 울트라: 해상도 고정 — 화면 픽셀 그대로, 절대 안 낮춤
-    } else if (fps < 45 && !window.__noAuto) { // 4K(울트라)는 사용자가 고른 해상도 그대로 유지
+    } else if (fps < (cap > 0 ? cap * 0.85 : 45) && !window.__noAuto) { // 4K(울트라)는 사용자가 고른 해상도 그대로 유지
       lowFps++;
       // 1단계: 그림자 끄기, 2단계: 관중 줄이기, 그 다음에야 해상도 (최소 80%)
       // 선수 그림자는 '실사 느낌'의 핵심이라 제일 마지막에 끔: 잔디 잎 → 해상도(최소 75%) → 그레인 → 후처리 → 그림자
@@ -1122,7 +1126,7 @@ function frame(now) {
       else if (q.grain) { q = Object.assign({}, q, { grain: false }); setupComposer(); }
       else if (composer && lowFps > 6) { composer = null; applyRes(); }
       else if (lowFps > 10 && renderer.shadowMap.enabled) { renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse(o => { if (o.material) o.material.needsUpdate = true; }); }
-    } else { lowFps = 0; goodFps = fps > 58 ? goodFps + 1 : 0; if (goodFps >= 4) { goodFps = 0; np = Math.min(q.pr, dynPR + 0.05); } } // 올릴 땐 2.4초 넉넉히 확인 후 → 해상도 바꿨다 되돌리는 끊김 방지
+    } else { lowFps = 0; goodFps = fps > (cap > 0 ? cap - 1.5 : 58) ? goodFps + 1 : 0; if (goodFps >= 4) { goodFps = 0; np = Math.min(q.pr, dynPR + 0.05); } } // 올릴 땐 2.4초 넉넉히 확인 후 → 해상도 바꿨다 되돌리는 끊김 방지
     if (Math.abs(np - dynPR) > 0.005) { dynPR = np; applyRes(); }
   }
   fpsAcc += realDt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' FPS · ' + Math.round(dynPR * 100) + '%'; fpsAcc = 0; fpsN = 0; }
