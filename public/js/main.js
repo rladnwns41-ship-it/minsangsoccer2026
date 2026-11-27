@@ -33,6 +33,8 @@ const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, hal
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {} // v8: 렉 줄이려고 기본 그래픽을 한 단계 낮춤 (설정에서 다시 올릴 수 있음)
 // v9: 내장 그래픽(인텔 UHD 등)은 공유 메모리가 적어 '보통' 이상에서 그래픽 메모리 부족으로 크롬 GPU가 죽음 → 사용자가 직접 고르기 전까진 '낮음'
 if (weakGPU && !settings.picked) settings.quality = 'low';
+// 외장 그래픽카드면 기본 '높음' (AO·고해상도 잔디·슈퍼샘플링). 프레임이 떨어지면 자동 조절이 AO → 잔디 → 해상도 순으로 낮춤
+else if (!weakGPU && !settings.picked && settings.quality === 'medium' && !settings.hiDefault) { settings.quality = 'high'; settings.hiDefault = 1; }
 // 예전 기본 이름(장난 이름 '앙까라')이 남아 있으면 실제 선수 이름으로 바꿈 → '손흥민 심민성'
 if (!settings.name || settings.name === '앙까라') settings.name = '손흥민';
 settings.v = 8;
@@ -368,6 +370,13 @@ void main(){ vec2 d = vUv - 0.5; float r2 = dot(d, d);
     c *= mix(vec3(1.0), vec3(1.06, 1.02, 0.92), smoothstep(0.45, 1.0, Ld));
     c.g *= 1.0 + 0.04 * smoothstep(0.05, 0.35, c.g - max(c.r, c.b));
     c *= 1.0 - r2 * 0.25;
+  }
+  { // 선명도(클래리티): 4픽셀 반경의 중간 크기 대비를 밝기에만 살짝 키움 → 잔디 결·유니폼 주름·관중석이 또렷 (색은 그대로, 4탭)
+    vec2 o4 = uTexel * 4.0;
+    float Lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float La = dot(texture2D(tDiffuse, vUv + vec2(o4.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(o4.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, o4.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, o4.y)).rgb, vec3(0.2126, 0.7152, 0.0722)) * 0.25;
+    float dL = clamp((Lc - La) * 0.35, -0.05, 0.05) * smoothstep(0.03, 0.2, Lc) * (1.0 - smoothstep(0.75, 1.0, Lc));
+    c = max(c + c / max(Lc, 1e-3) * dL, vec3(0.0));
   }
   if (uNight > 0.5) {
     // 야간 중계 색감: 그늘은 청록, 조명 받은 잔디는 진한 초록, 밝은 곳은 살짝 차가운 흰빛 + 강한 비네트
