@@ -37,26 +37,41 @@ const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stri
 // ───────── 렌더러 / 씬 ─────────
 const canvas = $('c');
 let q = QUALITY[settings.quality] || QUALITY.medium;
+if (settings.safe && settings.quality === 'low') q = Object.assign({}, q, { shadows: false, blades: 6000, samples: 0, aa: false }); // 한 번 멈췄던 PC: 가장 가벼운 안전 모드
 const NIGHT = settings.time === 'night'; // 야간 경기 (조명탑 + 밤하늘)
 // 화면(캔버스)은 항상 모니터 해상도로 출력하고, 3D 장면은 내부 해상도(dynPR)로 그린 뒤 고급 업스케일(바이큐빅+CAS)로 키움
 // → 약한 노트북에서도 울트라의 모든 효과(그림자 4096, AO, 3D 잔디, MSAA)를 그대로 유지한 채 내부 해상도만 자동 조절
 const outPR = window.devicePixelRatio || 1; // 화면 실제 픽셀 그대로 출력
 const startPR = (qq) => qq.pr; // 해상도 고정 (자동으로 낮추지 않음)
 let dynPR = startPR(q), perfAcc = 0, perfN = 0, lowFps = 0, goodFps = 0;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, powerPreference: 'high-performance' });
+// 3D를 못 켜면(크롬이 이 사이트의 WebGL을 막았거나 하드웨어 가속이 꺼진 경우) 빈 화면 대신 해결 방법을 보여줌
+function gpuScreen(title, body) {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#05070a;color:#fff;z-index:99;font:500 16px/1.6 "Noto Sans KR",sans-serif;text-align:center;padding:24px';
+  d.innerHTML = `<div style="max-width:560px"><div style="font:800 26px sans-serif;margin-bottom:14px">${title}</div><div style="color:#b8c2d0">${body}</div><button style="margin-top:22px;padding:12px 30px;border:0;border-radius:6px;background:#00e676;color:#04140a;font:800 16px sans-serif;cursor:pointer">다시 시도</button></div>`;
+  d.querySelector('button').addEventListener('click', () => location.reload());
+  document.body.appendChild(d);
+}
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: q.aa, powerPreference: 'high-performance' }); }
+catch (err) {
+  settings.quality = 'low'; settings.safe = true; saveSettings(); // 다음엔 가장 가벼운 설정으로 시작
+  gpuScreen('3D 그래픽을 켤 수 없어요', '그래픽카드가 한 번 멈춘 뒤 크롬이 이 사이트의 3D를 잠시 막아 둔 상태예요.<br><br><b>① 크롬 창을 전부 닫고 다시 열기</b> (주소창에 <code>chrome://restart</code> 입력해도 됨)<br><b>② 그래도 안 되면</b> 설정 → 시스템 → <b>그래픽 가속 사용</b> 켜기<br><br>다시 열면 가벼운 화질로 시작해요.');
+  throw err;
+}
 renderer.setPixelRatio(outPR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = q.shadows; renderer.shadowMap.type = THREE.PCFShadowMap;
 // 그래픽 메모리가 바닥나서 화면이 죽으면: 자동으로 '낮음'으로 낮추고 다시 시작
+// 자동 새로고침은 하지 않음: 멈춤→새로고침이 반복되면 크롬이 사이트 3D 자체를 차단함("context loss and was blocked")
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
-  const order = ['high', 'medium', 'low']; const i = order.indexOf(settings.quality);
-  settings.quality = order[Math.min(2, i + 1)]; saveSettings();
-  document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;display:grid;place-items:center;background:#05070a;color:#fff;font:700 20px sans-serif;z-index:99">그래픽 메모리가 부족해서 화질을 한 단계 낮춰 다시 시작해요…</div>');
-  setTimeout(() => location.reload(), 1500);
-});
+  const order = ['ultra', 'high', 'medium', 'low']; const i = Math.max(0, order.indexOf(settings.quality));
+  settings.quality = order[Math.min(3, i + 1)]; if (settings.quality === 'low') settings.safe = true; settings.fpsCap = 30; saveSettings();
+  gpuScreen('그래픽카드가 잠깐 멈췄어요', `화질을 <b>${{ high: '높음', medium: '보통', low: '낮음' }[settings.quality]}</b>(으)로 낮췄어요. 아래 버튼을 눌러 다시 시작하세요.`);
+}, { once: true });
 const scene = new THREE.Scene();
 scene.fog = NIGHT ? new THREE.Fog(0x0d2a2c, 60, 420) : new THREE.Fog(0xb4c2d0, 110, 620); // 공기 원근감 (먼 관중석이 살짝 뿌옇게)
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.06, 1200);
@@ -1069,7 +1084,7 @@ function benchTick(realDt) {
     bench.i++; bench.t = 0; bench.acc = 0; bench.n = 0;
     if (bench.i >= benchSteps.length) {
       bench.on = false; try { localStorage.setItem('stadium-bench', JSON.stringify(bench.res)); } catch {}
-      fetch('api/perf', { method: 'POST', body: JSON.stringify({ bench: bench.res, q: settings.quality, gpu: gpuName, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, verts: renderer.info.render.triangles }) }).catch(() => {});
+      if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('api/perf', { method: 'POST', body: JSON.stringify({ bench: bench.res, q: settings.quality, gpu: gpuName, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, verts: renderer.info.render.triangles }) }).catch(() => {});
       return;
     }
     benchSteps[bench.i].on();
@@ -1702,7 +1717,7 @@ setInterval(() => {
   if (mode === 'menu') return;
   const info = renderer.info.render;
   const body = { fps: $('fps').textContent, mode, q: settings.quality, gpu: gpuName, calls: info.calls, tris: info.triangles, shadows: renderer.shadowMap.enabled, bloom: !!composer, w: innerWidth, h: innerHeight, dpr: devicePixelRatio, mem: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : -1 };
-  fetch('api/perf', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('api/perf', { method: 'POST', body: JSON.stringify(body) }).catch(() => {});
 }, 4000);
 // 셰이더 미리 컴파일: 경기 중 처음 보는 효과(골 연출, 슬라이딩 흙 등)가 나올 때 멈칫하는 것 방지
 try { const vis = []; scene.traverse(o => { if (o.isMesh && !o.visible) { vis.push(o); o.visible = true; } }); await renderer.compileAsync(scene, camera); for (const o of vis) o.visible = false; } catch (e) { console.warn('precompile', e); }
@@ -1746,7 +1761,7 @@ requestAnimationFrame(frame);
   { const c = composer; composer = null; renderer.setPixelRatio(dynPR); renderer.shadowMap.enabled = false; if (blades) blades.mesh.visible = false; chars.forEach(c => c.root.visible = false); bench.hideChars = true; stadium.group.visible = false; if (pitchMesh) pitchMesh.visible = false;
     await measure('empty'); composer = c; applyRes(); renderer.shadowMap.enabled = q.shadows; if (blades) blades.mesh.visible = true; bench.hideChars = false; stadium.group.visible = true; if (pitchMesh) pitchMesh.visible = true; }
   out.calls = renderer.info.render.calls; out.tris = renderer.info.render.triangles;
-  fetch('api/perf', { method: 'POST', body: JSON.stringify({ bench4k: out }) }).catch(() => {});
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch('api/perf', { method: 'POST', body: JSON.stringify({ bench4k: out }) }).catch(() => {});
   try { localStorage.setItem('bench4k', cfg.id); } catch {}
   window.__noAuto = false;
 })();
