@@ -36,16 +36,38 @@ export const room = { id: null, host: false, data: null };
 export function cloudSave(json, logo) { return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
 export async function cloudLoad(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return v || null; }
 export async function cloudLogo(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}/logo`))).val(); return v || null; }
-export async function findRanked(exceptId) {
+export async function findRanked(exceptId, size = 1) {
   const v = (await get(ref(db, 'rooms'))).val() || {}, now = Date.now(), out = [];
   for (const [id, r] of Object.entries(v)) {
-    if (!r || !r.rk || r.state !== 'wait' || id === exceptId || !r.players || r.host === uid) continue;
-    if (Object.keys(r.players).length !== 1 || (r.createdAt && now - r.createdAt > 120000)) continue;
+    if (!r || !r.rk || r.state !== 'wait' || id === exceptId || !r.players || r.host === uid || (r.size || 1) !== size || r.solo) continue;
+    if (Object.keys(r.players).length !== size || (r.createdAt && now - r.createdAt > 120000)) continue;
     out.push({ id, at: r.createdAt || 0, div: r.div });
   }
   out.sort((a, b) => a.id < b.id ? -1 : 1);
   return out;
 }
+let presRef = null;
+export function setPresence(info) {
+  if (!presRef) { presRef = ref(db, `presence/${uid}`); onDisconnect(presRef).remove(); }
+  return set(presRef, { ...info, at: Date.now() });
+}
+export function watchPresence(code, cb) { return onValue(ref(db, `presence/${String(code).replace(/[^a-z0-9]/gi, '')}`), (s) => cb(s.val())); }
+export function sendInbox(to, msg) { return push(ref(db, `inbox/${String(to).replace(/[^a-z0-9]/gi, '')}`), { ...msg, from: uid, at: Date.now() }); }
+export function watchInbox(cb) { return onChildAdded(ref(db, `inbox/${uid}`), (s) => cb(s.key, s.val())); }
+export function dropInbox(key) { return remove(ref(db, `inbox/${uid}/${key}`)); }
+export async function createParty(me) {
+  const r = push(ref(db, 'parties'));
+  await set(r, { leader: uid, at: Date.now(), members: { [uid]: { ...me, at: Date.now() } } });
+  onDisconnect(r).remove(); return r.key;
+}
+export async function joinParty(id, me) {
+  const v = (await get(ref(db, `parties/${id}`))).val(); if (!v || !v.members) return false;
+  if (Object.keys(v.members).length >= 2 && !v.members[uid]) return false;
+  const m = ref(db, `parties/${id}/members/${uid}`); await set(m, { ...me, at: Date.now() }); onDisconnect(m).remove(); return true;
+}
+export function watchParty(id, cb) { return onValue(ref(db, `parties/${id}`), (s) => cb(s.val())); }
+export function setParty(id, o) { return update(ref(db, `parties/${id}`), o); }
+export async function leaveParty(id, leader) { if (leader) await remove(ref(db, `parties/${id}`)); else await remove(ref(db, `parties/${id}/members/${uid}`)); }
 export function markRanked(o) { if (room.id && room.host) return update(ref(db, `rooms/${room.id}`), { rk: 1, ...o }); return Promise.resolve(); }
 export async function createRoom(name, kind, me) {
   const r = push(ref(db, 'rooms'));
@@ -53,11 +75,11 @@ export async function createRoom(name, kind, me) {
   onDisconnect(r).remove();
   room.id = r.key; room.host = true; return r.key;
 }
-export async function joinRoom(id, me) {
+export async function joinRoom(id, me, forceTeam) {
   const pr = ref(db, `rooms/${id}/players`);
   const ps = (await get(pr)).val() || {};
   const cnt = [0, 0]; for (const p of Object.values(ps)) cnt[p.team ? 1 : 0]++;
-  const team = cnt[1] < cnt[0] ? 1 : cnt[0] <= cnt[1] ? 0 : 1;
+  const team = forceTeam === 0 || forceTeam === 1 ? forceTeam : cnt[1] < cnt[0] ? 1 : cnt[0] <= cnt[1] ? 0 : 1;
   const mine = ref(db, `rooms/${id}/players/${uid}`);
   await set(mine, { ...me, team, joinedAt: Date.now() });
   onDisconnect(mine).remove(); onDisconnect(ref(db, `rooms/${id}/in/${uid}`)).remove();

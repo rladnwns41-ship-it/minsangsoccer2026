@@ -565,7 +565,7 @@ async function openRooms() {
     lastRooms = list; drawRooms();
   });
 }
-const riv = { on: false, t0: 0, tick: null, scan: null, starting: false, opp: null, rp0: 0, ai: false };
+const riv = { size: 1, lead: true, solo: false, duoReady: false, on: false, t0: 0, tick: null, scan: null, starting: false, opp: null, rp0: 0, ai: false };
 function rivEntry() {
   const nm = SMS(settings.name), d = UT.divOf(UT.rivals().rp);
   return { ...myEntry(), div: d.div, ovr: career.teamOvr(nm), sq: career.squadCards(nm).map(c => ({ name: c.name, pos: c.pos, stats: c.stats, ovr: c.ovr })) };
@@ -577,71 +577,96 @@ function rivReset(msg) {
   $('rivOp').innerHTML = rivGhost; $('rivMsg').textContent = msg || '비슷한 디비전의 상대를 찾는 중';
 }
 async function openRivals() {
-  if (riv.on) return; riv.on = true; riv.ai = false; ov('rivView', true); warmServer();
+  if (riv.on) return; riv.on = true; riv.ai = false; riv.size = riv2() ? 2 : 1; riv.lead = !soc.party || soc.party.leader; riv.solo = false; ov('rivView', true); warmServer(); setState('queue');
+  $('rivQ').innerHTML = `<span class="${riv.size === 1 ? 'on' : ''}">1인큐</span><span class="${riv.size === 2 ? 'on' : ''}">2인큐${riv.size === 2 ? ' · 파티' : ''}</span>`;
   const rv = UT.rivals(), d = UT.divOf(rv.rp), nm = SMS(settings.name);
   $('rivMe').innerHTML = rivSide(clubName(), myLogo(), d.div, career.teamOvr(nm), `감독 ${nm}`); $('rivMe').dataset.tag = 'HOME';
   $('rivHex').innerHTML = d.elite ? '<em>E</em>엘리트' : `<em>${d.div}</em>DIV`; $('rivSub').textContent = `디비전 ${d.name} · ${d.stage}/${d.of} 포인트 · 승 +3 · 무 +1 · 패 −1`;
-  $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>방식<b>1 : 1 · 11 VS 11</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
+  $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>방식<b>${riv.size === 2 ? '2 : 2 · 듀오' : '1 : 1'} · 11 VS 11</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
   rivReset(); riv.t0 = Date.now(); $('rivAI').classList.remove('on');
   clearInterval(riv.tick); riv.tick = setInterval(() => {
     if (riv.opp) return; const s = Math.floor((Date.now() - riv.t0) / 1000); $('rivT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-    if (s >= 15) { $('rivAI').classList.add('on'); if (s === 15) $('rivMsg').textContent = '접속한 상대가 적어요 · 계속 찾거나 AI 라이벌과 경기할 수 있어요'; }
+    if (s >= (riv.size === 2 ? 20 : 15) && riv.lead && (riv.size === 1 || riv.duoReady)) { $('rivAI').classList.add('on'); $('rivAI').textContent = riv.size === 2 ? '파티원과 AI 라이벌 경기' : 'AI 라이벌과 바로 경기'; if (s === 15 || s === 20) $('rivMsg').textContent = '접속한 상대가 적어요 · 계속 찾거나 AI 라이벌과 경기할 수 있어요'; }
   }, 500);
-  let N; try { N = await getNet(); } catch { $('rivMsg').textContent = '온라인 매칭에 연결하지 못했어요 · AI 라이벌과 경기할 수 있어요'; $('rivAI').classList.add('on'); return; }
-  await rivSearch(N);
+  let N; try { N = await getNet(); } catch { $('rivMsg').textContent = '온라인 매칭에 연결하지 못했어요 · AI 라이벌과 경기할 수 있어요'; riv.size = 1; $('rivAI').classList.add('on'); return; }
+  if (!riv.lead) { const pd = soc.party && soc.party.data; $('rivMsg').textContent = '파티장이 매칭을 시작하면 함께 들어가요'; if (pd && pd.room) rivFollow(pd.room, pd.team || 0); return; }
+  riv.duoReady = false; await rivSearch(N);
 }
+const riv2 = () => !!(soc.party && soc.party.data && Object.keys(soc.party.data.members || {}).length === 2);
 async function rivSearch(N) {
   if (!riv.on) return;
+  const size = riv.size;
   try {
-    const open = await N.findRanked(N.room.id);
+    const open = await N.findRanked(N.room.id, size);
     if (!riv.on) return;
-    if (open.length) { await N.joinRoom(open[0].id, rivEntry()); rivEnter(N); return; }
+    if (open.length) { await N.joinRoom(open[0].id, rivEntry(), 1); if (size === 2) await N.setParty(soc.party.id, { room: open[0].id, team: 1 }); rivEnter(N); return; }
     await N.createRoom('RANKED', '11', rivEntry());
-    await N.markRanked({ div: UT.divOf(UT.rivals().rp).div, opts: { half: 240, sqH: 'p:' + N.uid, sqA: 'auto' } });
+    await N.markRanked({ size, div: UT.divOf(UT.rivals().rp).div, opts: { half: 240, sqH: 'p:' + N.uid, sqA: 'auto' } });
+    if (size === 2) await N.setParty(soc.party.id, { room: N.room.id, team: 0 });
     rivEnter(N);
     clearInterval(riv.scan); riv.scan = setInterval(async () => {
-      if (!riv.on || riv.opp || !N.room.host) return;
-      const o = await N.findRanked(N.room.id).catch(() => []);
-      if (o.length && o[0].id < N.room.id && riv.on && !riv.opp) { clearInterval(riv.scan); if (roomUnsub) { roomUnsub(); roomUnsub = null; } await N.leaveRoom(); await N.joinRoom(o[0].id, rivEntry()); rivEnter(N); }
+      if (!riv.on || riv.opp || !N.room.host || riv.solo) return;
+      const o = await N.findRanked(N.room.id, size).catch(() => []);
+      if (o.length && o[0].id < N.room.id && riv.on && !riv.opp) {
+        clearInterval(riv.scan); if (roomUnsub) { roomUnsub(); roomUnsub = null; } await N.leaveRoom(); await N.joinRoom(o[0].id, rivEntry(), 1);
+        if (size === 2) await N.setParty(soc.party.id, { room: o[0].id, team: 1 }); rivEnter(N);
+      }
     }, 3000);
-  } catch (e) { $('rivMsg').textContent = '매칭 서버에 연결하지 못했어요 (' + (e.code || e.message) + ')'; $('rivAI').classList.add('on'); }
+  } catch (e) { $('rivMsg').textContent = '매칭 서버에 연결하지 못했어요 (' + (e.code || e.message) + ')'; if (size === 1) $('rivAI').classList.add('on'); }
+}
+async function rivFollow(roomId, team) {
+  const N = await getNet(); if (!riv.on || !soc.party) return;
+  if (N.room.id === roomId) return;
+  if (N.room.id) { if (roomUnsub) { roomUnsub(); roomUnsub = null; } await N.leaveRoom().catch(() => {}); }
+  try { await N.joinRoom(roomId, rivEntry(), team); rivEnter(N); $('rivMsg').textContent = '파티장과 같이 상대를 찾는 중'; } catch (e) { $('rivMsg').textContent = '파티장 방에 들어가지 못했어요'; }
 }
 function rivEnter(N) {
   lastRoomState = 'wait';
   if (roomUnsub) roomUnsub();
   roomUnsub = N.watchRoom((r) => {
-    if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } return; }
-    const ps = Object.entries(r.players || {}), opp = ps.find(([u]) => u !== N.uid);
-    if (opp && !riv.opp && r.state === 'wait') {
-      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: dispClub(o.club && o.club.name, o.name), logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
-      $('rivOp').innerHTML = rivSide(riv.oppInfo.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
+    if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on && riv.lead) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } else if (riv.on) rivReset('파티장이 다시 찾는 중'); return; }
+    const size = r.size || 1, ps = Object.entries(r.players || {}), mine = (r.players || {})[N.uid];
+    if (!mine) return;
+    const myT = mine.team ? 1 : 0, opps = ps.filter(([, p]) => (p.team ? 1 : 0) !== myT), mates = ps.filter(([u, p]) => u !== N.uid && (p.team ? 1 : 0) === myT);
+    const full = opps.length >= size && mates.length >= size - 1;
+    if (size === 2) $('rivMsg').textContent = riv.opp ? $('rivMsg').textContent : mates.length ? '파티원과 함께 상대 듀오를 찾는 중' : '파티원이 들어오는 중';
+    if (opps.length && !riv.opp && r.state === 'wait' && (full || size === 1)) {
+      const opp = opps[0]; riv.opp = opp; clearInterval(riv.scan); const o = opp[1];
+      riv.oppInfo = { name: dispClub(o.club && o.club.name, o.name), logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
+      $('rivOp').innerHTML = rivSide(riv.oppInfo.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', size === 2 ? `${opps.map(([, q]) => SMS(q.name)).join(' · ')}` : `감독 ${SMS(o.name)}`);
       $('rivOp').classList.remove('search'); $('rivOp').classList.add('found');
-      if (!(typeof o.logo === 'string' && o.logo.startsWith('data:image/'))) N.cloudLogo(opp[0]).then(l => { if (typeof l === 'string' && l.startsWith('data:image/') && riv.opp === opp) { riv.oppInfo.logo = l; const im = $('rivOp').querySelector('img'); if (im) im.src = l; } }).catch(() => {}); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
-      $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
+      if (!(typeof o.logo === 'string' && o.logo.startsWith('data:image/'))) N.cloudLogo(opp[0]).then(l => { if (typeof l === 'string' && l.startsWith('data:image/') && riv.opp === opp) { riv.oppInfo.logo = l; const im = $('rivOp').querySelector('img'); if (im) im.src = l; } }).catch(() => {});
+      $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
+      $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요';
       if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
-    } else if (!opp && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
+    } else if (!opps.length && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
+    if (size === 2 && N.room.host && !riv.opp && mates.length >= 1) riv.duoReady = true;
     if (r.state === 'play' && lastRoomState !== 'play') {
-      lastRoomState = 'play'; riv.rp0 = UT.rivals().rp; UT.setMode('rivals'); rivClose(false);
+      lastRoomState = 'play'; riv.rp0 = UT.rivals().rp; UT.setMode('rivals'); rivClose(false); setState('match');
+      if (r.opts && typeof r.opts.sqA === 'number' && OPP_CLUBS[r.opts.sqA]) riv.oppInfo = { name: OPP_CLUBS[r.opts.sqA].name, logo: oppLogo(r.opts.sqA) };
       if (r.net === 'server') startServerMatch(r); else if (N.room.host) startHostMatch(r); else startClientMatch(r);
     }
     if (N.room.host && hosting && r.state === 'play') syncRemoteHumans(r);
   });
 }
-async function rivStart(N) {
-  const r = N.room.data; if (!r || !riv.opp || r.state !== 'wait') { riv.starting = false; return; }
-  const guest = Object.keys(r.players || {}).find(u => u !== N.uid); if (!guest) { riv.starting = false; return; }
-  const opts = { half: 240, sqH: 'p:' + N.uid, sqA: 'p:' + guest };
-  const r2 = { ...r, opts, players: Object.fromEntries(Object.entries(r.players).map(([u, p]) => [u, { ...p, team: u === N.uid ? 0 : 1, pos: null }])) };
+async function rivStart(N, ai) {
+  const r = N.room.data; if (!r || r.state !== 'wait' || (!riv.opp && !ai)) { riv.starting = false; return; }
+  const ps = Object.entries(r.players || {}), t1 = ps.filter(([, p]) => p.team).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
+  const d = UT.divOf(UT.rivals().rp), lv = d.elite ? 12 : Math.round((10 - d.div) * 2 - 8), oi = Math.max(0, Math.min(OPP_CLUBS.length - 1, Math.floor((10 - (d.elite ? 0 : d.div)) / 3)));
+  const opts = ai ? { half: 240, sqH: 'p:' + N.uid, sqA: oi, aiA: lv } : { half: 240, sqH: 'p:' + N.uid, sqA: t1.length ? 'p:' + t1[0][0] : 'auto' };
+  const r2 = { ...r, opts, players: Object.fromEntries(ps.map(([u, p]) => [u, { ...p, pos: null }])) };
+  if (ai) { riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) }; await N.markRanked({ solo: 1 }); }
   const alive = await serverAlive();
   await N.markRanked({ opts, players: r2.players });
   await N.startMatch(buildLineup(r2), alive ? { net: 'server', half: 240, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half: 240 });
 }
 function rivClose(leave) {
   riv.on = false; clearInterval(riv.tick); clearInterval(riv.scan); ov('rivView', false);
-  if (leave) { if (roomUnsub) { roomUnsub(); roomUnsub = null; } if (NET) NET.leaveRoom().catch(() => {}); }
+  if (leave) { if (roomUnsub) { roomUnsub(); roomUnsub = null; } if (NET) NET.leaveRoom().catch(() => {}); if (soc.party && soc.party.leader && NET) NET.setParty(soc.party.id, { room: null }).catch(() => {}); setState('lobby'); }
 }
 $('rivX').addEventListener('click', () => { rivClose(true); showMenu(); });
-$('rivAI').addEventListener('click', () => {
+$('rivAI').addEventListener('click', async () => {
+  if (riv.size === 2 && NET && NET.room.host) { $('rivAI').classList.remove('on'); riv.solo = true; clearInterval(riv.scan); riv.starting = true; $('rivMsg').textContent = 'AI 라이벌과 경기를 준비하는 중'; await rivStart(NET, true); return; }
   rivClose(true); riv.ai = true; riv.rp0 = UT.rivals().rp; UT.setMode('rivals');
   const d = UT.divOf(riv.rp0), lv = d.elite ? 12 : Math.round((10 - d.div) * 2 - 8), oi = Math.max(0, Math.min(OPP_CLUBS.length - 1, Math.floor((10 - (d.elite ? 0 : d.div)) / 3)));
   riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) };
@@ -684,6 +709,83 @@ $('tmLoad').addEventListener('click', async () => {
     localStorage.setItem('stadium-career', v.data); localStorage.setItem('stadium-uid', code); location.reload();
   } catch (e) { hub && hub.toast('불러오지 못했어요: ' + (e.code || e.message), 'bad'); }
 });
+const soc = { N: null, inbox: {}, pres: {}, unsub: {}, party: null, pUnsub: null, state: 'lobby' };
+const esc2 = (v) => String(v == null ? '' : v).replace(/[<&"']/g, '');
+const friends = () => (career.data.friends = career.data.friends || []);
+function presInfo() { return { name: SMS(settings.name), club: clubName(), state: soc.state, div: UT.divOf(UT.rivals().rp).div, party: soc.party ? 1 : 0 }; }
+function setState(st) { soc.state = st; if (soc.N) soc.N.setPresence(presInfo()).catch(() => {}); }
+function meParty() { return { name: SMS(settings.name), club: clubName(), code: career.data.club.code || 'MYC' }; }
+async function socInit() {
+  try { soc.N = await getNet(); } catch { $('frList').innerHTML = '<p class="fr-empty">온라인에 연결하지 못했어요</p>'; return; }
+  $('frMy').textContent = soc.N.uid;
+  soc.N.setPresence(presInfo()).catch(() => {});
+  setInterval(() => { if (soc.N) soc.N.setPresence(presInfo()).catch(() => {}); }, 45000);
+  soc.N.watchInbox((k, m) => onInbox(k, m));
+  friends().forEach(watchFr); drawFriends(); drawParty();
+}
+try { $('frMy').textContent = localStorage.getItem('stadium-uid') || '-'; } catch {}
+setTimeout(socInit, 2500);
+function watchFr(f) { if (!soc.N || soc.unsub[f.code]) return; soc.unsub[f.code] = soc.N.watchPresence(f.code, (v) => { soc.pres[f.code] = v && Date.now() - (v.at || 0) < 120000 ? v : null; if (v && v.name && v.name !== f.name) { f.name = v.name; career.persist(); } drawFriends(); }); }
+function addFriend(code, name) { if (!code || code === (soc.N && soc.N.uid)) return false; if (friends().some(f => f.code === code)) return false; friends().push({ code, name: name || '친구' }); career.persist(); watchFr(friends()[friends().length - 1]); drawFriends(); return true; }
+function onInbox(k, m) {
+  if (!m || !m.from) { soc.N.dropInbox(k); return; }
+  if (Date.now() - (m.at || 0) > 7 * 864e5) { soc.N.dropInbox(k); return; }
+  if (m.type === 'friendOk') { addFriend(m.from, m.name); hub && hub.toast(`${esc2(m.name)}님과 친구가 됐어요`, 'ok'); soc.N.dropInbox(k); return; }
+  if (m.type === 'friend' && friends().some(f => f.code === m.from)) { soc.N.sendInbox(m.from, { type: 'friendOk', name: SMS(settings.name) }); soc.N.dropInbox(k); return; }
+  if (m.type === 'party' && Date.now() - (m.at || 0) > 10 * 60000) { soc.N.dropInbox(k); return; }
+  soc.inbox[k] = m; drawFriends();
+  hub && hub.toast(m.type === 'party' ? `${esc2(m.name)}님이 파티에 초대했어요` : `${esc2(m.name)}님이 친구 요청을 보냈어요`, 'ok');
+}
+const stTxt = (v) => !v ? ['오프라인', ''] : v.state === 'match' ? ['경기 중', 'busy'] : v.state === 'queue' ? ['매칭 중', 'busy'] : ['온라인 · 로비', 'on'];
+function drawFriends() {
+  const reqs = Object.entries(soc.inbox);
+  $('frReqWrap').style.display = reqs.length ? '' : 'none';
+  $('frReq').innerHTML = reqs.map(([k, m]) => `<div class="fr-it"><div class="av"><img src="${crestSVG('#2a2d34', '#fff', esc2(String(m.name || '?')).slice(0, 2))}" alt=""></div><div class="nm"><b>${esc2(m.name)}</b><small>${m.type === 'party' ? '파티 초대' : '친구 요청'}</small></div><button class="acc" data-fa="ok" data-k="${k}">수락</button><button class="x" data-fa="no" data-k="${k}">✕</button></div>`).join('');
+  const fl = friends().slice().sort((a, b) => (soc.pres[b.code] ? 1 : 0) - (soc.pres[a.code] ? 1 : 0));
+  const on = fl.filter(f => soc.pres[f.code]).length, pm = soc.party && soc.party.data ? soc.party.data.members || {} : {};
+  $('frCnt').textContent = `${on}/${fl.length}`; $('frOn').textContent = on; $('frDot').classList.toggle('on', reqs.length > 0);
+  $('frList').innerHTML = fl.length ? fl.map(f => { const v = soc.pres[f.code], [t, c] = stTxt(v), inP = !!pm[f.code], full = Object.keys(pm).length >= 2;
+    return `<div class="fr-it"><div class="av"><img src="${crestSVG(v ? '#1d3a8a' : '#2a2d34', '#fff', esc2(String(f.name || '?')).slice(0, 2))}" alt=""><i class="${c}"></i></div><div class="nm"><b>${esc2(f.name)}</b><small>${t}${v && v.club ? ' · ' + esc2(v.club) : ''}${v && v.div ? ' · 디비전 ' + v.div : ''}</small></div>${inP ? '<button disabled>파티 중</button>' : `<button data-fa="inv" data-c="${f.code}" ${v && v.state === 'lobby' && !full && (!soc.party || soc.party.leader) ? '' : 'disabled'}>파티 초대</button>`}<button class="x" data-fa="del" data-c="${f.code}" title="친구 삭제">✕</button></div>`; }).join('') : '<p class="fr-empty">친구 코드를 넣어 친구를 추가해 보세요</p>';
+}
+function drawParty() {
+  const pd = soc.party && soc.party.data, ms = pd ? Object.entries(pd.members || {}) : [];
+  if (!pd) { $('frParty').innerHTML = `<h5>파티</h5><div class="pt-row"><div class="pt-slot"><img src="${myLogo()}" alt=""><div><b>${esc2(SMS(settings.name))}</b><small>나</small></div></div><div class="pt-slot empty">친구를 초대해 2인큐</div></div>`; return; }
+  const me = soc.N && soc.N.uid, lead = pd.leader;
+  const slot = ([u, m]) => `<div class="pt-slot"><img src="${u === me ? myLogo() : crestSVG('#1d3a8a', '#fff', esc2(m.code || 'FC').slice(0, 3))}" alt=""><div><b>${esc2(m.name)}</b><small>${u === lead ? '파티장' : '파티원'}</small></div></div>`;
+  $('frParty').innerHTML = `<h5>파티 · ${ms.length}/2</h5><div class="pt-row">${ms.map(slot).join('')}${ms.length < 2 ? '<div class="pt-slot empty">초대 기다리는 중</div>' : ''}</div><div class="pt-act">${soc.party.leader && ms.length === 2 ? '<button class="acc" data-fa="duo">2인큐 라이벌스</button>' : ''}<button data-fa="leave">파티 나가기</button></div>`;
+}
+function bindParty(id, leader) {
+  if (soc.pUnsub) soc.pUnsub(); soc.party = { id, leader, data: null }; setState(soc.state);
+  soc.pUnsub = soc.N.watchParty(id, (v) => {
+    if (!soc.party || soc.party.id !== id) return;
+    if (!v || !v.members || (!leader && !v.members[soc.N.uid])) { const was = soc.party; soc.party = null; if (soc.pUnsub) { soc.pUnsub(); soc.pUnsub = null; } drawParty(); drawFriends(); setState(soc.state); if (was && !leader) { hub && hub.toast('파티가 해산됐어요', 'bad'); if (riv.on && !riv.lead) { rivClose(true); showMenu(); } } return; }
+    const prevN = soc.party.data ? Object.keys(soc.party.data.members || {}).length : 0; soc.party.data = v; drawParty(); drawFriends();
+    if (leader && prevN < 2 && Object.keys(v.members).length === 2) hub && hub.toast('파티원이 들어왔어요 · 2인큐로 라이벌스를 할 수 있어요', 'ok');
+    if (!leader && v.room) { if (!riv.on && mode === 'menu') { hub.playMode('rivals'); } else if (riv.on) rivFollow(v.room, v.team || 0); }
+    if (!leader && !v.room && riv.on && !riv.lead && lastRoomState !== 'play') { if (roomUnsub) { roomUnsub(); roomUnsub = null; } if (NET && NET.room.id) NET.leaveRoom().catch(() => {}); rivReset('파티장이 매칭을 취소했어요'); }
+  });
+}
+$('frBtn').addEventListener('click', () => { $('frPanel').classList.toggle('on'); drawFriends(); drawParty(); });
+$('frX').addEventListener('click', () => $('frPanel').classList.remove('on'));
+$('frMy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('frMy').textContent); hub && hub.toast('내 코드를 복사했어요', 'ok'); } catch {} });
+$('frAdd').addEventListener('click', async () => {
+  const code = $('frIn').value.trim().replace(/[^a-z0-9]/gi, ''); if (!code || !soc.N) return;
+  if (code === soc.N.uid) { hub && hub.toast('내 코드예요', 'bad'); return; }
+  if (friends().some(f => f.code === code)) { hub && hub.toast('이미 친구예요', 'bad'); return; }
+  try { await soc.N.sendInbox(code, { type: 'friend', name: SMS(settings.name) }); $('frIn').value = ''; hub && hub.toast('친구 요청을 보냈어요 · 상대가 수락하면 목록에 떠요', 'ok'); } catch (e) { hub && hub.toast('요청을 못 보냈어요: ' + (e.code || e.message), 'bad'); }
+});
+$('frPanel').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-fa]'); if (!b || !soc.N) return; const a = b.dataset.fa;
+  if (a === 'ok' || a === 'no') { const k = b.dataset.k, m = soc.inbox[k]; delete soc.inbox[k]; soc.N.dropInbox(k); drawFriends(); if (!m || a === 'no') return;
+    if (m.type === 'friend') { addFriend(m.from, m.name); soc.N.sendInbox(m.from, { type: 'friendOk', name: SMS(settings.name) }); hub && hub.toast(`${esc2(m.name)}님과 친구가 됐어요`, 'ok'); }
+    else if (m.type === 'party') { if (soc.party) await leaveParty(); const ok = await soc.N.joinParty(m.pid, meParty()).catch(() => false); if (ok) { bindParty(m.pid, false); if (!friends().some(f => f.code === m.from)) addFriend(m.from, m.name); hub && hub.toast('파티에 들어갔어요 · 파티장이 매칭을 시작하면 같이 들어가요', 'ok'); } else hub && hub.toast('파티가 이미 끝났거나 꽉 찼어요', 'bad'); }
+    return; }
+  if (a === 'inv') { const code = b.dataset.c; if (!soc.party) { const id = await soc.N.createParty(meParty()); bindParty(id, true); } await soc.N.sendInbox(code, { type: 'party', pid: soc.party.id, name: SMS(settings.name) }); b.disabled = true; b.textContent = '초대함'; hub && hub.toast('파티 초대를 보냈어요', 'ok'); return; }
+  if (a === 'del') { const code = b.dataset.c; if (!confirm('친구에서 삭제할까요?')) return; career.data.friends = friends().filter(f => f.code !== code); career.persist(); if (soc.unsub[code]) { soc.unsub[code](); delete soc.unsub[code]; } drawFriends(); return; }
+  if (a === 'leave') { await leaveParty(); return; }
+  if (a === 'duo') { $('frPanel').classList.remove('on'); hub.playMode('rivals'); }
+});
+async function leaveParty() { if (!soc.party) return; const p = soc.party; soc.party = null; if (soc.pUnsub) { soc.pUnsub(); soc.pUnsub = null; } await soc.N.leaveParty(p.id, p.leader).catch(() => {}); drawParty(); drawFriends(); setState(soc.state); }
 const KIND_LABEL = { '1v1': '1 VS 1', '3v3': '3 VS 3', '5v5': '5 VS 5', '7v7': '7 VS 7', '11': '11 VS 11' };
 const kindSlots = (kind) => kind === '1v1' ? [0, 9] : SMALL[kind] ? [0, ...FIELD_ORDER.slice(0, SMALL[kind] - 1)] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const kindMax = (kind) => kind === '1v1' ? 2 : kindSlots(kind).length * 2;
@@ -812,7 +914,7 @@ $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
 function leaveToWait() { hosting = false; serverMode = false; endBroadcast(); if (ws && ws.close) try { ws.close(); } catch {} ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; try { document.exitPointerLock(); } catch {} $('menu').style.display = 'grid'; renderCareer(); ov('waitView', true); }
 async function leaveMatch(msg) {
-  const wasIn = inMatch();
+  const wasIn = inMatch(); if (typeof setState === 'function') setState('lobby');
   hosting = false; if (roomUnsub) { roomUnsub(); roomUnsub = null; }
   try { if (NET) await NET.leaveRoom(); } catch {}
   ov('waitView', false); endBroadcast();
