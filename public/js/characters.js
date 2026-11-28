@@ -94,11 +94,12 @@ function analyseClips(gltf) {
     const act = mixer.clipAction(clip); act.play();
     let best = 0, bestT = 0, lowT = -1; const parts = /header/i.test(name) ? ['Head'] : /throw/i.test(name) ? ['RightHand', 'LeftHand'] : ['RightFoot', 'LeftFoot'];
     let standY = null, lfMin = 1e9, lfT = 0;
-    const samp = name === 'throwIn' ? [] : null;
+    const samp = name === 'throwIn' ? [] : null, gkc = /^(gkCatch\d?|gkScoop)$/.test(name); let hdMin = 1e9, hdT = 0, hdY = 0; const _hl = new THREE.Vector3();
     for (let t = 0; t <= clip.duration; t += 1 / 30) {
       mixer.setTime(t); tmp.updateMatrixWorld(true);
       hips.getWorldPosition(wp); if (standY === null) standY = wp.y; if (lowT < 0 && wp.y < standY * 0.62) lowT = t;
       bones.LeftFoot.getWorldPosition(wp); if (wp.y < lfMin) { lfMin = wp.y; lfT = t; }
+      if (gkc && t > 0.15) { bones.LeftHand.getWorldPosition(_hl); bones.RightHand.getWorldPosition(wp); const d = _hl.distanceTo(wp); if (d < hdMin - 0.01) { hdMin = d; hdT = t; hdY = (_hl.y + wp.y) / 2; } }
       if (samp) { const y = (b) => (bones[b].getWorldPosition(wp), wp.y); samp.push([t, y('LeftFoot'), y('RightFoot'), Math.min(y('LeftHand'), y('RightHand')), y('Head')]); }
       for (const p of parts) {
         bones[p].getWorldPosition(wp);
@@ -108,7 +109,7 @@ function analyseClips(gltf) {
     }
     for (const p in prev) delete prev[p];
     act.stop(); mixer.uncacheAction(clip);
-    i.contact = bestT; i.low = Math.max(0, lowT); i.footPhase = lfT / clip.duration;
+    i.contact = gkc && hdT ? hdT : bestT; i.low = Math.max(0, lowT); i.footPhase = lfT / clip.duration; if (gkc) i.handY = hdY;
     if (samp && samp.length) {
       const fMin = Math.min(...samp.map(q => Math.min(q[1], q[2])));
       let bs = 1e9, bt = Math.max(0, bestT - 0.35);
@@ -400,6 +401,12 @@ export function updateCharacter(ch, st, dt, far) {
     const clipRight = i.side < 0; const mirror = (st.diveRight > 0) !== clipRight;
     playOnce(ch, dn, { start: Math.max(0, (i.low || 0.6) - 0.35), mirror, speed: 1.25 });
   }
+  if (ch.cue === 'gkCatchPre') { ch.cue = null;
+    if (!(ch.one && /gkDive|gkCatch|gkScoop/.test(ch.one.name))) {
+      const cand = ['gkCatch', 'gkCatch2', 'gkCatch3', 'gkCatch4'].filter(c => clips[c]), ty = ch.cueY ?? 1.2;
+      cand.sort((p, q) => Math.abs(((info[p] || {}).handY ?? 1.2) - ty) - Math.abs(((info[q] || {}).handY ?? 1.2) - ty));
+      const n = ch.cueLow && clips.gkScoop ? 'gkScoop' : (cand.length > 1 && Math.random() < 0.35 ? cand[1] : cand[0]), i = info[n] || { contact: 0.5 };
+      if (clips[n]) { playOnce(ch, n, { start: Math.max(0, i.contact - (ch.cueLead || 0.3) * 1.15), hold: true, fade: 0.1, speed: 1.15 }); ch.one.pre = 0.9; } } }
   if (ch.cue) { const c = ch.cue; ch.cue = null;
     if (!(ch.one && /gkDive|gkCatch|gkScoop/.test(ch.one.name))) {
       const n = c === 'gkBlock' ? pick('gkBlock', 'gkBlock2', 'gkBlock3') : c;
@@ -422,7 +429,8 @@ export function updateCharacter(ch, st, dt, far) {
   if (st.throwing && !L.throwing) { const i = info.throwIn || { contact: 1.5 }; const hold = i.hold ?? Math.max(0, i.contact - 0.35); playOnce(ch, 'throwIn', { start: Math.max(0, Math.min(i.contact - 0.9, hold - 0.45)), hold: true, fade: 0.35 }); ch.one.a.paused = false; ch.one.pauseAt = hold; }
   if (ch.one && ch.one.pauseAt !== undefined && st.throwing && ch.one.a.time >= ch.one.pauseAt) ch.one.a.paused = true;
   if (ch.one && ch.one.name === 'throwIn' && !st.throwing && ch.one.a.paused) { ch.one.a.paused = false; ch.one.pauseAt = undefined; }
-  if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5)) stopOnce(ch);
+  if (ch.one && ch.one.pre > 0) { ch.one.pre -= adt; if (st.holding) ch.one.pre = 0; else if (ch.one.pre <= 0 || st.dive > 0) stopOnce(ch, 0.3); }
+  if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5) && !(ch.one.pre > 0)) stopOnce(ch);
   if (ch.one && ch.one.name === 'slide' && !(st.slideT > 0) && st.speed > 3 && ch.one.left > 0.4) stopOnce(ch, 0.25);
   if (ch.one && (ch.one.name === 'fallen' || ch.one.name === 'trip' || ch.one.name === 'standUp') && !(st.downT > 0) && st.speed > 2) stopOnce(ch, 0.25);
   Object.assign(L, { placing: st.placing, recvT: st.recvT, tackT: st.tackT, kickT: st.kickT, slideT: st.slideT, downT: st.downT, dive: st.dive, holding: st.holding, celebrate: st.celebrate, throwing: st.throwing });
@@ -508,6 +516,8 @@ export function updateCharacter(ch, st, dt, far) {
     rot(B.RightArm, 0, 0.9 * k, -2.1 * k); rot(B.LeftArm, 0, -0.9 * k, 2.1 * k); rot(B.RightForeArm, 1.35 * k, 0, -2.0 * k); rot(B.LeftForeArm, 1.35 * k, 0, 2.0 * k); rot(B.Head, -0.25 * k, 0, 0); rot(B.Spine1, -0.08 * k, 0, 0); }
   if (st.shield) { ch.shK = (ch.shK || 0) + (st.shield - (ch.shK || 0)) * (1 - Math.exp(-adt * 8)); const k = ch.shK;
     if (Math.abs(k) > 0.02) { if (k > 0) rot(B.LeftArm, 0, -0.3 * k, 0.75 * k); else rot(B.RightArm, 0, 0.3 * k, 0.75 * k); rot(B.Spine1, 0, 0, -0.1 * k); } } else ch.shK = 0;
+  if (ch.absorbT !== undefined && ch.absorbT < 0.5) { ch.absorbT += adt; const k = Math.sin(Math.min(1, ch.absorbT / 0.5) * Math.PI) * (ch.absorbA || 0.5) * (1 - ch.absorbT / 0.5 * 0.4);
+    rot(B.Spine, -0.14 * k, 0, 0); rot(B.Spine1, -0.12 * k, 0, 0); rot(B.Neck, -0.08 * k, 0, 0); rot(B.LeftForeArm, 0, 0, 0.25 * k); rot(B.RightForeArm, 0, 0, -0.25 * k); }
   if (st.point) rot(B.LeftArm, 0, 0, 1.3);
   if (st.flag) rot(B.RightArm, 0, 0, -2.1);
   if (st.call && !ch.one) rot(B.RightArm, 0, 0, -2.0);

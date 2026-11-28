@@ -810,7 +810,7 @@ export class Sim {
       m.msg = r.card === 2 ? (f.card === 3 ? '경고 누적 퇴장!' : '레드카드!') : '옐로카드';
       if (r.card === 2) { o.pendingOff = true; }
     }
-    const done = f.card ? m.phaseT > 4.2 : m.phaseT > 1.8;
+    const done = f.card ? m.phaseT > 7.4 : m.phaseT > 1.8;
     if (done) {
       r.card = 0; r.cardT = 0; r.cardTarget = -1;
       const o = this.players[f.off];

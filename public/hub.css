@@ -1299,3 +1299,23 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 
 .sqm .pitch2 .pf{top:2%!important;bottom:1%!important;transform:perspective(1400px) rotateX(16deg)!important}
 .sbct .tl-b h3{padding-right:72px;word-break:keep-all;line-height:1.2}
+
+.wo{position:absolute;top:14px;right:24px;bottom:10px;width:min(430px,92vw);z-index:5;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(18,21,29,.97),rgba(10,12,18,.97));border:1px solid #2a2d34;border-top:3px solid #2fd36b;box-shadow:0 30px 60px rgba(0,0,0,.55);transform:translateX(30px);opacity:0;pointer-events:none;transition:opacity .22s,transform .3s cubic-bezier(.2,.9,.2,1)}
+.wo.on{opacity:1;transform:none;pointer-events:auto}
+.wo-h{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 12px;border-bottom:1px solid #23262d}
+.wo-h b{display:block;font:900 18px 'Noto Sans KR';letter-spacing:.02em}.wo-h span{display:block;font:600 12px 'Noto Sans KR';color:#8b919a;margin-top:3px}
+.wo-h button{width:34px;height:34px;border:0;border-radius:2px;background:#2a2d34;color:#cfd3d9;font-size:15px;cursor:pointer}.wo-h button:hover{background:#3a3e46}
+.wo-b{flex:1;overflow:auto;padding:6px 18px 18px}
+.wo-r{padding:13px 0;border-bottom:1px solid #1f2228}.wo-r:last-child{border-bottom:0}
+.wo-l{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:9px}.wo-l b{font:800 14px 'Noto Sans KR'}.wo-l small{font:500 11.5px 'Noto Sans KR';color:#7d838c}
+.wo-s{display:flex;flex-wrap:wrap;gap:6px}
+.wo-s button{flex:1 1 auto;min-width:58px;height:36px;padding:0 10px;border:1px solid #30343b;border-radius:2px;background:#1a1d23;color:#c7ccd3;font:700 13px 'Noto Sans KR';cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.wo-s button:hover:not(:disabled){border-color:#4a4f58;color:#fff}
+.wo-s button.on{background:#2fd36b;border-color:#2fd36b;color:#06210f}
+.wo-s button:disabled{cursor:default;opacity:.55}.wo-s button.on:disabled{opacity:1}
+.wo-s button i{width:10px;height:10px;border-radius:2px;background:var(--c1);box-shadow:inset 0 0 0 2px var(--c2)}
+.wo-s button em{font:700 11px Oswald,sans-serif;font-style:normal;opacity:.7}
+.wo-sum{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:0 40px 10px;font:600 12px 'Noto Sans KR';color:#9aa0a8}
+.wo-sum span{padding:5px 10px;background:rgba(255,255,255,.05);border:1px solid #2a2d34;border-radius:2px}.wo-sum span b{color:#fff;margin-left:6px}
+.lu-bar .hk{white-space:nowrap}.lu-bar .mx-sub{width:132px}
+@media(max-width:1420px){.lu-bar .hk{display:none}}

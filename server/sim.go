@@ -2178,7 +2178,7 @@ func (s *Sim) stepFoul() {
 	}
 	done := m.phaseT > 1.8
 	if f.card != 0 {
-		done = m.phaseT > 4.2
+		done = m.phaseT > 7.4
 	}
 	if done {
 		r.card, r.cardT, r.cardTarget = 0, 0, -1

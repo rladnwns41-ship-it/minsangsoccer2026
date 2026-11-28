@@ -581,7 +581,7 @@ document.addEventListener('click', (e) => { const h = e.target.closest('.hk[data
 document.addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('input,textarea,select') || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   const view = $('waitView').classList.contains('on') ? 'waitView' : $('roomsView').classList.contains('on') ? 'roomsView' : null; if (!view) return;
-  const map = view === 'waitView' ? { KeyX: 'wtSwap', KeyG: 'wtGK', KeyI: 'wtInvite', KeyB: 'wtLeave', Escape: 'wtLeave', Enter: 'wtStart' } : { KeyA: 'rmQuick', KeyB: 'rmClose', Escape: 'rmClose' };
+  const map = view === 'waitView' ? { KeyX: 'wtSwap', KeyG: 'wtGK', KeyI: 'wtInvite', KeyO: 'wtOptBtn', KeyB: 'wtLeave', Escape: 'wtLeave', Enter: 'wtStart' } : { KeyA: 'rmQuick', KeyB: 'rmClose', Escape: 'rmClose' };
   const id = map[e.code]; if (!id) return; const b = $(id); if (b && !b.disabled && b.offsetParent !== null) { e.preventDefault(); b.click(); }
 });
 window.__rooms = (l) => { lastRooms = l; drawRooms(); };
@@ -598,17 +598,18 @@ function drawLineup(r, ps, myUid) {
     const FILL = [9, 10, 8, 6, 5, 7, 2, 3, 1, 4, 0];
     const side = (list, away) => {
       const mine = list.some(([u]) => u === myUid), one = r.kind !== '11';
-      const sq = mine ? career.squadCards(SMS(settings.name)) : null;
+      const O = roomOpts(r), pk = away ? O.sqA : O.sqH, dAi = away ? O.aiA : O.aiH, oc = pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
+      const sq = oc ? oppSquad(+pk) : pk === 'my' && myUid === r.host ? career.squadCards(SMS(settings.name)) : mine ? career.squadCards(SMS(settings.name)) : null;
       const who = seatHumans(r.kind, list); void FILL;
       const ovrs = list.map(([, p]) => p.stats ? ovrOf(p.stats, 'CM') : 60);
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
-      const first = list[0] && list[0][1], cl = (first && first.club) || {};
-      const crest = mine ? myLogo() : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
-      const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : '-'}</b><div class="n"><b>${list.length ? esc(cl.name || '클럽') : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
+      const first = list[0] && list[0][1], cl = oc ? { name: oc.name, code: oc.code } : (first && first.club) || {};
+      const crest = oc ? oppLogo(+pk) : mine ? myLogo() : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
+      const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : oc ? oc.ovr + dAi : '-'}</b><div class="n"><b>${list.length || oc ? esc(cl.name || '클럽') : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
       const dots = kindSlots(r.kind).map(i => {
         const h = who[i], [x, y] = LXY[i];
         const nm = h ? SMS(h[1].name) : sq ? SMS(sq[i].name) : '스쿼드 선수';
-        const ov = h ? (h[1].stats ? ovrOf(h[1].stats, SLOT_POS[i]) : '') : sq ? sq[i].ovr : '';
+        const ov = h ? (h[1].stats ? ovrOf(h[1].stats, SLOT_POS[i]) : '') : sq ? Math.max(20, Math.min(99, sq[i].ovr + dAi)) : '';
         return `<div class="lu-p${h ? ' hu' : ''}${h && h[0] === myUid ? ' me' : ''}" style="left:${50 + (x - 50) * (0.74 + 0.26 * y / 90)}%;top:${30 + (y - 10) / 80 * 62}%"><i>${esc(SLOT_POS[i])}</i><b>${esc(nm)}</b>${ov ? `<span>${ov}</span>` : ''}${h && h[0] === r.host ? '<em>방장</em>' : ''}</div>`;
       }).join('');
       const foot = `<div><small>감독</small><b>${first ? esc(SMS(first.name)) : '-'}</b></div><div><small>사람</small><b>${list.length}명</b></div><div><small>빈 자리</small><b>${list.length >= kindSlots(r.kind).length ? '-' : 'AI 선수'}</b></div><div class="r"><small>포메이션</small><b>${one ? KIND_LABEL[r.kind] : '4-3-3'}</b></div>`;
@@ -620,13 +621,33 @@ function drawLineup(r, ps, myUid) {
     $('wtAwayH').innerHTML = A.head; $('wtAway').innerHTML = A.dots; $('wtAwayF').innerHTML = A.foot;
     try { const bg = $('lobbyBg') && $('lobbyBg').src; if (bg) $('waitView').style.setProperty('--lbg', `url("${bg}")`); } catch {}
 }
-window.__drawLineup = drawLineup;
+window.__drawLineup = drawLineup; window.__drawOpts = (r) => drawOpts(r);
+function drawOpts(r) {
+  const O = roomOpts(r), host = NET && NET.room.host, lk = host ? '' : 'disabled';
+  const seg = (k, list) => `<div class="wo-s">${list.map(([v, l, x]) => `<button data-ok="${k}" data-ov="${v}" class="${String(O[k]) === String(v) ? 'on' : ''}" ${lk}>${x || ''}${l}</button>`).join('')}</div>`;
+  const clubs = [['my', '방장 클럽'], ['auto', '기본'], ...OPP_CLUBS.map((o, i) => [i, `${o.name} <em>${o.ovr}</em>`, `<i style="--c1:${o.c1};--c2:${o.c2}"></i>`])];
+  const row = (t, sub, body) => `<div class="wo-r"><div class="wo-l"><b>${t}</b><small>${sub}</small></div>${body}</div>`;
+  $('wtOptWho').textContent = host ? '방장만 바꿀 수 있어요 · 모두에게 바로 적용' : '방장이 정한 설정이에요';
+  $('wtOptBody').innerHTML = row('경기 시간', '하프당 실제 시간', seg('half', HALF_LV)) +
+    row('홈 팀 스쿼드', 'AI가 채우는 자리의 선수', seg('sqH', clubs)) + row('홈 AI 수준', 'AI 선수 능력치', seg('aiH', AI_LV)) +
+    row('원정 팀 스쿼드', 'AI가 채우는 자리의 선수', seg('sqA', clubs)) + row('원정 AI 수준', 'AI 선수 능력치', seg('aiA', AI_LV));
+  const nm = (v) => v === 'my' ? '방장 클럽' : v === 'auto' ? '기본' : (OPP_CLUBS[+v] || {}).name, lv = (d) => (AI_LV.find(a => a[0] === d) || AI_LV[2])[1];
+  $('wtOptSum').innerHTML = `<span>경기 시간<b>하프 ${(HALF_LV.find(h => h[0] === O.half) || [0, Math.round(O.half / 60) + '분'])[1]}</b></span><span>홈<b>${nm(O.sqH)} · ${lv(O.aiH)}</b></span><span>원정<b>${nm(O.sqA)} · ${lv(O.aiA)}</b></span>`;
+}
+$('wtOptBtn').addEventListener('click', () => $('wtOpt').classList.toggle('on'));
+$('wtOptX').addEventListener('click', () => $('wtOpt').classList.remove('on'));
+$('wtOptBody').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-ok]'); if (!b || b.disabled || !NET || !NET.room.host) return;
+  const k = b.dataset.ok, raw = b.dataset.ov, v = k === 'sqH' || k === 'sqA' ? (raw === 'my' || raw === 'auto' ? raw : +raw) : +raw;
+  b.parentNode.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  NET.setOpts({ [k]: v }).catch(err => hub && hub.toast('설정을 저장하지 못했어요: ' + (err.code || err.message), 'bad'));
+});
 function enterWait() {
   warmServer(); ov('roomsView', false); if (roomsUnsub) { roomsUnsub(); roomsUnsub = null; } ov('waitView', true); lastRoomState = 'wait';
   roomUnsub = NET.watchRoom((r) => {
     if (!r) { leaveMatch(lastRoomState === 'play' ? '방장이 나가서 경기가 끝났어요 (기권승)' : '방이 닫혔어요'); return; }
     const ps = Object.entries(r.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
-    drawLineup(r, ps, NET.uid);
+    drawLineup(r, ps, NET.uid); drawOpts(r);
     const cnt = [ps.filter(([, p]) => !p.team).length, ps.filter(([, p]) => p.team).length], cap = kindSlots(r.kind).length;
     const okStart = r.kind === '1v1' ? cnt[0] === 1 && cnt[1] === 1 : ps.length >= 1 && cnt[0] <= cap && cnt[1] <= cap;
     const meP = (r.players || {})[NET.uid]; $('wtGK').classList.toggle('on', !!(meP && meP.pos === 'GK')); $('wtGK').textContent = meP && meP.pos === 'GK' ? '골키퍼 그만하기' : '골키퍼 하기';
@@ -647,7 +668,8 @@ $('wtStart').addEventListener('click', async () => {
   const r = NET.room.data; if (!r) return;
   $('wtStart').disabled = true; $('wtMsg').textContent = '경기 서버 연결 중...';
   const alive = await serverAlive();
-  await NET.startMatch(buildLineup(r), alive ? { net: 'server', half: settings.half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p' });
+  const half = roomOpts(r).half;
+  await NET.startMatch(buildLineup(r), alive ? { net: 'server', half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half });
 });
 $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
@@ -663,20 +685,29 @@ async function leaveMatch(msg) {
   if (msg && wasIn) showMsg(msg, '', 3);
   showMenu();
 }
+const AI_LV = [[-12, '아마추어'], [-6, '세미프로'], [0, '프로'], [6, '월드클래스'], [12, '레전드']];
+const HALF_LV = [[120, '2분'], [180, '3분'], [240, '4분'], [360, '6분'], [480, '8분'], [600, '10분']];
+function roomOpts(r) {
+  const o = (r && r.opts) || {}, ht = (((r && r.players) || {})[r && r.host] || {}).team ? 1 : 0;
+  return { half: +o.half || settings.half, sqH: o.sqH ?? (ht === 0 ? 'my' : 'auto'), sqA: o.sqA ?? (ht === 1 ? 'my' : 'auto'), aiH: +o.aiH || 0, aiA: +o.aiA || 0 };
+}
+const squadPick = (v) => v === 'my' ? career.squadCards(settings.name) : oppSquad(v === 'auto' || v === undefined ? 1 : +v);
+function aiBoost(c, d) { if (!d || !c || c.uid) return c; const st = {}; for (const k in c.stats) st[k] = Math.max(20, Math.min(99, Math.round(c.stats[k] + d))); return { ...c, stats: st, ovr: ovrOf(st, c.pos) }; }
 function buildLineup(r) {
   const ps = Object.entries(r.players || {}), kind = r.kind;
   const home = ps.filter(([, p]) => !p.team), away = ps.filter(([, p]) => p.team);
   const hostP = (r.players || {})[r.host] || {}, awayCap = (away[0] || [])[1] || {};
   const hostTeam = hostP.team ? 1 : 0;
-  const mySq = career.squadCards(settings.name).map(c => ({ name: SMS(c.name), pos: c.pos, stats: c.stats, ovr: c.ovr }));
-  const oppSq = oppSquad(1).map(c => ({ name: SMS(c.name), pos: c.pos, stats: c.stats, ovr: c.ovr }));
-  const squads = hostTeam === 0 ? [mySq, oppSq] : [oppSq, mySq];
+  const O = roomOpts(r), pickT = [O.sqH, O.sqA];
+  const squads = pickT.map(v => squadPick(v).map(c => ({ name: SMS(c.name), pos: c.pos, stats: c.stats, ovr: c.ovr })));
   const humans = [home, away];
   const teams = [0, 1].map(t => {
     const cards = squads[t].map(c => ({ ...c }));
     const seat = seatHumans(kind, humans[t]);
     for (const [k, [u, p]] of Object.entries(seat)) { const slot = +k; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; }
-    const club = t === hostTeam ? { name: clubName(), code: career.data.club.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
+    for (let k = 0; k < cards.length; k++) cards[k] = aiBoost(cards[k], t ? O.aiA : O.aiH);
+    const pk = pickT[t], oc = pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
+    const club = pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
     return { name: club.name, code: club.code, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });
   void awayCap;
@@ -685,7 +716,8 @@ function buildLineup(r) {
 function lineupForView(lu) {
   const L = JSON.parse(lu);
   L.teams.forEach((t, i) => {
-    t.logo = t.code === career.data.club.code && t.name === clubName() ? myLogo() : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
+    const oi = OPP_CLUBS.findIndex(o => o.code === t.code && o.name === t.name);
+    t.logo = t.code === career.data.club.code && t.name === clubName() ? myLogo() : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
     t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(SMS(settings.name)), pos: c.pos } : c);
   });
   return L;
@@ -697,7 +729,7 @@ function shieldLogo(code, c1, c2) {
 function startHostMatch(r) {
   const L = JSON.parse(r.lineup || '{}'); const kind = r.kind;
   const sq = (t) => { const c = L.teams[t].cards, ks = kindSlots(kind); return kind === '11' ? c : SLOT_POS.map((_, i) => ks.includes(i) ? c[ks.indexOf(i)] : null); };
-  sim = new Sim({ halfSeconds: settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })] });
+  sim = new Sim({ halfSeconds: r.half || settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })] });
   turfDmg.reset(); soloKind = kind;
   view = sim; mode = 'solo'; myId = NET.uid; hosting = true; hostEvents = []; pubAcc = 0;
   const ps = r.players || {};
@@ -966,7 +998,17 @@ function act(a) { if (mode === 'solo') sim.humanAction(myId, Object.assign(a, { 
 
 const tagsEl = $('tags'); const tagEls = sim.players.map(p => { const d = document.createElement('div'); d.textContent = `${p.num} ${p.name}`; d.style.color = p.team === 0 ? '#ff6b7d' : '#ffffff'; tagsEl.appendChild(d); return d; });
 let msgT = 0, promptT = 0;
-function showMsg(html, cls = '', t = 2.5) { const m = $('msg'); m.innerHTML = html; m.className = cls; m.style.opacity = 1; msgT = t; }
+function teamInfo(i) { const n = (document.getElementById('tn' + i) || {}).textContent || (i ? 'RIVERSIDE' : 'FC SEOUL'); const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); const c = (e && getComputedStyle(e).getPropertyValue('--c').trim()) || (i ? '#f4f4f4' : '#c8102e'); return { n, c }; }
+function showMsg(html, cls = '', t = 2.5, o = {}) {
+  const m = $('msg'), k = html.indexOf('<small>');
+  const title = k < 0 ? html : html.slice(0, k), sub = k < 0 ? '' : html.slice(k + 7).replace('</small>', '');
+  const tag = o.tag || (cls === 'goal' ? 'GOAL' : 'MATCH');
+  const tm = o.team >= 0 ? teamInfo(o.team) : null;
+  m.innerHTML = `<i class="tg">${tag}</i><div class="bd"><b>${title}</b>${tm ? `<small><i></i>${tm.n}${sub ? ' · ' + sub : ''}</small>` : sub ? `<small>${sub}</small>` : ''}</div>`;
+  m.style.setProperty('--mc', o.col || (cls === 'goal' ? 'var(--acc)' : o.red ? '#ff3b30' : 'var(--acc)'));
+  m.style.setProperty('--tc2', tm ? tm.c : '#fff'); m.style.setProperty('--md', Math.min(t, 30) + 's');
+  m.className = cls === 'goal' ? 'big' : ''; m.style.opacity = ''; void m.offsetWidth; m.classList.add('show'); msgT = t;
+}
 function showPrompt(html, t = 0.2) { const p = $('prompt'); p.innerHTML = html; p.style.opacity = 1; promptT = t; }
 const teamShort = ['FCS', 'ATR'];
 const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -1004,7 +1046,6 @@ function handleEvent(e) {
     case 'goal': {
       audio.roar(); const gi = view.m.goalInfo;
       const mine = myIdx >= 0 && view.players[myIdx].team === e.team;
-      showMsg(`GOAL!<small>${gi ? `${gi.minute}' ${gi.name} (${gi.num})${gi.own ? ' 자책골' : ''}` : ''}</small>`, 'goal', 5);
       if (!mine && myIdx >= 0) audio.boo();
       startGoalShow(e);
       if (e.p === myIdx && myIdx >= 0 && !e.own) myGoals++;
@@ -1014,21 +1055,21 @@ function handleEvent(e) {
     case 'card': {
       const p = view.players[e.p];
       const col = e.color === 'red' ? '#e00000' : '#ffd400';
-      showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5);
+      if (mode === 'menu' || replay.cam) showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5, { tag: 'REFEREE', col });
       audio.boo(); startCardShow(e); break;
     }
-    case 'foul': audio.boo(); break;
+    case 'foul': { audio.boo(); const o = view.players[e.off]; showMsg(`파울${o ? `<small>${o.num} ${o.name}</small>` : ''}`, '', 1.8, { tag: 'REFEREE', col: '#ff9f0a' }); break; }
     case 'trainRes': {
       const T = view.train || {};
       if (e.r === 'goal') { audio.roar(); showMsg(`GOAL!<small>${T.goals}골 / ${T.shots}슈팅</small>`, 'goal', 1.3); if (e.p >= 0 && chars[e.p]) view.players[e.p].celebrate = 1.2; }
-      else if (e.r === 'save') { audio.ooh(); showMsg('선방당함<small>다시 한 번!</small>', '', 1.2); }
-      else showMsg('빗나감<small>다시 한 번!</small>', '', 1.1);
+      else if (e.r === 'save') { audio.ooh(); showMsg('선방당함<small>다시 한 번!</small>', '', 1.2, { tag: 'SAVE', col: '#5ac8fa' }); }
+      else showMsg('빗나감<small>다시 한 번!</small>', '', 1.1, { tag: 'MISS', col: '#ff9f0a' });
       break;
     }
     case 'trainReset': cutFade(); break;
-    case 'halftime': showMsg('하프타임', '', 5); break;
+    case 'halftime': showMsg('하프타임', '', 5, { tag: 'HALF TIME' }); break;
     case 'forfeit': { const myT = myIdx >= 0 && view.players[myIdx] ? view.players[myIdx].team : -1; showMsg(myT >= 0 && myT !== e.team ? '기권승!<small>상대가 경기를 나갔어요</small>' : '기권<small>팀원이 모두 나갔어요</small>', 'goal', 4); break; }
-    case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]} · R 키로 다시 시작</small>`, '', 999); break;
+    case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]} · R 키로 다시 시작</small>`, 'goal', 999, { tag: 'FULL TIME' }); break;
   }
 }
 
@@ -1312,6 +1353,7 @@ function frame(now) {
 
   const camP = camera.position;
   const m = view.m, b = view.ball, cdt = replay.on ? dt * (replay.rate ?? 1) : dt;
+  if (mode !== 'menu') gkAnticipate();
   view.players.forEach((p, i) => {
     const ch = chars[i], s = smooth.players[i];
     ch.root.visible = !p.gone && !bench.hideChars;
@@ -1392,6 +1434,11 @@ function frame(now) {
         s.x = tmpV.x; s.y = tmpV.y; s.z = tmpV.z;
       } else { s.x = tmpV.x + fx * 0.08; s.y = Math.max(BALL_R, tmpV.y); s.z = tmpV.z + fz * 0.08; }
     }
+    if (b.held >= 0 && holder >= 0) {
+      if (catchG.p !== holder) { const bp = ballObj.mesh.position; Object.assign(catchG, { p: holder, t: 0, x: bp.x, y: bp.y, z: bp.z });
+        if (view.players[holder] && view.players[holder].role === 'GK' && m.phase === 'play') { audio.glove(catchG.v, Math.hypot(bp.x - camera.position.x, bp.z - camera.position.z)); if (chars[holder]) { chars[holder].absorbT = 0; chars[holder].absorbA = Math.min(1, 0.35 + catchG.v / 28); } } }
+      if (catchG.t < 0.16) { const u = catchG.t / 0.16, e = 1 - (1 - u) * (1 - u) * (1 - u); s.x = catchG.x + (s.x - catchG.x) * e; s.y = catchG.y + (s.y - catchG.y) * e; s.z = catchG.z + (s.z - catchG.z) * e; catchG.t += dt; }
+    } else { catchG.p = -1; catchG.v = Math.hypot(b.vx, b.vy, b.vz); }
     const bm = ballObj.mesh; const dx = s.x - bm.position.x, dz = s.z - bm.position.z, dy = s.y - bm.position.y;
     bm.position.set(s.x, s.y, s.z);
     trail.update(s.x, s.y, s.z, holder >= 0 ? 0 : Math.hypot(b.vx, b.vy, b.vz));
@@ -1479,6 +1526,18 @@ const history = [];
 const replay = { on: false, paused: false, cam: null, t: 0, scorer: -1, frames: null, dur: 0, view: null };
 const PF = ['x', 'z', 'vx', 'vz', 'yaw', 'slideT', 'downT', 'kickT', 'kickType', 'dive', 'diveSide', 'recvT', 'tackT', 'callT', 'gone', 'off', 'team', 'role', 'num', 'name', 'human', 'stamina', 'pitch', 'i'];
 let lastMyTp;
+const catchG = { p: -1, t: 1, x: 0, y: 0, z: 0, v: 0 };
+function gkAnticipate() {
+  const m = view.m, b = view.ball; if (m.phase !== 'play' || b.held >= 0 || b.ctrl >= 0) return;
+  const sp2 = b.vx * b.vx + b.vz * b.vz; if (sp2 < 64) return;
+  view.players.forEach((p, i) => { const ch = chars[i]; if (!ch || p.role !== 'GK' || p.gone || p.off || p.dive > 0 || p.downT > 0) return;
+    if ((ch.preCd = (ch.preCd || 0) - 1 / 60) > 0) return;
+    const ps = smooth.players[i], rx = ps.x - b.x, rz = ps.z - b.z, tta = (rx * b.vx + rz * b.vz) / sp2;
+    if (tta < 0.06 || tta > 0.38) return;
+    const mx = rx - b.vx * tta, mz = rz - b.vz * tta, y = b.y + b.vy * tta - 4.9 * tta * tta;
+    if (Math.hypot(mx, mz) > 0.95 || y > 2.25) return;
+    ch.cue = 'gkCatchPre'; ch.cueLead = tta; ch.cueLow = y < 0.4; ch.cueY = Math.max(0.3, y); ch.preCd = 1.2; });
+}
 const hitEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:27;opacity:0;box-shadow:inset 0 0 18vh 4vh rgba(200,0,0,.8)'; document.body.appendChild(d); return d; })();
 const cutEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:28;transition:opacity .35s'; document.body.appendChild(d); return d; })();
 function cutFade() { cutEl.style.transition = 'none'; cutEl.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { cutEl.style.transition = 'opacity .45s'; cutEl.style.opacity = '0'; })); }
@@ -1556,15 +1615,16 @@ window.__gfx = gfx;
 function startGoalShow(e) {
   if (mode === 'menu' || replay.on || replay.cam) return;
   const gi = view.m.goalInfo || {};
-  replay.scorer = e.p >= 0 ? e.p : -1; replay.cam = 'face'; replay.t = 0; replay.t2 = 0; replay.endT = 0; replay.camInit = false; replay.start = performance.now();
-  replay.frames = history.slice(); history.length = 0;
-  const pl = replay.scorer >= 0 ? view.players[replay.scorer] : null;
-  gfx.lt.style.setProperty('--tc', (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0'); replay.tcol = (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0';
+  history.length = 0;
+  const pl = e.p >= 0 ? view.players[e.p] : null;
+  gfx.lt.classList.remove('cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL';
+  gfx.lt.style.setProperty('--tc', (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0');
   gfx.lt.querySelector('.num').textContent = gi.num || (pl && pl.num) || '';
   gfx.lt.querySelector('.n').textContent = (gi.name || (pl && pl.name) || '').toUpperCase();
   gfx.lt.querySelector('.s').textContent = `${gi.minute || ''}'  ·  ${gi.own ? '자책골' : (gi.team === 0 ? 'FC SEOUL' : 'RIVERSIDE')}  ${view.m.score[0]} - ${view.m.score[1]}`;
-  setTimeout(() => gfx.lt.classList.add('on'), 350);
-  gfx.box(true);
+  clearTimeout(gfx.lt._t); clearTimeout(gfx.lt._t2);
+  gfx.lt._t = setTimeout(() => gfx.lt.classList.add('on'), 250);
+  gfx.lt._t2 = setTimeout(() => { if (!replay.cam) gfx.lt.classList.remove('on'); }, 5200);
 }
 const cardFx = (() => {
   const st = document.createElement('style');
@@ -1572,7 +1632,7 @@ const cardFx = (() => {
 #cslam .cd{width:118px;height:168px;border-radius:9px;background:linear-gradient(135deg,rgba(255,255,255,.55),transparent 38%),var(--cc);border:3px solid rgba(255,255,255,.9);box-shadow:0 0 60px var(--cc),0 18px 40px rgba(0,0,0,.6)}
 #cslam .tx{font:italic 800 96px/0.9 Oswald,"Arial Narrow",sans-serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 30px var(--cc),0 6px 0 rgba(0,0,0,.35);white-space:nowrap}
 #cslam .tx small{display:block;font-size:30px;letter-spacing:.5em;color:var(--cc);text-shadow:none;margin-top:8px}
-#cslam.go{animation:csIn 1.9s cubic-bezier(.2,.9,.2,1) forwards}#cslam.go .cd{animation:cdIn .5s cubic-bezier(.2,1.4,.3,1) both}#cslam.go .tx{animation:txIn .55s .08s cubic-bezier(.2,1,.3,1) both}
+#cslam.go{animation:csIn 3.4s cubic-bezier(.2,.9,.2,1) forwards}#cslam.go .cd{animation:cdIn .5s cubic-bezier(.2,1.4,.3,1) both}#cslam.go .tx{animation:txIn .55s .08s cubic-bezier(.2,1,.3,1) both}
 @keyframes csIn{0%{opacity:1}80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.08)}}
 @keyframes cdIn{0%{transform:perspective(600px) translateY(-60vh) rotateY(540deg) rotate(-40deg) scale(2.4)}100%{transform:perspective(600px) rotateY(0) rotate(-9deg)}}
 @keyframes txIn{0%{opacity:0;transform:translateX(30vw) skewX(-25deg);letter-spacing:.6em}100%{opacity:1;transform:none}}
@@ -1608,29 +1668,29 @@ const _rh = new THREE.Vector3(), _fh = new THREE.Vector3();
 function cardCam(dt) {
   replay.t2 += dt;
   const T = replay.t2;
-  if (T > 4.7) { gfx.doWipe(); replay.cam = 'wipe'; cardFx.off(); setTimeout(endGoalShow, 330); return; }
+  if (T > 7.2) { gfx.doWipe(); replay.cam = 'wipe'; cardFx.off(); setTimeout(endGoalShow, 330); return; }
   const rs = smooth.ref, os = smooth.players[replay.cardP] || rs, och = chars[replay.cardP];
   if (!replay.hit && T > 0.35) { replay.hit = true; replay.shake = 1; cardFx.hit(replay.cardCol, replay.cardTitle, (view.players[replay.cardP].name || '').toUpperCase()); audio.stinger(replay.red); }
   refCh.root.updateMatrixWorld(true);
   if (refCh.bones && refCh.bones.Head) refCh.bones.Head.getWorldPosition(_rh); else _rh.set(rs.x, 1.68, rs.z);
   let dx = os.x - rs.x, dz = os.z - rs.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   const px = -dz, pz = dx;
-  const shot = T < 1.9 ? 0 : T < 3.3 ? 1 : 2;
+  const shot = T < 2.6 ? 0 : T < 4.9 ? 1 : 2;
   if (shot !== replay.shot) { replay.shot = shot; replay.camInit = false; gfx.doWipe(); if (shot === 1) gfx.lt.classList.add('on'); if (shot === 2) replay.dejected = replay.red; }
   let fov, roll = 0;
   if (shot === 0) {
-    const k = Math.min(1, T / 1.9), e = k * k * (3 - 2 * k), back = 2.4 + e * 4.2;
+    const k = Math.min(1, T / 2.6), e = k * k * (3 - 2 * k), back = 2.4 + e * 4.2;
     _bc.set(os.x + dx * back + px * (0.9 + e * 0.5), 1.55, os.z + dz * back + pz * (0.9 + e * 0.5));
     _bl.set(_rh.x, _rh.y + 0.12, _rh.z);
     const dist = Math.hypot(_bc.x - _rh.x, _bc.z - _rh.z); fov = Math.max(8, Math.min(40, 2 * Math.atan(1.15 / Math.max(1, dist)) * 57.3));
   } else if (shot === 1) {
-    const u = T - 1.9, ang = Math.atan2(dx, dz) + 0.7 - u * 0.55, R = 4.2 - u * 0.5;
+    const u = T - 2.6, ang = Math.atan2(dx, dz) + 0.7 - u * 0.38, R = 4.2 - u * 0.34;
     _bc.set(rs.x + Math.sin(ang) * R, 0.7, rs.z + Math.cos(ang) * R);
     _bl.set(_rh.x, _rh.y - 0.3, _rh.z); fov = 30; roll = -0.05;
   } else {
-    const u = T - 3.3;
+    const u = T - 4.9;
     if (och) { och.root.updateMatrixWorld(true); och.bones.Head.getWorldPosition(_fh); _fh.y += 0.04; } else _fh.set(os.x, 1.65, os.z);
-    const fy = (och ? och.root.rotation.y : 0) + 0.45, R = 2.3 - u * 0.35;
+    const fy = (och ? och.root.rotation.y : 0) + 0.45, R = 2.3 - u * 0.22;
     _bc.set(_fh.x + Math.sin(fy) * R, _fh.y + (replay.dejected ? -0.15 : 0.02), _fh.z + Math.cos(fy) * R);
     _bl.set(_fh.x, _fh.y - 0.1, _fh.z); fov = 26; roll = 0.16;
   }
@@ -1846,11 +1906,13 @@ function updateHud(dt) {
   $('clk').textContent = fmtClock(m.clock);
   $('half').textContent = m.phase === 'fulltime' ? '종료' : m.phase === 'halftime' ? 'HT' : m.half === 1 ? '전반' : '후반';
   if (m.phase !== lastPhase || m.msg !== lastMsg) {
-    if ((m.phase === 'setpiece' || m.phase === 'kickoff') && m.msg) showMsg(m.msg, '', 1.6);
-    if (m.phase === 'kickoff' && lastPhase !== 'kickoff' && lastPhase) showMsg(m.half === 2 && m.clock >= 2700 && m.clock < 2710 ? '후반전' : '킥오프', '', 1.4);
+    const spT = m.sp ? m.sp.team : -1;
+    if (m.phase === 'setpiece' && m.msg) showMsg(m.msg.replace('!', ''), '', 2.2, { tag: m.sp && m.sp.type === 'penalty' ? 'PENALTY' : 'SET PIECE', team: spT, col: m.sp && m.sp.type === 'penalty' ? '#ff3b30' : undefined });
+    else if (m.phase === 'kickoff' && m.msg) showMsg(m.msg, '', 2, { tag: 'KICK OFF', team: spT });
+    if (m.phase === 'kickoff' && lastPhase !== 'kickoff' && mode !== 'menu') showMsg(m.half === 2 && m.clock >= 2700 && m.clock < 2710 ? '후반전' : '킥오프', '', 2, { tag: 'KICK OFF', team: spT });
     lastPhase = m.phase; lastMsg = m.msg;
   }
-  msgT -= dt; if (msgT <= 0) $('msg').style.opacity = 0;
+  msgT -= dt; if (msgT <= 0) $('msg').classList.remove('show');
   promptT -= dt; if (promptT <= 0) $('prompt').style.opacity = 0;
   const hudOn = mode !== 'menu';
   $('hud').style.display = hudOn ? 'block' : 'none';

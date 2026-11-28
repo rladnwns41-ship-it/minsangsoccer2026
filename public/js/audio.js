@@ -77,6 +77,13 @@ export class Audio {
     const ng = c.createGain(); ng.gain.setValueAtTime(v * 0.5, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22); n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.25);
   }
   thud(v, dist) { this.kick(Math.min(1, v / 12) * 0.4, dist); }
+  glove(v, dist) {
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, k = Math.min(1, v / 25), a = this.vol(dist) * (0.35 + k * 0.65);
+    const o = c.createOscillator(); o.frequency.setValueAtTime(130, t0); o.frequency.exponentialRampToValueAtTime(55, t0 + 0.09);
+    const g = c.createGain(); g.gain.setValueAtTime(a * 0.7, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12); o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + 0.14);
+    const n = c.createBufferSource(); n.buffer = this.white; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 1.4;
+    const ng = c.createGain(); ng.gain.setValueAtTime(a * 0.8, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.07); n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.09);
+  }
   post(dist) {
     if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, v = this.vol(dist);
     for (const [f, a] of [[620, 0.3], [1340, 0.15], [2210, 0.08]]) { const o = c.createOscillator(); o.frequency.value = f; const g = c.createGain(); g.gain.setValueAtTime(a * v, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 1.1); o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + 1.2); }
