@@ -1319,3 +1319,4 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .wo-sum span{padding:5px 10px;background:rgba(255,255,255,.05);border:1px solid #2a2d34;border-radius:2px}.wo-sum span b{color:#fff;margin-left:6px}
 .lu-bar .hk{white-space:nowrap}.lu-bar .mx-sub{width:132px}
 @media(max-width:1420px){.lu-bar .hk{display:none}}
+.cli{align-items:flex-start}
