@@ -117,11 +117,28 @@ const open = (ch) => ch && ch.readyState === 'open';
 export const link = { p2p: false, peers: 0 };
 export function stopP2P() { closeP2P(); }
 function closeP2P() {
+  hostRtc = false; if (reT) { clearTimeout(reT); reT = null; } reTries = 0;
   for (const k of Object.keys(peers)) { try { peers[k].pc.close(); } catch {} delete peers[k]; }
   if (hostPeer) { try { hostPeer.pc.close(); } catch {} hostPeer = null; }
   link.p2p = false; link.peers = 0;
 }
 function wireChannel(ch, onMsg) { ch.onmessage = (e) => { let d; try { d = JSON.parse(e.data); } catch { return; } onMsg(d); }; }
+let reT = null, reTries = 0;
+function reconnectSoon() {
+  if (reT || !room.id || room.host || reTries >= 8) return;
+  reT = setTimeout(() => { reT = null; reTries++; if (room.id && !room.host && !link.p2p) guestConnect().catch(() => {}); }, Math.min(4000, 600 * (reTries + 1)));
+}
+if (typeof window !== 'undefined') window.addEventListener('online', () => { if (room.id && !room.host) { reTries = 0; guestConnect().catch(() => {}); } });
+let hostRtc = false;
+export function prewarm() {
+  if (!room.id || typeof RTCPeerConnection === 'undefined') return;
+  if (room.host) {
+    if (hostRtc === room.id) return; hostRtc = room.id;
+    off(onChildAdded(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && s.key !== uid) hostAccept(s.key, v.offer).catch(() => {}); }));
+    off(onChildChanged(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && !v.answer && s.key !== uid) hostAccept(s.key, v.offer).catch(() => {}); }));
+  } else if (!hostPeer) guestConnect().catch(() => {});
+}
+export function linkInfo() { return room.host ? { ok: allP2P(), n: link.peers } : { ok: link.p2p, n: link.p2p ? 1 : 0 }; }
 async function guestConnect() {
   const base = `rooms/${room.id}/rtc/${uid}`;
   if (hostPeer) { try { hostPeer.pc.close(); } catch {} hostPeer = null; link.p2p = false; }
@@ -133,7 +150,7 @@ async function guestConnect() {
   wireChannel(u, onMsg); wireChannel(r, onMsg);
   const upd = () => { link.p2p = open(u) && open(r); };
   u.onopen = r.onopen = u.onclose = r.onclose = upd;
-  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') link.p2p = false; };
+  pc.onconnectionstatechange = () => { const st = pc.connectionState; if (st === 'failed' || st === 'closed' || st === 'disconnected') { link.p2p = false; if (st !== 'closed' && hostPeer && hostPeer.pc === pc) reconnectSoon(); } else if (st === 'connected') reTries = 0; };
   pc.onicecandidate = (e) => { if (e.candidate) push(ref(db, base + '/gi'), JSON.stringify(e.candidate)); };
   await remove(ref(db, base)); onDisconnect(ref(db, base)).remove();
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
@@ -179,8 +196,8 @@ function inFrom(u, d) {
 }
 export function hostListen(onInput, onAction) {
   onIn = onInput; onAct = onAction;
-  off(onChildAdded(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && s.key !== uid) hostAccept(s.key, v.offer).catch(e => console.warn('p2p host', e)); }));
-  off(onChildChanged(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && !v.answer && s.key !== uid) hostAccept(s.key, v.offer).catch(e => console.warn('p2p host', e)); }));
+  if (hostRtc !== room.id) off(onChildAdded(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && s.key !== uid) hostAccept(s.key, v.offer).catch(e => console.warn('p2p host', e)); }));
+  if (hostRtc !== room.id) off(onChildChanged(ref(db, `rooms/${room.id}/rtc`), (s) => { const v = s.val(); if (v && v.offer && !v.answer && s.key !== uid) hostAccept(s.key, v.offer).catch(e => console.warn('p2p host', e)); }));
   off(onValue(ref(db, `rooms/${room.id}/in`), (s) => { const v = s.val() || {}; for (const [u, d] of Object.entries(v)) if (u !== uid) inFrom(u, d); }));
   off(onChildAdded(ref(db, `rooms/${room.id}/act`), (s) => { const d = s.val(); remove(s.ref); if (d && d.uid && d.a) onAction(d.uid, d.a); }));
 }
@@ -201,7 +218,7 @@ export function clientListen(onSnap, onPong) {
   };
   onSnapCb = handle;
   off(onValue(ref(db, `rooms/${room.id}/snap`), (s) => handle(s.val())));
-  if (typeof RTCPeerConnection !== 'undefined') guestConnect().catch(e => console.warn('p2p 연결 실패 → Firebase 로 계속', e));
+  if (typeof RTCPeerConnection !== 'undefined' && !(hostPeer && open(hostPeer.u))) guestConnect().catch(e => console.warn('p2p 연결 실패 → Firebase 로 계속', e));
 }
 let lastInFb = 0, inSeq = Date.now();
 export function sendInput(d) {

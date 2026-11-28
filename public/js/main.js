@@ -585,7 +585,7 @@ async function openRivals() {
   $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>방식<b>${riv.size === 2 ? '2 : 2 · 듀오' : '1 : 1'} · 11 VS 11</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
   rivReset(); riv.t0 = Date.now(); $('rivAI').classList.remove('on');
   clearInterval(riv.tick); riv.tick = setInterval(() => {
-    if (riv.opp) return; const s = Math.floor((Date.now() - riv.t0) / 1000); $('rivT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (riv.opp) { if (NET && NET.room.id && !riv.starting) return; if (NET && NET.room.id) { const li = NET.linkInfo(); $('rivMsg').textContent = li.ok ? '상대를 찾았어요! 직접 연결(P2P) 성공 · 곧 시작해요' : '상대를 찾았어요! 연결 상태 확인 중'; } return; } const s = Math.floor((Date.now() - riv.t0) / 1000); $('rivT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     if (s >= (riv.size === 2 ? 20 : 15) && riv.lead && (riv.size === 1 || riv.duoReady)) { $('rivAI').classList.add('on'); $('rivAI').textContent = riv.size === 2 ? '파티원과 AI 라이벌 경기' : 'AI 라이벌과 바로 경기'; if (s === 15 || s === 20) $('rivMsg').textContent = '접속한 상대가 적어요 · 계속 찾거나 AI 라이벌과 경기할 수 있어요'; }
   }, 500);
   let N; try { N = await getNet(); } catch { $('rivMsg').textContent = '온라인 매칭에 연결하지 못했어요 · AI 라이벌과 경기할 수 있어요'; riv.size = 1; $('rivAI').classList.add('on'); return; }
@@ -630,6 +630,7 @@ function rivEnter(N) {
     const myT = mine.team ? 1 : 0, opps = ps.filter(([, p]) => (p.team ? 1 : 0) !== myT), mates = ps.filter(([u, p]) => u !== N.uid && (p.team ? 1 : 0) === myT);
     const full = opps.length >= size && mates.length >= size - 1;
     if (size === 2) $('rivMsg').textContent = riv.opp ? $('rivMsg').textContent : mates.length ? '파티원과 함께 상대 듀오를 찾는 중' : '파티원이 들어오는 중';
+    if (ps.length >= 2 && r.state === 'wait') N.prewarm();
     if (opps.length && !riv.opp && r.state === 'wait' && (full || size === 1)) {
       const opp = opps[0]; riv.opp = opp; clearInterval(riv.scan); const o = opp[1];
       riv.oppInfo = { name: dispClub(o.club && o.club.name, o.name), logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
@@ -663,7 +664,9 @@ async function rivStart(N, ai) {
 }
 async function netStart(lineup, half, alive, humans) {
   const p2pFirst = humans >= 2 && humans <= 4;
-  if (!p2pFirst || !alive) { await NET.startMatch(lineup, alive ? { net: 'server', half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half }); return; }
+  if (p2pFirst) { NET.prewarm(); for (let i = 0; i < 15 && !NET.linkInfo().ok; i++) await new Promise(r => setTimeout(r, 200)); }
+  const direct = p2pFirst && NET.linkInfo().ok;
+  if (!direct) { await NET.startMatch(lineup, alive ? { net: 'server', half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half }); return; }
   await NET.startMatch(lineup, { net: 'p2p', half });
   const id = NET.room.id;
   setTimeout(async () => {
@@ -815,6 +818,7 @@ function seatHumans(kind, list) {
   return seat;
 }
 let lastRooms = [], rmFilter = 'all';
+setInterval(() => { if (!NET || !NET.room.id || !$('waitView').classList.contains('on')) return; const r = NET.room.data; if (!r || Object.keys(r.players || {}).length < 2) { $('wtNet').textContent = ''; return; } const li = NET.linkInfo(); $('wtNet').textContent = li.ok ? '직접 연결(P2P) 됨 · 지연 적음' : '직접 연결 확인 중 · 안 되면 경기 서버 사용'; $('wtNet').className = li.ok ? 'ok' : ''; }, 1000);
 function drawRooms() {
   const e = (v) => String(v == null ? '' : v).replace(/[<&"]/g, '');
   const full = (r) => r.n >= kindMax(r.kind);
@@ -906,6 +910,7 @@ function enterWait() {
     if (!r) { leaveMatch(lastRoomState === 'play' ? '방장이 나가서 경기가 끝났어요 (기권승)' : '방이 닫혔어요'); return; }
     const ps = Object.entries(r.players || {}).sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0));
     drawLineup(r, ps, NET.uid); drawOpts(r);
+    if (ps.length >= 2 && r.state === 'wait') NET.prewarm();
     const cnt = [ps.filter(([, p]) => !p.team).length, ps.filter(([, p]) => p.team).length], cap = kindSlots(r.kind).length;
     const okStart = r.kind === '1v1' ? cnt[0] === 1 && cnt[1] === 1 : ps.length >= 1 && cnt[0] <= cap && cnt[1] <= cap;
     const meP = (r.players || {})[NET.uid]; $('wtGK').classList.toggle('on', !!(meP && meP.pos === 'GK')); $('wtGK').textContent = meP && meP.pos === 'GK' ? '골키퍼 그만하기' : '골키퍼 하기';
