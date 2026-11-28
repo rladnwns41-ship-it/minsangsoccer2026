@@ -78,7 +78,21 @@ export function startMatch(lineup) { return update(ref(db, `rooms/${room.id}`), 
 export function backToWait() { return update(ref(db, `rooms/${room.id}`), { state: 'wait' }); }
 
 // ───────── P2P (WebRTC) ─────────
-const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+// 서로 다른 와이파이: 대부분은 STUN(공유기 바깥 주소 알아내기)만으로 직접 연결됨.
+// 휴대폰 데이터(LTE·5G)나 일부 공유기처럼 직접 연결을 막는 망은 TURN(중계 서버)이 있어야 P2P 가 됨 → 아래 키가 있으면 자동으로 씀.
+// Metered Open Relay 무료(월 20GB, 이 게임은 한 판에 수십 MB 정도): https://www.metered.ca/tools/openrelay/ 에서 가입 → 앱 이름·API 키
+const TURN = { app: '', key: '' }; // 예: { app: 'stadiumfc', key: 'xxxxxxxx' }
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+let iceCache = null;
+async function iceConfig() {
+  if (iceCache) return iceCache;
+  let servers = STUN;
+  if (TURN.app && TURN.key) {
+    try { const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(TURN.key)}`); if (r.ok) { const t = await r.json(); if (Array.isArray(t) && t.length) servers = STUN.concat(t); } } catch (e) { console.warn('TURN 정보 못 받음 → STUN 만', e); }
+  }
+  iceCache = { iceServers: servers, iceCandidatePoolSize: 4 };
+  return iceCache;
+}
 const peers = {};            // 방장: 참가자 uid → { pc, u(빠른 채널), r(확실한 채널) }
 let hostPeer = null;         // 참가자: 방장과의 연결
 let onIn = null, onAct = null, onSnapCb = null, onPongCb = null;
@@ -94,7 +108,7 @@ function wireChannel(ch, onMsg) { ch.onmessage = (e) => { let d; try { d = JSON.
 async function guestConnect() {
   const base = `rooms/${room.id}/rtc/${uid}`;
   if (hostPeer) { try { hostPeer.pc.close(); } catch {} hostPeer = null; link.p2p = false; }
-  const pc = new RTCPeerConnection(ICE);
+  const pc = new RTCPeerConnection(await iceConfig());
   const u = pc.createDataChannel('u', { ordered: false, maxRetransmits: 0 }); // 위치·스냅샷: 늦게 온 건 버림 (최신만 중요)
   const r = pc.createDataChannel('r', { ordered: true });                      // 킥·태클 같은 동작: 반드시 도착
   hostPeer = { pc, u, r };
@@ -115,7 +129,7 @@ async function hostAccept(guest, offerStr) {
   if (peers[guest] && peers[guest].offer === offerStr) return; // 같은 요청(ICE 추가로 변경 알림만 온 것)
   if (peers[guest]) { try { peers[guest].pc.close(); } catch {} }
   const base = `rooms/${room.id}/rtc/${guest}`;
-  const pc = new RTCPeerConnection(ICE); const P = { pc, u: null, r: null, offer: offerStr }; peers[guest] = P;
+  const P = { pc: null, u: null, r: null, offer: offerStr }; peers[guest] = P; const pc = new RTCPeerConnection(await iceConfig()); P.pc = pc;
   pc.ondatachannel = (e) => {
     const ch = e.channel; P[ch.label] = ch;
     wireChannel(ch, (d) => { if (d.t === 'ping') { try { ch.send(JSON.stringify({ t: 'pong', c: d.c })); } catch {} } else if (d.t === 'in') inFrom(guest, d.d); else if (d.t === 'act' && onAct) onAct(guest, d.a); });
