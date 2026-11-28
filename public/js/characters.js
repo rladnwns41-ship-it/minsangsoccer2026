@@ -36,9 +36,10 @@ export async function loadCharacterAssets(onProgress) {
     if (o.isMesh && o.name === 'Ch38_Body') { o.geometry.computeBoundingBox(); backRect = o.geometry.boundingBox.clone(); }
   });
   analyseClips(gltf);
-  if (info.walk && info.walk.speed < 0.2) info.walk = Object.assign({}, info.walk, { speed: 0.95, fwd: 1, side: 0 });
+  if (info.walk && info.walk.speed < 0.2) info.walk = Object.assign({}, info.walk, { speed: 1.35, fwd: 1, side: 0 });
+  for (const [n, sd] of [['walkL', 1], ['walkR', -1]]) if (info[n] && info[n].speed < 0.2) info[n] = Object.assign({}, info[n], { speed: 1.05, fwd: 0, side: sd });
   if (info.sprint && info.sprint.speed < 0.5) info.sprint = Object.assign({}, info.sprint, { speed: Math.max(7, ((info.run && info.run.speed) || 6) * 1.2), fwd: 1, side: 0 });
-  if (info.walkBack && info.walkBack.speed < 0.2) info.walkBack = Object.assign({}, info.walkBack, { speed: 0.85, fwd: -1, side: 0 });
+  if (info.walkBack && info.walkBack.speed < 0.2) info.walkBack = Object.assign({}, info.walkBack, { speed: 1.1, fwd: -1, side: 0 });
 }
 
 function reversedClip(name, src) {

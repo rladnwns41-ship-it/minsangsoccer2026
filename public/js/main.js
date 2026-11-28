@@ -594,8 +594,8 @@ function rivEnter(N) {
     if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } return; }
     const ps = Object.entries(r.players || {}), opp = ps.find(([u]) => u !== N.uid);
     if (opp && !riv.opp && r.state === 'wait') {
-      riv.opp = opp; clearInterval(riv.scan); const o = opp[1];
-      $('rivOp').innerHTML = rivSide(o.club && o.club.name, crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)), o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
+      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
+      $('rivOp').innerHTML = rivSide(o.club && o.club.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
       $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
       $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
       if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
@@ -624,19 +624,30 @@ $('rivX').addEventListener('click', () => { rivClose(true); showMenu(); });
 $('rivAI').addEventListener('click', () => {
   rivClose(true); riv.ai = true; riv.rp0 = UT.rivals().rp; UT.setMode('rivals');
   const d = UT.divOf(riv.rp0), lv = d.elite ? 12 : Math.round((10 - d.div) * 2 - 8), oi = Math.max(0, Math.min(OPP_CLUBS.length - 1, Math.floor((10 - (d.elite ? 0 : d.div)) / 3)));
+  riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) };
   startLocalTest('11', oppSquad(oi).map(c => aiBoost(c, lv)));
   myGoals = 0; rewarded = false; audio.start(); hideMenu();
 });
 function rivResult(sc, my) {
-  const win = sc[my] > sc[1 - my], draw = sc[my] === sc[1 - my], rp1 = UT.rivals().rp, d0 = UT.divOf(riv.rp0), d1 = UT.divOf(rp1), gain = rp1 - riv.rp0;
-  const h = $('rvrH'); h.textContent = win ? 'VICTORY' : draw ? 'DRAW' : 'DEFEAT'; h.className = win ? 'w' : draw ? 'd' : 'l';
-  $('rvrSc').textContent = `${sc[0]} : ${sc[1]}`;
+  const win = sc[my] > sc[1 - my], draw = sc[my] === sc[1 - my], rv = UT.rivals(), rp1 = rv.rp, d0 = UT.divOf(riv.rp0), d1 = UT.divOf(rp1), gain = rp1 - riv.rp0;
+  const el = $('rivRes'); el.classList.remove('w', 'l', 'd'); el.classList.add(win ? 'w' : draw ? 'd' : 'l');
+  $('rvrH').textContent = win ? 'VICTORY' : draw ? 'DRAW' : 'DEFEAT';
+  $('rvrSc').textContent = `${sc[my]} - ${sc[1 - my]}`;
+  const o = riv.oppInfo || { name: '상대 클럽', logo: crestSVG('#2a4bb0', '#fff', 'FC') };
+  $('rvrMe').innerHTML = `<img src="${myLogo()}" alt=""><b>${String(clubName()).replace(/</g, '')}</b>`;
+  $('rvrOp').innerHTML = `<img src="${o.logo}" alt=""><b>${String(o.name).replace(/</g, '')}</b>`;
   $('rvrBadge').innerHTML = d1.elite ? '<em>E</em>엘리트' : `<em>${d1.div}</em>디비전`;
-  const pct = (d) => d.elite ? 100 : d.stage / d.of * 100;
-  $('rvrBar').style.width = (d1.div === d0.div ? pct(d0) : 0) + '%'; $('rvrGain').style.cssText = 'left:0;width:0';
-  requestAnimationFrame(() => setTimeout(() => { $('rvrBar').style.width = pct(d1) + '%'; }, 120));
-  $('rvrPts').textContent = `${gain > 0 ? '+' : ''}${gain} 포인트 · 디비전 ${d1.name} ${d1.stage}/${d1.of}`;
-  $('rvrUp').textContent = d1.div < d0.div || (d1.elite && !d0.elite) ? `승급! 디비전 ${d1.name}` : d1.div > d0.div ? `강등 · 디비전 ${d1.name}` : win ? '좋아요! 계속 이겨서 승급하세요' : '';
+  $('rvrDivName').textContent = d1.elite ? '엘리트 디비전' : `디비전 ${d1.name}`;
+  $('rvrPts').textContent = `${gain > 0 ? '+' : ''}${gain} 포인트`;
+  const N = d1.of, same = d1.div === d0.div, from = same ? d0.stage : gain > 0 ? 0 : N, to = d1.stage;
+  $('rvrPips').innerHTML = Array.from({ length: N }, (_, i) => `<i class="${i < Math.min(from, to) ? 'on' : ''}" data-i="${i}"></i>`).join('');
+  const pips = [...$('rvrPips').children];
+  if (to > from) for (let i = from; i < to; i++) setTimeout(() => pips[i] && pips[i].classList.add('new'), 500 + (i - from) * 180);
+  else if (to < from) for (let i = to; i < from; i++) setTimeout(() => pips[i] && pips[i].classList.add('lost'), 500 + (from - 1 - i) * 180);
+  $('rvrNext').textContent = d1.elite ? '최고 디비전이에요' : `승급까지 ${N - d1.stage}포인트`;
+  $('rvrWeek').textContent = rv.wm >= 3 ? '이번 주 보상 받을 수 있어요' : `주간 보상까지 ${3 - rv.wm}경기`;
+  const up = d1.div < d0.div || (d1.elite && !d0.elite), down = d1.div > d0.div && !d1.elite;
+  const u = $('rvrUp'); u.className = 'rvr-up' + (down ? ' down' : ''); u.textContent = up ? `승급! 디비전 ${d1.name}에 올라갔어요` : down ? `강등 · 디비전 ${d1.name}` : '';
   ov('rivRes', true);
 }
 $('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch(); });
@@ -883,9 +894,15 @@ function startOnline(tp) {
       myIdx = view.humanIndex(myId);
       if (myIdx >= 0) {
         const sp = view.players[myIdx];
-        if (!me || me.tp !== sp.tp || me.idx !== myIdx || (sp.slideT > 0 && !(localSlide.t > 0) && Math.hypot(me.x - sp.x, me.z - sp.z) > 3) || Math.hypot(me.x - sp.x, me.z - sp.z) > 6) {
+        if (!me || me.tp !== sp.tp || me.idx !== myIdx || Math.hypot(me.x - sp.x, me.z - sp.z) > 12) {
           if (!me || me.idx !== myIdx) input.yaw = sp.yaw;
           me = { idx: myIdx, x: sp.x, z: sp.z, vx: 0, vz: 0, yaw: input.yaw, pitch: input.pitch, stamina: sp.stamina, tp: sp.tp };
+          myHist.length = 0; myCorr.x = myCorr.z = 0;
+        } else {
+          const tAt = performance.now() - Math.min(400, rtt) - 8;
+          let h = null; for (let k = myHist.length - 1; k >= 0; k--) { if (myHist[k].t <= tAt) { h = myHist[k]; break; } }
+          if (h) { const ex = sp.x - h.x, ez = sp.z - h.z, e = Math.hypot(ex, ez), tol = sp.downT > 0 || sp.slideT > 0 ? 0.35 : 0.9;
+            if (e > tol) { const f = (e - tol * 0.5) / e; myCorr.x = ex * f; myCorr.z = ez * f; } }
         }
       }
       if (d.ev) for (const ev of d.ev) handleEvent(ev);
@@ -955,6 +972,7 @@ function pushOut(p, idx) {
   smooth.lines.forEach(l => push(l.x, l.z));
 }
 let localDive = { t: 0 };
+const myHist = [], myCorr = { x: 0, z: 0 };
 let localSlide = { t: 0 };
 function slideMove(p, dt) { localSlide.t -= dt; localSlide.age += dt; const k = 1 - 2.2 * dt; localSlide.vx *= k; localSlide.vz *= k; p.vx = localSlide.vx; p.vz = localSlide.vz; p.x += p.vx * dt; p.z += p.vz * dt; }
 function diveMove(p, dt) { localDive.t -= dt; const k = Math.exp(-dt * 2.6); localDive.vx *= k; localDive.vz *= k; p.x += localDive.vx * dt; p.z += localDive.vz * dt; }
@@ -1388,6 +1406,8 @@ function frame(now) {
     else if (localSlide.t > 0 && !(sp && sp.slideT <= 0 && localSlide.age > 0.35)) slideMove(me, dt);
     else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { localSlide.t = 0; stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
     else if (sp && sp.downT > 0) { const k = Math.exp(-dt * 3.2); me.vx *= k; me.vz *= k; me.x += me.vx * dt; me.z += me.vz * dt; }
+    if (myCorr.x || myCorr.z) { const k = 1 - Math.exp(-dt * 6); const cx = myCorr.x * k, cz = myCorr.z * k; me.x += cx; me.z += cz; myCorr.x -= cx; myCorr.z -= cz; for (const h of myHist) { h.x += cx; h.z += cz; } if (Math.hypot(myCorr.x, myCorr.z) < 0.01) myCorr.x = myCorr.z = 0; }
+    myHist.push({ t: performance.now(), x: me.x, z: me.z }); if (myHist.length > 90) myHist.shift();
     tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
