@@ -37,6 +37,7 @@ export async function loadCharacterAssets(onProgress) {
   });
   analyseClips(gltf);
   if (info.walk && info.walk.speed < 0.2) info.walk = Object.assign({}, info.walk, { speed: 0.95, fwd: 1, side: 0 });
+  if (info.sprint && info.sprint.speed < 0.5) info.sprint = Object.assign({}, info.sprint, { speed: Math.max(7, ((info.run && info.run.speed) || 6) * 1.2), fwd: 1, side: 0 });
   if (info.walkBack && info.walkBack.speed < 0.2) info.walkBack = Object.assign({}, info.walkBack, { speed: 0.85, fwd: -1, side: 0 });
 }
 
@@ -281,7 +282,7 @@ export function createCharacter(opts) {
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
   for (const k of Object.keys(clips)) actions[k] = mixer.clipAction(clips[k]);
-  const loco = (opts.role === 'GK' ? [actions.gkIdle2 && Math.random() < 0.5 ? 'gkIdle2' : 'gkIdle', 'jog', 'run', 'jogBack', 'gkSide', actions.gkSideR ? 'gkSideR' : 'gkSide'] : [actions.idle2 && Math.random() < 0.5 ? 'idle2' : 'idle', 'jog', 'run', 'jogBack', 'strafeL', 'strafeR']).concat(['walk', 'walkBack', 'walkL', 'walkR'].map(n => actions[n] ? n : n === 'walk' ? 'jog' : n === 'walkBack' ? 'jogBack' : n === 'walkL' ? 'strafeL' : 'strafeR'));
+  const loco = (opts.role === 'GK' ? [actions.gkIdle2 && Math.random() < 0.5 ? 'gkIdle2' : 'gkIdle', 'jog', 'run', 'jogBack', 'gkSide', actions.gkSideR ? 'gkSideR' : 'gkSide'] : [actions.idle2 && Math.random() < 0.5 ? 'idle2' : 'idle', 'jog', actions.sprint ? 'sprint' : 'run', 'jogBack', 'strafeL', 'strafeR']).concat(['walk', 'walkBack', 'walkL', 'walkR'].map(n => actions[n] ? n : n === 'walk' ? 'jog' : n === 'walkBack' ? 'jogBack' : n === 'walkL' ? 'strafeL' : 'strafeR'));
   if (opts.role === 'GK') { loco[8] = 'gkSide'; loco[9] = actions.gkSideR ? 'gkSideR' : 'gkSide'; }
   for (const k of new Set(loco)) { const a = actions[k]; a.play(); a.setEffectiveWeight(0); a.time = Math.random() * a.getClip().duration; }
   actions[loco[0]].setEffectiveWeight(1);
@@ -411,7 +412,7 @@ export function updateCharacter(ch, st, dt, far) {
     else playOnce(ch, pick('gkCatch', 'gkCatch2', 'gkCatch3', 'gkCatch4'), { start: 0.2, hold: true });
   }
   if (st.celebrate > 0 && st.speed < 1.2 && !ch.celebOn) {
-    const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2'], nm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate']));
+    const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump'], nm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate']));
     const once = /^(slide|gkDive|bicycle)$/.test(nm);
     playOnce(ch, nm, { loop: !once, hold: once, full: true, start: once ? 0 : Math.random() * 2, fade: 0.35 }); ch.celebOn = true;
   }
@@ -497,10 +498,13 @@ export function updateCharacter(ch, st, dt, far) {
   if (st.shame) { ch.shameK = Math.min(1, (ch.shameK || 0) + adt * 2); const k = ch.shameK; rot(B.Neck, 0.3 * k, 0, 0); rot(B.Head, 0.4 * k, 0, 0); rot(B.Spine2, 0.12 * k, 0, 0); } else ch.shameK = 0;
   { const lt = st.slideT > 0 ? 1 : 0; ch.lungeA = (ch.lungeA || 0) + (lt * (ch.lungeK || 1) - (ch.lungeA || 0)) * (1 - Math.exp(-adt * (lt ? 14 : 6)));
     if (ch.lungeA > 0.01) { const k = ch.lungeA; rot(B.Spine, 0.22 * k, 0, 0); rot(B.Spine1, 0.16 * k, 0, 0); rot(B.LeftArm, 0, 0, 0.5 * k); rot(B.RightArm, 0, 0, -0.5 * k); } }
-  if (st.stagger > 0) { const t = 0.7 - st.stagger, k = Math.sin(Math.min(1, t / 0.7) * Math.PI) * (ch.stagSide || (ch.stagSide = Math.random() < 0.5 ? -1 : 1));
+  if (st.stagger > 0 && !(ch.pStag > 0) && !st.downT) { const nm = (ch.sS || 0) > 2.5 ? 'stumble' : 'hitReact'; if (clips[nm]) { playOnce(ch, nm, { full: true, speed: nm === 'stumble' ? 1.1 : 1.25, mirror: Math.random() < 0.5 }); ch.stagClip = true; } else ch.stagClip = false; }
+  if (st.miss > 0 && !(ch.pMiss > 0) && (ch.sS || 0) < 1.5 && clips.disappointed) { playOnce(ch, 'disappointed', { full: true, speed: 1.2, start: 0.2 }); ch.missClip = true; } else if (!(st.miss > 0)) ch.missClip = false;
+  ch.pStag = st.stagger; ch.pMiss = st.miss;
+  if (st.stagger > 0 && !ch.stagClip) { const t = 0.7 - st.stagger, k = Math.sin(Math.min(1, t / 0.7) * Math.PI) * (ch.stagSide || (ch.stagSide = Math.random() < 0.5 ? -1 : 1));
     rot(B.Spine, -0.12 * Math.abs(k), 0.25 * k, 0.12 * k); rot(B.Spine1, -0.08 * Math.abs(k), 0.18 * k, 0.08 * k); rot(B.Head, 0.1 * Math.abs(k), -0.2 * k, 0);
     rot(B.LeftArm, 0, 0, 0.9 * Math.abs(k)); rot(B.RightArm, 0, 0, -0.9 * Math.abs(k)); } else ch.stagSide = 0;
-  if (st.miss > 0) { const k = Math.min(1, (2.2 - st.miss) * 4, st.miss * 2.5);
+  if (st.miss > 0 && !ch.missClip) { const k = Math.min(1, (2.2 - st.miss) * 4, st.miss * 2.5);
     rot(B.RightArm, 0, 0.9 * k, -2.1 * k); rot(B.LeftArm, 0, -0.9 * k, 2.1 * k); rot(B.RightForeArm, 1.35 * k, 0, -2.0 * k); rot(B.LeftForeArm, 1.35 * k, 0, 2.0 * k); rot(B.Head, -0.25 * k, 0, 0); rot(B.Spine1, -0.08 * k, 0, 0); }
   if (st.shield) { ch.shK = (ch.shK || 0) + (st.shield - (ch.shK || 0)) * (1 - Math.exp(-adt * 8)); const k = ch.shK;
     if (Math.abs(k) > 0.02) { if (k > 0) rot(B.LeftArm, 0, -0.3 * k, 0.75 * k); else rot(B.RightArm, 0, 0.3 * k, 0.75 * k); rot(B.Spine1, 0, 0, -0.1 * k); } } else ch.shK = 0;
