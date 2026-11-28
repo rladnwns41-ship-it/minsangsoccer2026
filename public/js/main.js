@@ -15,6 +15,7 @@ import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, 
 import { Audio } from './audio.js';
 import { career, crestSVG, cardHTML, loadLogo, SHEET_TIERS, ovrOf, STAT_KEYS, STAT_LABEL, STAT_KO, MAX_LV, LV_BONUS, SLOT_POS, ME_SLOT, OPP_CLUBS, DIFF_NAMES, oppSquad, oppLogo, myLogo, tierOf } from './career.js';
 import { initHub } from './hub.js';
+import * as UT from './ut.js';
 
 {
 const $ = (id) => document.getElementById(id);
@@ -424,7 +425,7 @@ hub = initHub({
   name: () => settings.name || '선수',
   live: () => inMatch(),
   resume: () => { audio.start(); hideMenu(); },
-  play: () => { audio.start(); if (inMatch()) { hideMenu(); return; } openRooms(); },
+  play: (m) => { audio.start(); if (inMatch()) { hideMenu(); return; } if (m === 'rivals') openRivals(); else openRooms(); },
   train: () => { audio.start(); startLocalTest('train'); requestLock(); },
   onPlayer: () => renderCareer(),
   changed: () => renderCareer(),
@@ -501,13 +502,13 @@ function showMenu() {
 }
 function requestLock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
 
-function startLocalTest(kind = '11') {
-  sim = new Sim({ halfSeconds: settings.half, seed: 7, mode: kind, squads: [career.simSquad(settings.name), oppSquad(1)] });
+function startLocalTest(kind = '11', oppSq) {
+  sim = new Sim({ halfSeconds: riv.ai ? 240 : settings.half, seed: riv.ai ? (Math.random() * 1e9) | 0 : 7, mode: kind, squads: [career.simSquad(settings.name), oppSq || oppSquad(1)] });
   turfDmg.reset(); view = sim; mode = 'solo'; myId = 'local'; soloKind = kind;
   myIdx = sim.addHuman(myId, 0, SMS(settings.name), career.stats()); rebuildNames();
   const p = sim.players[myIdx]; input.yaw = p.yaw; input.pitch = -0.12; $('menu').style.display = 'none';
 }
-function inMatch() { return (mode === 'solo' && hosting) || mode === 'online'; }
+function inMatch() { return (mode === 'solo' && (hosting || riv.ai)) || mode === 'online'; }
 const SMS = (n) => { n = String(n || '선수').trim().replace(/\s*신민성$/, '') || '선수'; return /심민성$/.test(n) ? n : n + ' 심민성'; };
 let NET = null, hosting = false, roomUnsub = null, roomsUnsub = null, pubAcc = 0, hostEvents = [], lastRoomState = '';
 async function getNet() { if (!NET) NET = await import('./net.js'); return NET; }
@@ -547,6 +548,99 @@ async function openRooms() {
     lastRooms = list; drawRooms();
   });
 }
+const riv = { on: false, t0: 0, tick: null, scan: null, starting: false, opp: null, rp0: 0, ai: false };
+function rivEntry() {
+  const nm = SMS(settings.name), d = UT.divOf(UT.rivals().rp);
+  return { ...myEntry(), div: d.div, ovr: career.teamOvr(nm), sq: career.squadCards(nm).map(c => ({ name: c.name, pos: c.pos, stats: c.stats, ovr: c.ovr })) };
+}
+const rivSide = (club, logo, div, ovr, who) => `<img src="${logo}" alt=""><b>${String(club || '클럽').replace(/</g, '')}</b><span class="sub">${String(who || '').replace(/</g, '')}</span><div class="chips"><span>디비전<em>${div === 0 ? 'E' : div}</em></span><span>팀 OVR<em>${ovr}</em></span></div>`;
+function rivReset(msg) {
+  riv.opp = null; riv.starting = false; $('rivRing').classList.remove('vs'); $('rivOp').classList.remove('found');
+  $('rivOp').innerHTML = '<div class="riv-q">?</div><b>상대 검색 중</b>'; $('rivMsg').textContent = msg || '비슷한 디비전의 상대를 찾는 중';
+}
+async function openRivals() {
+  if (riv.on) return; riv.on = true; riv.ai = false; ov('rivView', true); warmServer();
+  const rv = UT.rivals(), d = UT.divOf(rv.rp), nm = SMS(settings.name);
+  $('rivMe').innerHTML = rivSide(clubName(), myLogo(), d.div, career.teamOvr(nm), `감독 ${nm}`);
+  $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>디비전 ${d.name}<b>${d.stage}/${d.of} 포인트</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
+  rivReset(); riv.t0 = Date.now(); $('rivAI').classList.remove('on');
+  clearInterval(riv.tick); riv.tick = setInterval(() => {
+    if (riv.opp) return; const s = Math.floor((Date.now() - riv.t0) / 1000); $('rivT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    if (s >= 15) { $('rivAI').classList.add('on'); if (s === 15) $('rivMsg').textContent = '접속한 상대가 적어요 · 계속 찾거나 AI 라이벌과 경기할 수 있어요'; }
+  }, 500);
+  let N; try { N = await getNet(); } catch { $('rivMsg').textContent = '온라인 매칭에 연결하지 못했어요 · AI 라이벌과 경기할 수 있어요'; $('rivAI').classList.add('on'); return; }
+  await rivSearch(N);
+}
+async function rivSearch(N) {
+  if (!riv.on) return;
+  try {
+    const open = await N.findRanked(N.room.id);
+    if (!riv.on) return;
+    if (open.length) { await N.joinRoom(open[0].id, rivEntry()); rivEnter(N); return; }
+    await N.createRoom('RANKED', '11', rivEntry());
+    await N.markRanked({ div: UT.divOf(UT.rivals().rp).div, opts: { half: 240, sqH: 'p:' + N.uid, sqA: 'auto' } });
+    rivEnter(N);
+    clearInterval(riv.scan); riv.scan = setInterval(async () => {
+      if (!riv.on || riv.opp || !N.room.host) return;
+      const o = await N.findRanked(N.room.id).catch(() => []);
+      if (o.length && o[0].id < N.room.id && riv.on && !riv.opp) { clearInterval(riv.scan); if (roomUnsub) { roomUnsub(); roomUnsub = null; } await N.leaveRoom(); await N.joinRoom(o[0].id, rivEntry()); rivEnter(N); }
+    }, 3000);
+  } catch (e) { $('rivMsg').textContent = '매칭 서버에 연결하지 못했어요 (' + (e.code || e.message) + ')'; $('rivAI').classList.add('on'); }
+}
+function rivEnter(N) {
+  lastRoomState = 'wait';
+  if (roomUnsub) roomUnsub();
+  roomUnsub = N.watchRoom((r) => {
+    if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } return; }
+    const ps = Object.entries(r.players || {}), opp = ps.find(([u]) => u !== N.uid);
+    if (opp && !riv.opp && r.state === 'wait') {
+      riv.opp = opp; clearInterval(riv.scan); const o = opp[1];
+      $('rivOp').innerHTML = rivSide(o.club && o.club.name, crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)), o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
+      $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
+      $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
+      if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
+    } else if (!opp && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
+    if (r.state === 'play' && lastRoomState !== 'play') {
+      lastRoomState = 'play'; riv.rp0 = UT.rivals().rp; UT.setMode('rivals'); rivClose(false);
+      if (r.net === 'server') startServerMatch(r); else if (N.room.host) startHostMatch(r); else startClientMatch(r);
+    }
+    if (N.room.host && hosting && r.state === 'play') syncRemoteHumans(r);
+  });
+}
+async function rivStart(N) {
+  const r = N.room.data; if (!r || !riv.opp || r.state !== 'wait') { riv.starting = false; return; }
+  const guest = Object.keys(r.players || {}).find(u => u !== N.uid); if (!guest) { riv.starting = false; return; }
+  const opts = { half: 240, sqH: 'p:' + N.uid, sqA: 'p:' + guest };
+  const r2 = { ...r, opts, players: Object.fromEntries(Object.entries(r.players).map(([u, p]) => [u, { ...p, team: u === N.uid ? 0 : 1, pos: null }])) };
+  const alive = await serverAlive();
+  await N.markRanked({ opts, players: r2.players });
+  await N.startMatch(buildLineup(r2), alive ? { net: 'server', half: 240, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half: 240 });
+}
+function rivClose(leave) {
+  riv.on = false; clearInterval(riv.tick); clearInterval(riv.scan); ov('rivView', false);
+  if (leave) { if (roomUnsub) { roomUnsub(); roomUnsub = null; } if (NET) NET.leaveRoom().catch(() => {}); }
+}
+$('rivX').addEventListener('click', () => { rivClose(true); showMenu(); });
+$('rivAI').addEventListener('click', () => {
+  rivClose(true); riv.ai = true; riv.rp0 = UT.rivals().rp; UT.setMode('rivals');
+  const d = UT.divOf(riv.rp0), lv = d.elite ? 12 : Math.round((10 - d.div) * 2 - 8), oi = Math.max(0, Math.min(OPP_CLUBS.length - 1, Math.floor((10 - (d.elite ? 0 : d.div)) / 3)));
+  startLocalTest('11', oppSquad(oi).map(c => aiBoost(c, lv)));
+  myGoals = 0; rewarded = false; audio.start(); hideMenu();
+});
+function rivResult(sc, my) {
+  const win = sc[my] > sc[1 - my], draw = sc[my] === sc[1 - my], rp1 = UT.rivals().rp, d0 = UT.divOf(riv.rp0), d1 = UT.divOf(rp1), gain = rp1 - riv.rp0;
+  const h = $('rvrH'); h.textContent = win ? 'VICTORY' : draw ? 'DRAW' : 'DEFEAT'; h.className = win ? 'w' : draw ? 'd' : 'l';
+  $('rvrSc').textContent = `${sc[0]} : ${sc[1]}`;
+  $('rvrBadge').innerHTML = d1.elite ? '<em>E</em>엘리트' : `<em>${d1.div}</em>디비전`;
+  const pct = (d) => d.elite ? 100 : d.stage / d.of * 100;
+  $('rvrBar').style.width = (d1.div === d0.div ? pct(d0) : 0) + '%'; $('rvrGain').style.cssText = 'left:0;width:0';
+  requestAnimationFrame(() => setTimeout(() => { $('rvrBar').style.width = pct(d1) + '%'; }, 120));
+  $('rvrPts').textContent = `${gain > 0 ? '+' : ''}${gain} 포인트 · 디비전 ${d1.name} ${d1.stage}/${d1.of}`;
+  $('rvrUp').textContent = d1.div < d0.div || (d1.elite && !d0.elite) ? `승급! 디비전 ${d1.name}` : d1.div > d0.div ? `강등 · 디비전 ${d1.name}` : win ? '좋아요! 계속 이겨서 승급하세요' : '';
+  ov('rivRes', true);
+}
+$('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch(); });
+$('rvrAgain').addEventListener('click', async () => { ov('rivRes', false); await leaveMatch(); hideMenu(); hub.playMode('rivals'); });
 const KIND_LABEL = { '1v1': '1 VS 1', '3v3': '3 VS 3', '5v5': '5 VS 5', '7v7': '7 VS 7', '11': '11 VS 11' };
 const kindSlots = (kind) => kind === '1v1' ? [0, 9] : SMALL[kind] ? [0, ...FIELD_ORDER.slice(0, SMALL[kind] - 1)] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const kindMax = (kind) => kind === '1v1' ? 2 : kindSlots(kind).length * 2;
@@ -691,7 +785,7 @@ function roomOpts(r) {
   const o = (r && r.opts) || {}, ht = (((r && r.players) || {})[r && r.host] || {}).team ? 1 : 0;
   return { half: +o.half || settings.half, sqH: o.sqH ?? (ht === 0 ? 'my' : 'auto'), sqA: o.sqA ?? (ht === 1 ? 'my' : 'auto'), aiH: +o.aiH || 0, aiA: +o.aiA || 0 };
 }
-const squadPick = (v) => v === 'my' ? career.squadCards(settings.name) : oppSquad(v === 'auto' || v === undefined ? 1 : +v);
+const squadPick = (v, r) => typeof v === 'string' && v.startsWith('p:') ? ((((r && r.players) || {})[v.slice(2)] || {}).sq || oppSquad(1)) : v === 'my' ? career.squadCards(settings.name) : oppSquad(v === 'auto' || v === undefined ? 1 : +v);
 function aiBoost(c, d) { if (!d || !c || c.uid) return c; const st = {}; for (const k in c.stats) st[k] = Math.max(20, Math.min(99, Math.round(c.stats[k] + d))); return { ...c, stats: st, ovr: ovrOf(st, c.pos) }; }
 function buildLineup(r) {
   const ps = Object.entries(r.players || {}), kind = r.kind;
@@ -699,15 +793,15 @@ function buildLineup(r) {
   const hostP = (r.players || {})[r.host] || {}, awayCap = (away[0] || [])[1] || {};
   const hostTeam = hostP.team ? 1 : 0;
   const O = roomOpts(r), pickT = [O.sqH, O.sqA];
-  const squads = pickT.map(v => squadPick(v).map(c => ({ name: SMS(c.name), pos: c.pos, stats: c.stats, ovr: c.ovr })));
+  const squads = pickT.map(v => squadPick(v, r).map(c => ({ name: SMS(c.name), pos: c.pos, stats: c.stats, ovr: c.ovr })));
   const humans = [home, away];
   const teams = [0, 1].map(t => {
     const cards = squads[t].map(c => ({ ...c }));
     const seat = seatHumans(kind, humans[t]);
     for (const [k, [u, p]] of Object.entries(seat)) { const slot = +k; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; }
     for (let k = 0; k < cards.length; k++) cards[k] = aiBoost(cards[k], t ? O.aiA : O.aiH);
-    const pk = pickT[t], oc = pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
-    const club = pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
+    const pk = pickT[t], pp = typeof pk === 'string' && pk.startsWith('p:') ? (r.players || {})[pk.slice(2)] : null, oc = !pp && pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
+    const club = pp ? (pp.club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }) : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
     return { name: club.name, code: club.code, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });
   void awayCap;
@@ -830,7 +924,7 @@ addEventListener('keydown', (e) => {
   }
   if (e.code === 'Tab') { e.preventDefault(); showTags = true; }
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; if (myIdx >= 0) setFirstPerson(chars[myIdx], !thirdPerson); }
-  if (e.code === 'KeyR' && view.m.phase === 'fulltime' && (hosting || (serverMode && NET && NET.room.host)) && NET) { NET.backToWait(); leaveToWait(); }
+  if (e.code === 'KeyR' && view.m.phase === 'fulltime' && (hosting || (serverMode && NET && NET.room.host)) && NET && !(NET.room.data && NET.room.data.rk)) { NET.backToWait(); leaveToWait(); }
 });
 addEventListener('keyup', (e) => {
   if (keymap[e.code]) input[keymap[e.code]] = false;
@@ -1511,7 +1605,8 @@ function frame(now) {
   if (!rewarded && myIdx >= 0 && mode !== 'menu' && view.m.phase === 'fulltime') {
     rewarded = true; const my = view.players[myIdx].team, sc = view.m.score;
     const got = career.reward({ win: sc[my] > sc[1 - my], draw: sc[my] === sc[1 - my], goals: myGoals }); renderCareer();
-    setTimeout(() => showMsg(`+${got.toLocaleString()} 코인<small>로비의 '내 선수'에서 훈련·강화할 수 있어요</small>`, '', 5), 3500);
+    if (riv.rp0 !== null && (riv.ai || (NET && NET.room.data && NET.room.data.rk))) { const s2 = sc.slice(); setTimeout(() => { rivResult(s2, my); riv.rp0 = null; riv.ai = false; }, 2600); }
+    else setTimeout(() => showMsg(`+${got.toLocaleString()} 코인<small>로비의 '내 선수'에서 훈련·강화할 수 있어요</small>`, '', 5), 3500);
   }
   updateAimLine(now);
   updateHud(dt);

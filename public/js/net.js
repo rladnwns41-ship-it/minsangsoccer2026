@@ -23,7 +23,7 @@ export function watchRooms(cb) {
   return onValue(ref(db, 'rooms'), (snap) => {
     const v = snap.val() || {}, now = Date.now(), out = [];
     for (const [id, r] of Object.entries(v)) {
-      if (!r || !r.host) continue;
+      if (!r || !r.host || r.rk) continue;
       if (r.createdAt && now - r.createdAt > 3 * 3600 * 1000) continue;
       out.push({ id, name: r.name, hostName: r.hostName, kind: r.kind, state: r.state, n: r.players ? Object.keys(r.players).length : 0 });
     }
@@ -33,6 +33,17 @@ export function watchRooms(cb) {
 }
 
 export const room = { id: null, host: false, data: null };
+export async function findRanked(exceptId) {
+  const v = (await get(ref(db, 'rooms'))).val() || {}, now = Date.now(), out = [];
+  for (const [id, r] of Object.entries(v)) {
+    if (!r || !r.rk || r.state !== 'wait' || id === exceptId || !r.players || r.host === uid) continue;
+    if (Object.keys(r.players).length !== 1 || (r.createdAt && now - r.createdAt > 120000)) continue;
+    out.push({ id, at: r.createdAt || 0, div: r.div });
+  }
+  out.sort((a, b) => a.id < b.id ? -1 : 1);
+  return out;
+}
+export function markRanked(o) { if (room.id && room.host) return update(ref(db, `rooms/${room.id}`), { rk: 1, ...o }); return Promise.resolve(); }
 export async function createRoom(name, kind, me) {
   const r = push(ref(db, 'rooms'));
   await set(r, { name, kind, host: uid, hostName: me.name, state: 'wait', createdAt: serverTimestamp(), players: { [uid]: { ...me, team: 0, joinedAt: Date.now() } } });
