@@ -615,7 +615,8 @@ function rivEnter(N) {
     if (opp && !riv.opp && r.state === 'wait') {
       riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
       $('rivOp').innerHTML = rivSide(o.club && o.club.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
-      $('rivOp').classList.remove('search'); $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
+      $('rivOp').classList.remove('search'); $('rivOp').classList.add('found');
+      if (!(typeof o.logo === 'string' && o.logo.startsWith('data:image/'))) N.cloudLogo(opp[0]).then(l => { if (typeof l === 'string' && l.startsWith('data:image/') && riv.opp === opp) { riv.oppInfo.logo = l; const im = $('rivOp').querySelector('img'); if (im) im.src = l; } }).catch(() => {}); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
       $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
       if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
     } else if (!opp && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
@@ -673,7 +674,7 @@ $('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch()
 $('rvrAgain').addEventListener('click', async () => { ov('rivRes', false); await leaveMatch(); hideMenu(); hub.playMode('rivals'); });
 let cloudT = null;
 function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); $('tmCode').textContent = N.uid; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
-career.on('save', cloudPush); setTimeout(cloudPush, 3000);
+career.on('save', cloudPush); setTimeout(cloudPush, 3000); myLogoSmall();
 try { $('tmCode').textContent = localStorage.getItem('stadium-uid') || '-'; } catch {}
 $('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('계정 코드를 복사했어요', 'ok'); } catch { prompt('계정 코드', c); } });
 $('tmLoad').addEventListener('click', async () => {
@@ -740,7 +741,7 @@ function drawLineup(r, ps, myUid) {
       const ovrs = list.map(([, p]) => p.stats ? ovrOf(p.stats, 'CM') : 60);
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
       const first = list[0] && list[0][1], cl = oc ? { name: oc.name, code: oc.code } : (first && first.club) || {};
-      const crest = oc ? oppLogo(+pk) : mine ? myLogo() : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
+      const crest = oc ? oppLogo(+pk) : mine ? myLogo() : first && typeof first.logo === 'string' && first.logo.startsWith('data:image/') ? first.logo : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
       const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : oc ? oc.ovr + dAi : '-'}</b><div class="n"><b>${list.length || oc ? esc(cl.name || '클럽') : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
       const dots = kindSlots(r.kind).map(i => {
         const h = who[i], [x, y] = LXY[i];

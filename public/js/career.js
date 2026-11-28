@@ -219,10 +219,12 @@ export function oppLogo(diff) {
 let smallLogo = { src: null, url: null };
 export function myLogoSmall() {
   if (!C.club.logo) return null;
-  if (smallLogo.src === C.club.logo) return smallLogo.url;
-  smallLogo.src = C.club.logo; smallLogo.url = null;
-  const im = new Image(); im.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; cv.getContext('2d').drawImage(im, 0, 0, 96, 96); let u = cv.toDataURL('image/webp', 0.82); if (!u.startsWith('data:image/webp')) u = cv.toDataURL('image/png'); if (smallLogo.src === C.club.logo) smallLogo.url = u; }; im.src = C.club.logo;
-  return null;
+  if (smallLogo.src === C.club.logo && smallLogo.url) return smallLogo.url;
+  if (smallLogo.src !== C.club.logo) {
+    smallLogo.src = C.club.logo; smallLogo.url = null;
+    const im = new Image(); im.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; cv.getContext('2d').drawImage(im, 0, 0, 96, 96); let u = cv.toDataURL('image/webp', 0.82); if (!u.startsWith('data:image/webp')) u = cv.toDataURL('image/png'); if (smallLogo.src === C.club.logo) smallLogo.url = u; }; im.src = C.club.logo;
+  }
+  return C.club.logo.length < 120000 ? C.club.logo : null;
 }
 export function myLogo() {
   if (C.club.logo) return C.club.logo;
