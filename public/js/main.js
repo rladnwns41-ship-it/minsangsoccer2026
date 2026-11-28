@@ -13,7 +13,7 @@ import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistR
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, fpRad, kitTime } from './characters.js';
 import { Audio } from './audio.js';
-import { myLogoSmall } from './career.js';
+import { myLogoSmall, dispClub } from './career.js';
 import { career, crestSVG, cardHTML, loadLogo, SHEET_TIERS, ovrOf, STAT_KEYS, STAT_LABEL, STAT_KO, MAX_LV, LV_BONUS, SLOT_POS, ME_SLOT, OPP_CLUBS, DIFF_NAMES, oppSquad, oppLogo, myLogo, tierOf } from './career.js';
 import { initHub } from './hub.js';
 import * as UT from './ut.js';
@@ -406,7 +406,7 @@ let myStats = career.stats();
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const ov = (id, on) => $(id).classList.toggle('on', on);
 const fmt = (n) => n.toLocaleString();
-const clubName = () => career.data.club.name || '내 클럽';
+const clubName = () => dispClub(career.data.club.name, settings.name);
 function renderCareer() {
   const C = career.data, nm = settings.name || '선수';
   myStats = career.stats();
@@ -556,7 +556,7 @@ function startServerMatch(r) {
 function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
-  { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(C.club.name || '내 클럽').replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
+  { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(clubName()).replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
   $('rmName').value = $('rmName').value || `${settings.name || '선수'}의 방`;
   let N; try { N = await getNet(); } catch (e) { $('rmList').innerHTML = '<div class="rm-empty">인터넷 연결을 확인해 주세요</div>'; return; }
   if (roomsUnsub) roomsUnsub();
@@ -613,8 +613,8 @@ function rivEnter(N) {
     if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } return; }
     const ps = Object.entries(r.players || {}), opp = ps.find(([u]) => u !== N.uid);
     if (opp && !riv.opp && r.state === 'wait') {
-      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
-      $('rivOp').innerHTML = rivSide(o.club && o.club.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
+      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: dispClub(o.club && o.club.name, o.name), logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
+      $('rivOp').innerHTML = rivSide(riv.oppInfo.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
       $('rivOp').classList.remove('search'); $('rivOp').classList.add('found');
       if (!(typeof o.logo === 'string' && o.logo.startsWith('data:image/'))) N.cloudLogo(opp[0]).then(l => { if (typeof l === 'string' && l.startsWith('data:image/') && riv.opp === opp) { riv.oppInfo.logo = l; const im = $('rivOp').querySelector('img'); if (im) im.src = l; } }).catch(() => {}); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
       $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
@@ -742,7 +742,7 @@ function drawLineup(r, ps, myUid) {
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
       const first = list[0] && list[0][1], cl = oc ? { name: oc.name, code: oc.code } : (first && first.club) || {};
       const crest = oc ? oppLogo(+pk) : mine ? myLogo() : first && typeof first.logo === 'string' && first.logo.startsWith('data:image/') ? first.logo : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
-      const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : oc ? oc.ovr + dAi : '-'}</b><div class="n"><b>${list.length || oc ? esc(cl.name || '클럽') : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
+      const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : oc ? oc.ovr + dAi : '-'}</b><div class="n"><b>${list.length || oc ? esc(oc ? cl.name : dispClub(cl.name, first && first.name)) : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
       const dots = kindSlots(r.kind).map(i => {
         const h = who[i], [x, y] = LXY[i];
         const nm = h ? SMS(h[1].name) : sq ? SMS(sq[i].name) : '스쿼드 선수';
@@ -844,7 +844,7 @@ function buildLineup(r) {
     for (const [k, [u, p]] of Object.entries(seat)) { const slot = +k; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; }
     for (let k = 0; k < cards.length; k++) cards[k] = aiBoost(cards[k], t ? O.aiA : O.aiH);
     const pk = pickT[t], pp = typeof pk === 'string' && pk.startsWith('p:') ? (r.players || {})[pk.slice(2)] : null, oc = !pp && pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
-    const club = pp ? (pp.club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }) : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : ((humans[t][0] || [])[1] || {}).club || { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' };
+    const club = pp ? { name: dispClub(pp.club && pp.club.name, pp.name), code: (pp.club && pp.club.code) || (t ? 'AWY' : 'HOM') } : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : (() => { const h = (humans[t][0] || [])[1]; return h && h.club ? { name: dispClub(h.club.name, h.name), code: h.club.code || (t ? 'AWY' : 'HOM') } : { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }; })();
     return { name: club.name, code: club.code, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });
   void awayCap;
@@ -854,7 +854,7 @@ function lineupForView(lu) {
   const L = JSON.parse(lu);
   L.teams.forEach((t, i) => {
     const oi = OPP_CLUBS.findIndex(o => o.code === t.code && o.name === t.name);
-    const hp = Object.values(((NET && NET.room.data) || {}).players || {}).find(p => (p.team ? 1 : 0) === i && p.club && p.club.code === t.code && p.club.name === t.name && typeof p.logo === 'string' && p.logo.startsWith('data:image/'));
+    const hp = Object.values(((NET && NET.room.data) || {}).players || {}).find(p => (p.team ? 1 : 0) === i && p.club && p.club.code === t.code && typeof p.logo === 'string' && p.logo.startsWith('data:image/'));
     const mineT = NET && NET.uid ? t.cards.some(c => c && c.uid === NET.uid) : i === 0;
     t.logo = mineT ? myLogo() : hp ? hp.logo : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
     t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(SMS(settings.name)), pos: c.pos } : c);

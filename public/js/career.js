@@ -120,6 +120,7 @@ const SHEETS = {
 };
 export const sheetGroupOf = (lv) => { let g = 'bronze'; for (const [k, , from] of SHEET_TIERS) if (lv >= from) g = k; return g; };
 const sheetGroup = () => sheetGroupOf(C.level);
+export function dispClub(n, mgr) { n = String(n || '').trim(); return n && n !== '내 클럽' ? n : `${String(mgr || '').replace(/\s*심민성$/, '').trim() || 'MY'} FC`; }
 export const career = {
   get data() { return C; },
   persist() { save(); },

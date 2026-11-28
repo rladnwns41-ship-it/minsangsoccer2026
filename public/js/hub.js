@@ -1,3 +1,4 @@
+import { dispClub } from './career.js';
 import { career, cardHTML, myLogo, loadLogo, SLOT_POS, ME_SLOT, posGroup, tierOf, clubCrest, smName, STAT_KEYS, STAT_KO } from './career.js';
 import * as UT from './ut.js';
 import { IC } from './icons.js';
@@ -132,7 +133,7 @@ const PAGES = {
       <div class="sqm-l">
         <div class="sqm-top">
           <div class="g"><small>스쿼드</small><div class="abc"><button class="on">A</button><button disabled>B</button><button disabled>C</button></div></div>
-          <div class="g"><small>클럽</small><div class="dd"><img src="${myLogo()}" alt="">${esc(C.club.name || '내 클럽')}</div></div>
+          <div class="g"><small>클럽</small><div class="dd"><img src="${myLogo()}" alt="">${esc(dispClub(C.club.name, name()))}</div></div>
           <div class="g r"><small>클럽 선수 가치</small><b>${fmt(val)}</b></div>
           <div class="g r"><small>총 급여</small><b>${payT}<em class="cap"> / 250</em></b></div>
           <div class="g r"><small>팀 OVR</small><b>${career.teamOvr(nm)}</b></div>
@@ -233,7 +234,7 @@ const PAGES = {
   },
   team() {
     const C = career.data, nm = name(), rec = `<div><small>경기</small><b>${C.matches}</b></div><div><small>승리</small><b>${C.wins}</b></div><div><small>골</small><b>${C.goals}</b></div><div><small>승률</small><b>${C.matches ? Math.round(C.wins / C.matches * 100) : 0}%</b></div>`;
-    $('sqLogo').src = myLogo(); $('tmName').textContent = C.club.name || '내 클럽'; $('tmSub').textContent = `${C.club.code || 'MYC'} · 감독 ${smName(nm)} · 팀 OVR ${career.teamOvr(nm)}`;
+    $('sqLogo').src = myLogo(); $('tmName').textContent = dispClub(C.club.name, name()); $('tmSub').textContent = `${C.club.code || 'MYC'} · 감독 ${smName(nm)} · 팀 OVR ${career.teamOvr(nm)}`;
     for (const [id, v] of [['clubNameIn', C.club.name], ['clubCodeIn', C.club.code], ['tmMgr', nm]]) if (document.activeElement !== $(id)) $(id).value = v || '';
     $('tmRec').innerHTML = rec;
     $('tmRec2').innerHTML = rec + `<div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>최고 디비전</small><b>${UT.divOf(C.ut.rv.best).name}</b></div><div><small>시즌 레벨</small><b>${UT.seasonLv()}</b></div>`;
@@ -432,7 +433,7 @@ export function render() {
 function top() {
   const nb = $$('#fcBot button').find(b => b.dataset.p === page) || $$('#fcNav button').find(b => b.dataset.p === page); $('secName').textContent = nb ? (nb.textContent || nb.title) : '홈'; $('menu').dataset.pg = page;
   const C = career.data, d = UT.divOf(UT.rivals().rp);
-  $('clubLogo').src = myLogo(); $('clubName').textContent = C.club.name || '내 클럽'; $('clubOvr').textContent = `팀 OVR ${career.teamOvr(name())} · 케미 ${career.chem(name()).total}`;
+  $('clubLogo').src = myLogo(); $('clubName').textContent = dispClub(C.club.name, name()); $('clubOvr').textContent = `팀 OVR ${career.teamOvr(name())} · 케미 ${career.chem(name()).total}`;
   $('mypCoins').textContent = fmt(C.coins);
   $('topDiv').innerHTML = `<span class="dv" style="--dc:${DIV_COL(d)}">${d.elite ? 'ELITE' : 'DIV ' + d.div}</span>`;
   const n = UT.objClaimable(), sold = UT.transferList().filter(l => l.status === 'sold').length, mp = UT.myPacks().length;
