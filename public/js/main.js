@@ -750,15 +750,15 @@ function syncRemoteHumans(r) {
 }
 let startTeams = null; // 경기 시작 때 팀별 사람 수 (기권 판정용)
 function hostPublishTick(dt) {
-  pubAcc += dt; if (pubAcc < 1 / 15) return; pubAcc = 0;
+  pubAcc += dt; if (pubAcc < (NET.fastLink() ? 1 / 30 : 1 / 15)) return; pubAcc = 0; // P2P 면 초당 30번, Firebase 면 15번
   const list = Object.values((NET.room.data || {}).players || {}).map(p => ({ name: p.name, team: p.team ? 1 : 0 }));
   NET.hostPublish(sim.snapshot(), hostEvents.splice(0), list);
 }
 // ── 참가자: 방장 화면을 받아서 그림 ──
 function startClientMatch(r) {
-  const tp = { readyState: 1, send(str) { const d = JSON.parse(str); if (d.t === 'in') NET.sendInput(d); else if (d.t === 'act') NET.sendAction(d.a); }, close() {} };
+  const tp = { readyState: 1, send(str) { const d = JSON.parse(str); if (d.t === 'in') NET.sendInput(d); else if (d.t === 'act') NET.sendAction(d.a); else if (d.t === 'ping') NET.ping(d.c); }, close() {} };
   startOnline(tp); myId = NET.uid;
-  NET.clientListen((s, ev, list) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 's', s, ev, list }) }));
+  NET.clientListen((s, ev, list) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 's', s, ev, list }) }), (c) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 'pong', c }) })); // 핑은 P2P 연결일 때만 (Firebase 사용량 아낌)
   startBroadcast(lineupForView(r.lineup));
 }
 
@@ -1278,7 +1278,7 @@ function frame(now) {
     } else { lowFps = 0; goodFps = fps > (cap > 0 ? cap - 1.5 : 58) ? goodFps + 1 : 0; if (goodFps >= 4) { goodFps = 0; np = Math.min(q.pr, dynPR + 0.05); } } // 올릴 땐 2.4초 넉넉히 확인 후 → 해상도 바꿨다 되돌리는 끊김 방지
     if (Math.abs(np - dynPR) > 0.005) { dynPR = np; applyRes(); }
   }
-  fpsAcc += realDt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' FPS · ' + Math.round(dynPR * 100) + '%'; fpsAcc = 0; fpsN = 0; }
+  fpsAcc += realDt; fpsN++; if (fpsAcc > 0.5) { $('fps').textContent = Math.round(fpsN / fpsAcc) + ' FPS · ' + Math.round(dynPR * 100) + '%' + (NET && (mode === 'online' || hosting) ? (NET.fastLink() ? ` · P2P${mode === 'online' ? ' ' + Math.round(rtt) + 'ms' : ''}` : ' · 릴레이') : ''); fpsAcc = 0; fpsN = 0; }
 
   // 입력 → 내 선수 이동
   if (charge) charge.t += dt;
@@ -1305,7 +1305,7 @@ function frame(now) {
     tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
-    if (sendAcc > 1 / 15 && ws && ws.readyState === 1) { sendAcc = 0; ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: +me.vx.toFixed(2), vz: +me.vz.toFixed(2), yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: input.sprint, tp: me.tp })); }
+    if (sendAcc > (NET && NET.fastLink() ? 1 / 30 : 1 / 15) && ws && ws.readyState === 1) { sendAcc = 0; ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: +me.vx.toFixed(2), vz: +me.vz.toFixed(2), yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: input.sprint, tp: me.tp })); }
   } else if (mode === 'menu' && view === sim) {
     // 메뉴 뒤 배경: AI끼리 경기
     acc += dt; let n = 0; while (acc >= 1 / 60 && n < 3) { sim.step(1 / 60); acc -= 1 / 60; n++; sim.events.length = 0; }
