@@ -1233,6 +1233,8 @@ func (s *Sim) standTackle(p *Player) bool {
 		b.vz = (p.z-c.z)*2 + (s.rand()-0.5)*4
 		b.ctrl = -1
 		c.noCtrl = 0.6
+		c.vx *= 0.55
+		c.vz *= 0.55
 		b.lastTouch, b.lastTeam = p.i, p.team
 		s.emit(Ev{"type": "tackle", "p": p.i})
 	} else if r > 0.88 {
@@ -1903,10 +1905,11 @@ func (s *Sim) integrateBall(dt float64, simple bool) {
 		if b.vy < -1.2 {
 			s.emit(Ev{"type": "bounce", "v": -b.vy})
 			b.vy = -b.vy * 0.58
-			b.vx *= 0.82
-			b.vz *= 0.82
-			b.wx *= 0.5
-			b.wz *= 0.5
+			sx, sz := b.vx+b.wz*BALL_R, b.vz-b.wx*BALL_R
+			b.vx = (b.vx - sx*0.2) * 0.95
+			b.vz = (b.vz - sz*0.2) * 0.95
+			b.wx = b.wx*0.45 + b.vz/BALL_R*0.25
+			b.wz = b.wz*0.45 - b.vx/BALL_R*0.25
 		} else {
 			b.vy = 0
 		}

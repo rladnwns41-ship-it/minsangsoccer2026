@@ -372,8 +372,8 @@ export function updateCharacter(ch, st, dt, far) {
     let name = 'pass';
     if (ch.isGK && (kt === 5 || kt === 3) && !st.wasThrowIn) name = kt === 5 ? pick('gkThrow', 'gkRoll') : 'gkKick';
     else if (kt === 2 && st.penalty && clips.penalty) name = 'penalty';
-    else if (kt === 2 && (st.ballH || 0) > 1.15 && clips.bicycle && Math.random() < 0.6) name = 'bicycle';
-    else if (kt === 2 && (st.ballH || 0) > 0.75 && clips.volley) name = 'volley';
+    else if (kt === 2 && (st.ballH || 0) > 1.45 && clips.bicycle && Math.random() < 0.35) name = 'bicycle';
+    else if (kt === 2 && (st.ballH || 0) > 0.6) name = 'shot';
     else if (kt === 2) name = moving ? 'shotRun' : pick('shot', 'shot2', 'shot3');
     else if (kt === 3) name = moving ? 'shotRun' : 'pass';
     else if (kt === 4) name = moving ? 'headerIP' : pick('header', 'header2');
@@ -386,7 +386,10 @@ export function updateCharacter(ch, st, dt, far) {
     const h = st.ballH || 0, n = h > 1.05 ? pick('recvChest', 'recvChest2') : h > 0.4 && clips.recvKnee ? pick('recvKnee', 'recvKnee2') : 'receive';
     const i = info[n] || { contact: 0.4 }; playOnce(ch, n, { start: Math.max(0, i.contact - 0.22 - st.recvT), speed: n === 'receive' ? 1.15 : 1.25 });
   }
-  if (st.tackT !== undefined && st.tackT < 0.12 && !(L.tackT < 0.12)) { const n = Math.random() < 0.5 ? 'tackle2' : 'tackle3'; const i = info[n] || { contact: 0.4 }; playOnce(ch, n, { start: Math.max(0, i.contact - 0.3), speed: 1.2 }); }
+  if (st.tackT !== undefined && st.tackT < 0.12 && !(L.tackT < 0.12)) {
+    const lunge = st.slideT > 0, n = lunge ? 'shot2' : 'shot3', i = info[n] || { contact: 0.3 };
+    playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.22 : 0.18), (i.dur || 0.6) - 0.55)), speed: lunge ? 1.0 : 1.15, mirror: Math.random() < 0.5, full: true }); ch.lungeK = lunge ? 1 : 0.4;
+  }
   if (st.downT > 0 && !(L.downT > 0)) playOnce(ch, 'trip', { start: 0.15 });
   if (st.downT > 0 && ch.one && ch.one.name === 'trip' && ch.one.left < 0.3 && st.downT > 1.2) playOnce(ch, 'fallen', { loop: true, fade: 0.25 });
   if (st.downT > 0 && st.downT < 1.15 && ch.one && ch.one.name === 'fallen') playOnce(ch, 'standUp', { speed: Math.max(1, (info.standUp?.dur || 1.7) / 1.15), fade: 0.2 });
@@ -492,6 +495,15 @@ export function updateCharacter(ch, st, dt, far) {
   else if (!(st.protest > 0.5) && ch.one && ch.one.name === 'headShake') stopOnce(ch, 0.3);
   if (st.protest > 0.01) { const k = st.protest; rot(B.RightArm, 0, 0, -1.05 * k); rot(B.LeftArm, 0, 0, 1.05 * k); rot(B.RightForeArm, 0, 0, -0.55 * k); rot(B.LeftForeArm, 0, 0, 0.55 * k); rot(B.Head, 0.12 * k, 0, 0); }
   if (st.shame) { ch.shameK = Math.min(1, (ch.shameK || 0) + adt * 2); const k = ch.shameK; rot(B.Neck, 0.3 * k, 0, 0); rot(B.Head, 0.4 * k, 0, 0); rot(B.Spine2, 0.12 * k, 0, 0); } else ch.shameK = 0;
+  { const lt = st.slideT > 0 ? 1 : 0; ch.lungeA = (ch.lungeA || 0) + (lt * (ch.lungeK || 1) - (ch.lungeA || 0)) * (1 - Math.exp(-adt * (lt ? 14 : 6)));
+    if (ch.lungeA > 0.01) { const k = ch.lungeA; rot(B.Spine, 0.22 * k, 0, 0); rot(B.Spine1, 0.16 * k, 0, 0); rot(B.LeftArm, 0, 0, 0.5 * k); rot(B.RightArm, 0, 0, -0.5 * k); } }
+  if (st.stagger > 0) { const t = 0.7 - st.stagger, k = Math.sin(Math.min(1, t / 0.7) * Math.PI) * (ch.stagSide || (ch.stagSide = Math.random() < 0.5 ? -1 : 1));
+    rot(B.Spine, -0.12 * Math.abs(k), 0.25 * k, 0.12 * k); rot(B.Spine1, -0.08 * Math.abs(k), 0.18 * k, 0.08 * k); rot(B.Head, 0.1 * Math.abs(k), -0.2 * k, 0);
+    rot(B.LeftArm, 0, 0, 0.9 * Math.abs(k)); rot(B.RightArm, 0, 0, -0.9 * Math.abs(k)); } else ch.stagSide = 0;
+  if (st.miss > 0) { const k = Math.min(1, (2.2 - st.miss) * 4, st.miss * 2.5);
+    rot(B.RightArm, 0, 0.9 * k, -2.1 * k); rot(B.LeftArm, 0, -0.9 * k, 2.1 * k); rot(B.RightForeArm, 1.35 * k, 0, -2.0 * k); rot(B.LeftForeArm, 1.35 * k, 0, 2.0 * k); rot(B.Head, -0.25 * k, 0, 0); rot(B.Spine1, -0.08 * k, 0, 0); }
+  if (st.shield) { ch.shK = (ch.shK || 0) + (st.shield - (ch.shK || 0)) * (1 - Math.exp(-adt * 8)); const k = ch.shK;
+    if (Math.abs(k) > 0.02) { if (k > 0) rot(B.LeftArm, 0, -0.3 * k, 0.75 * k); else rot(B.RightArm, 0, 0.3 * k, 0.75 * k); rot(B.Spine1, 0, 0, -0.1 * k); } } else ch.shK = 0;
   if (st.point) rot(B.LeftArm, 0, 0, 1.3);
   if (st.flag) rot(B.RightArm, 0, 0, -2.1);
   if (st.call && !ch.one) rot(B.RightArm, 0, 0, -2.0);

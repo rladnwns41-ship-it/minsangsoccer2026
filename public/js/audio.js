@@ -60,6 +60,22 @@ export class Audio {
     const n = c.createBufferSource(); n.buffer = this.white; const hp = c.createBiquadFilter(); hp.type = 'bandpass'; hp.frequency.value = 1800; hp.Q.value = 0.7;
     const ng = c.createGain(); ng.gain.setValueAtTime(v * 0.5, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05); n.connect(hp); hp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.08);
   }
+  strike(power, dist) {
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, v = this.vol(dist) * (0.45 + power * 0.75);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(115, t0); o.frequency.exponentialRampToValueAtTime(38, t0 + 0.22);
+    const g = c.createGain(); g.gain.setValueAtTime(v * 1.1, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28); o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + 0.3);
+    const n = c.createBufferSource(); n.buffer = this.white; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 0.9;
+    const ng = c.createGain(); ng.gain.setValueAtTime(v * 0.9, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.035); n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.05);
+    const w = c.createBufferSource(); w.buffer = this.white; const lp = c.createBiquadFilter(); lp.type = 'bandpass'; lp.Q.value = 1.2; lp.frequency.setValueAtTime(900, t0 + 0.02); lp.frequency.exponentialRampToValueAtTime(260, t0 + 0.45);
+    const wg = c.createGain(); wg.gain.setValueAtTime(0.001, t0); wg.gain.exponentialRampToValueAtTime(v * 0.22 * power, t0 + 0.06); wg.gain.exponentialRampToValueAtTime(0.001, t0 + 0.5); w.connect(lp); lp.connect(wg); wg.connect(this.master); w.start(t0); w.stop(t0 + 0.55);
+  }
+  tackle(dist, hard) {
+    if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, v = this.vol(dist) * (hard ? 1 : 0.7);
+    const o = c.createOscillator(); o.frequency.setValueAtTime(90, t0); o.frequency.exponentialRampToValueAtTime(40, t0 + 0.15);
+    const g = c.createGain(); g.gain.setValueAtTime(v * 0.8, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18); o.connect(g); g.connect(this.master); o.start(t0); o.stop(t0 + 0.2);
+    const n = c.createBufferSource(); n.buffer = this.white; const bp = c.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 1400;
+    const ng = c.createGain(); ng.gain.setValueAtTime(v * 0.5, t0); ng.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22); n.connect(bp); bp.connect(ng); ng.connect(this.master); n.start(t0); n.stop(t0 + 0.25);
+  }
   thud(v, dist) { this.kick(Math.min(1, v / 12) * 0.4, dist); }
   post(dist) {
     if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, v = this.vol(dist);

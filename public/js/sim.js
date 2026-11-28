@@ -391,7 +391,7 @@ export class Sim {
     const b = this.ball; const c = b.ctrl >= 0 ? this.players[b.ctrl] : null;
     if (!c || c.team === p.team || len2(c.x - p.x, c.z - p.z) > 1.8) return false;
     const r = this.rand(); p.tackT = 0;
-    if (r < (p.human ? (p.stats ? statMods(p.stats).tackle : 0.5) : aiBrain(p).tackle)) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
+    if (r < (p.human ? (p.stats ? statMods(p.stats).tackle : 0.5) : aiBrain(p).tackle)) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; c.vx *= 0.55; c.vz *= 0.55; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
     else if (r > 0.88) this.foul(p, c, 0.25);
     p.noCtrl = 0.25;
     return true;
@@ -676,7 +676,7 @@ export class Sim {
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
     if (b.y < BALL_R) {
       b.y = BALL_R;
-      if (b.vy < -1.2) { this.emit({ type: 'bounce', v: -b.vy }); b.vy = -b.vy * 0.58; b.vx *= 0.82; b.vz *= 0.82; b.wx *= 0.5; b.wz *= 0.5; }
+      if (b.vy < -1.2) { this.emit({ type: 'bounce', v: -b.vy }); b.vy = -b.vy * 0.58; const sx = b.vx + b.wz * BALL_R, sz = b.vz - b.wx * BALL_R; b.vx = (b.vx - sx * 0.2) * 0.95; b.vz = (b.vz - sz * 0.2) * 0.95; b.wx = b.wx * 0.45 + b.vz / BALL_R * 0.25; b.wz = b.wz * 0.45 - b.vx / BALL_R * 0.25; }
       else b.vy = 0;
     }
     if (simple) return;

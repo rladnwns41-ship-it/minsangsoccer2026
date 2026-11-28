@@ -147,6 +147,24 @@ stadium.group.traverse(o => { if (!o.isMesh) return; o.geometry.computeBoundingB
   if (bb.max.y < 3.2 && bb.min.y < 0.5 && Math.abs(bb.max.x) > 50 && Math.abs(bb.max.x) < 57 && Math.max(Math.abs(bb.min.z), Math.abs(bb.max.z)) < 4.5) o.visible = false; });
 stadium.goals = [buildGoal(scene, -1, goalGltf), buildGoal(scene, 1, goalGltf)];
 const ballObj = buildBall(scene);
+const trail = (() => {
+  const N = 30, pos = new Float32Array(N * 3), al = new Float32Array(N), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aA', new THREE.BufferAttribute(al, 1));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH: { value: 800 } },
+    vertexShader: 'attribute float aA; varying float vA; uniform float uH; void main(){ vA = aA; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.0, 0.2 * (0.35 + 0.65 * aA) * projectionMatrix[1][1] * uH * 0.5 / max(0.1, -mv.z)); }',
+    fragmentShader: 'varying float vA; void main(){ vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard; gl_FragColor = vec4(vec3(1.0, 1.0, 0.96), vA * 0.28 * (1.0 - r)); }' });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 5; scene.add(pts);
+  const hist = [];
+  return { update(x, y, z, sp) {
+    const k = Math.min(1, Math.max(0, (sp - 15) / 12));
+    const last = hist[0];
+    if (k > 0) { if (last) { const n = 3; for (let i = 1; i <= n; i++) { const t = i / n; hist.unshift([last[0] + (x - last[0]) * t, last[1] + (y - last[1]) * t, last[2] + (z - last[2]) * t, k]); } } else hist.unshift([x, y, z, k]); }
+    else if (hist.length) hist.pop();
+    while (hist.length > N) hist.pop();
+    for (let i = 0; i < N; i++) { const h = hist[i]; if (h) { pos[i * 3] = h[0]; pos[i * 3 + 1] = h[1]; pos[i * 3 + 2] = h[2]; al[i] = h[3] * (1 - i / N); } else al[i] = 0; }
+    g.attributes.position.needsUpdate = true; g.attributes.aA.needsUpdate = true; m.uniforms.uH.value = renderer.domElement.height;
+  }, clear() { hist.length = 0; } };
+})();
 const blobs = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(0,0,0,0.55)'); r.addColorStop(0.5, 'rgba(0,0,0,0.3)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
@@ -952,7 +970,8 @@ function showMsg(html, cls = '', t = 2.5) { const m = $('msg'); m.innerHTML = ht
 function showPrompt(html, t = 0.2) { const p = $('prompt'); p.innerHTML = html; p.style.opacity = 1; promptT = t; }
 const teamShort = ['FCS', 'ATR'];
 const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-let lastPhase = '', lastMsg = '';
+let lastPhase = '', lastMsg = '', lastShot = null;
+const fx = { shake: 0, fov: 0, stop: 0, hit: 0 };
 
 function handleEvent(e) {
   const cam = camera.position;
@@ -960,7 +979,23 @@ function handleEvent(e) {
   const b = view.ball;
   switch (e.type) {
     case 'whistle': audio.whistle(e.n, e.strong); break;
-    case 'kick': audio.kick(e.power, dAt(e.x, e.z)); if (e.k === 'shot') audio.excite(0.55); break;
+    case 'kick': {
+      const pw = Math.min(1, e.power || 0.5);
+      if (e.k === 'shot' || e.k === 'header') { audio.strike(pw, dAt(e.x, e.z)); audio.excite(0.55); lastShot = { p: e.p, t: performance.now() };
+        if (e.p === myIdx && myIdx >= 0) { fx.shake = Math.max(fx.shake, 0.35 + pw * 0.7); fx.fov = Math.max(fx.fov, 2 + pw * 5); if (mode === 'solo' && pw > 0.55) fx.stop = 0.03 + pw * 0.05; } }
+      else { audio.kick(e.power, dAt(e.x, e.z)); if (e.p === myIdx && myIdx >= 0) fx.shake = Math.max(fx.shake, 0.15); }
+      break;
+    }
+    case 'tackle': {
+      const tk = view.players[e.p]; if (!tk) break;
+      audio.tackle(dAt(tk.x, tk.z), tk.slideT > 0);
+      let vic = -1, vd = 2.4; view.players.forEach((q, i) => { if (q.team === tk.team || q.gone || q.off) return; const d = Math.hypot(q.x - tk.x, q.z - tk.z); if (d < vd) { vd = d; vic = i; } });
+      if (vic >= 0 && chars[vic]) chars[vic].staggerT = 0.7;
+      if (e.p === myIdx && myIdx >= 0) { fx.shake = Math.max(fx.shake, 0.6); showPrompt('<b style="color:#d4ff00;letter-spacing:.1em">볼 탈취!</b>', 0.9); }
+      if (vic === myIdx && myIdx >= 0) { fx.shake = Math.max(fx.shake, 0.8); fx.hit = 1; }
+      break;
+    }
+    case 'out': if (lastShot && performance.now() - lastShot.t < 3500 && Math.abs(b.x) > PITCH.HL - 1 && chars[lastShot.p]) { chars[lastShot.p].missT = 2.2; audio.ooh(); lastShot = null; } break;
     case 'bounce': if (e.v > 3) audio.thud(e.v, dAt(b.x, b.z)); break;
     case 'block': audio.thud(e.v, dAt(b.x, b.z)); if (e.p >= 0 && chars[e.p] && view.players[e.p] && view.players[e.p].role === 'GK') chars[e.p].cue = 'gkBlock'; break;
     case 'post': audio.post(dAt(b.x, b.z)); audio.excite(0.9); break;
@@ -1170,7 +1205,8 @@ function frame(now) {
   renderer.info.reset(); frameNo++;
   camera.updateMatrixWorld(); _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); camFrustum.setFromProjectionMatrix(_pm);
   const realDt = Math.min(0.5, (now - last) / 1000);
-  const dt = Math.min(0.05, realDt); last = now;
+  let dt = Math.min(0.05, realDt); last = now;
+  if (fx.stop > 0) { fx.stop -= realDt; dt *= 0.12; }
   benchTick(realDt);
   perfAcc += realDt; perfN++;
   if (perfAcc > 0.6) {
@@ -1324,6 +1360,8 @@ function frame(now) {
       celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
       call: p.callT < 1.2 && !isMe, pitch: isMe ? input.pitch : 0,
       protest: replay.cam === 'card' && i === replay.cardP ? replay.protK : 0, shame: replay.cam === 'card' && i === replay.cardP && replay.dejected,
+      stagger: (ch.staggerT = Math.max(0, (ch.staggerT || 0) - cdt)), miss: (ch.missT = Math.max(0, (ch.missT || 0) - cdt)) * (sp < 2.5 ? 1 : 0),
+      shield: (() => { if (b.ctrl !== i) return 0; let best = 1.7, side = 0; view.players.forEach((q, j) => { if (q.team === p.team || q.gone || q.off) return; const os = smooth.players[j], dx = os.x - s.x, dz = os.z - s.z, d = Math.hypot(dx, dz); if (d < best) { best = d; side = Math.sign(Math.sin(s.yaw) * dz - Math.cos(s.yaw) * dx) || 1; } }); return side * Math.max(0, (1.7 - best) / 0.8); })(),
     }, cdt, far);
     if (isMe && !ch.firstPerson && !thirdPerson) setFirstPerson(ch, true);
     if (isMe && ch.firstPerson && thirdPerson) setFirstPerson(ch, false);
@@ -1356,6 +1394,7 @@ function frame(now) {
     }
     const bm = ballObj.mesh; const dx = s.x - bm.position.x, dz = s.z - bm.position.z, dy = s.y - bm.position.y;
     bm.position.set(s.x, s.y, s.z);
+    trail.update(s.x, s.y, s.z, holder >= 0 ? 0 : Math.hypot(b.vx, b.vy, b.vz));
     const dist = Math.hypot(dx, dz);
     if (dist > 1e-4 && dist < 3) { tmpV.set(dz, 0, -dx).normalize(); ballRot.setFromAxisAngle(tmpV, dist / BALL_R); bm.quaternion.premultiply(ballRot); }
     if (Math.abs(b.wy) > 0.5) { ballRot.setFromAxisAngle(tmpV.set(0, 1, 0), b.wy * dt); bm.quaternion.premultiply(ballRot); }
@@ -1440,6 +1479,7 @@ const history = [];
 const replay = { on: false, paused: false, cam: null, t: 0, scorer: -1, frames: null, dur: 0, view: null };
 const PF = ['x', 'z', 'vx', 'vz', 'yaw', 'slideT', 'downT', 'kickT', 'kickType', 'dive', 'diveSide', 'recvT', 'tackT', 'callT', 'gone', 'off', 'team', 'role', 'num', 'name', 'human', 'stamina', 'pitch', 'i'];
 let lastMyTp;
+const hitEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:27;opacity:0;box-shadow:inset 0 0 18vh 4vh rgba(200,0,0,.8)'; document.body.appendChild(d); return d; })();
 const cutEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:28;transition:opacity .35s'; document.body.appendChild(d); return d; })();
 function cutFade() { cutEl.style.transition = 'none'; cutEl.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { cutEl.style.transition = 'opacity .45s'; cutEl.style.opacity = '0'; })); }
 function recordHistory(now) {
@@ -1719,6 +1759,8 @@ function planReplay() {
 }
 
 function updateCamera(dt) {
+  fx.shake *= Math.exp(-dt * 7); fx.fov *= Math.exp(-dt * 6); if (fx.fov < 0.02) fx.fov = 0;
+  if (fx.hit > 0) { fx.hit = Math.max(0, fx.hit - dt * 2.5); hitEl.style.opacity = (fx.hit * 0.55).toFixed(3); }
   if (replay.cam && broadcastCam(dt)) return;
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   const me2 = myIdx >= 0 && mode !== 'menu' ? chars[myIdx] : null;
@@ -1761,6 +1803,8 @@ function updateCamera(dt) {
     camera.rotation.set(input.pitch, input.yaw + Math.PI, 0);
     const kick = view.players[myIdx].kickT < 0.15 ? (0.15 - view.players[myIdx].kickT) * 0.08 : 0;
     camera.rotation.x += kick;
+    if (fx.shake > 0.01) { const T = performance.now() / 1000, a = fx.shake * fx.shake * 0.012; camera.rotation.x += Math.sin(T * 61) * a; camera.rotation.y += Math.sin(T * 47 + 1.3) * a; camera.rotation.z += Math.sin(T * 37 + 2.1) * a * 0.6; }
+    { const base = camera.fov; if (fx.fov > 0 || fx.fovOn) { camera.fov = base + fx.fov; camera.updateProjectionMatrix(); camera.fov = base; fx.fovOn = fx.fov > 0; } }
   } else {
     menuT += dt;
     const b = smooth.ball;
