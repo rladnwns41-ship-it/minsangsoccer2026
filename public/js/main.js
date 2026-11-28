@@ -311,22 +311,22 @@ void main(){ vec2 d = vUv - 0.5; float r2 = dot(d, d);
     c = clamp((c + (n + so + e + w) * wg) / (1.0 + 4.0 * wg), 0.0, 1.0); }
   float L = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(L), c, 0.8);
-  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.12);
   c += vec3(-0.006, 0.0, 0.012) * (1.0 - L);
   c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.96), smoothstep(0.4, 1.0, L));
-  c *= 1.0 - r2 * 0.55;
+  c *= 1.0 - r2 * 0.32;
   if (uNight < 0.5) {
     float Ld = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(Ld), c, 1.14);
-    c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.14);
     c += vec3(-0.012, 0.004, 0.016) * (1.0 - smoothstep(0.0, 0.45, Ld));
     c *= mix(vec3(1.0), vec3(1.06, 1.02, 0.92), smoothstep(0.45, 1.0, Ld));
     c.g *= 1.0 + 0.04 * smoothstep(0.05, 0.35, c.g - max(c.r, c.b));
-    c *= 1.0 - r2 * 0.25;
+    c *= 1.0 - r2 * 0.1;
   }
   {
     vec2 o4 = uTexel * 4.0;
-    float Lc = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float Lc = dot(texture2D(tDiffuse, vUv).rgb, vec3(0.2126, 0.7152, 0.0722));
     float La = dot(texture2D(tDiffuse, vUv + vec2(o4.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(o4.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, o4.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, o4.y)).rgb, vec3(0.2126, 0.7152, 0.0722)) * 0.25;
     float dL = clamp((Lc - La) * 0.35, -0.05, 0.05) * smoothstep(0.03, 0.2, Lc) * (1.0 - smoothstep(0.75, 1.0, Lc));
     c = max(c + c / max(Lc, 1e-3) * dL, vec3(0.0));
