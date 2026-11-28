@@ -1,6 +1,3 @@
-// ───────── EA FC 얼티밋 팀 스타일 로비 (허브) ─────────
-// 홈 · 플레이 · 스쿼드 · 내 선수 · 이적시장 · 상점 · SBC · 목표 · 클럽 · 설정
-// 클릭은 전부 data-act 로 위임 (인라인 onclick 없음)
 import { career, cardHTML, myLogo, loadLogo, SLOT_POS, ME_SLOT, posGroup, tierOf, clubCrest, smName, STAT_KEYS, STAT_KO } from './career.js';
 import * as UT from './ut.js';
 import { IC } from './icons.js';
@@ -10,12 +7,12 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const fmt = (n) => Math.round(n || 0).toLocaleString();
 const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const coinI = '<i class="ci"></i>';
-const ICO = IC; // Lucide 무료 아이콘 (icons.js)
+const ICO = IC;
 const ART = (g, i = 0) => `assets/cards/${g}_${i}.webp`;
 const DIV_COL = (d) => d.elite ? '#d4ff00' : d.div <= 3 ? '#f6dd8a' : d.div <= 6 ? '#e4e9ee' : '#c9925a';
 
 let tfSync = () => {};
-let O = {}; // 콜백: name(), play(), live()
+let O = {};
 let page = 'home';
 const S = {
   play: { tab: 'foryou', ev: null, mode: 'rivals', oi: 0 },
@@ -27,8 +24,6 @@ const S = {
   club: { pos: 'all', q: 'all', sort: 'ovr', sel: null },
 };
 
-// ── 토스트 알림 ──
-// 알림: FC 온라인처럼 화면 위 가운데에 띠 형태로 내려옴 (아이콘 + 제목 + 내용 + 남은 시간 막대)
 const TOAST_IC = {
   ok: '<path d="M20 6 9 17l-5-5"/>',
   bad: '<path d="M12 8v5"/><path d="M12 16.5v.5"/><circle cx="12" cy="12" r="9"/>',
@@ -45,7 +40,6 @@ export function toast(msg, kind = '') {
   setTimeout(() => { t.classList.remove('in'); t.classList.add('out'); setTimeout(() => t.remove(), 350); }, 3200);
 }
 
-// ── 공통 조각 ──
 const name = () => O.name ? O.name() : '선수';
 const divBadge = (d, big) => `<div class="divb${big ? ' big' : ''}" style="--dc:${DIV_COL(d)}"><span>${d.elite ? 'ELITE' : 'DIV'}</span><b>${d.elite ? '★' : d.div}</b></div>`;
 const chemDia = (n) => `<span class="dia">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -57,7 +51,6 @@ const metaLine = (c) => c.me ? '대한민국 · 내 클럽' : `${UT.NATIONS[c.na
 const PACK_IMG = { bronze: 1, silver: 1, gold: 1, rare: 1, jumbo: 1, icon: 1, promo: 1 };
 const packArt = (id, big) => { const p = career.packs.find(x => x.id === id) || { name: id }; return PACK_IMG[id] ? `<div class="pk pkimg${big ? ' big' : ''}" title="${esc(p.name)}"><img src="assets/packs/${id}.webp" alt="${esc(p.name)}"><i class="pk-sh" style="--m:url('assets/packs/${id}.webp')"></i></div>` : `<div class="pk pk-${id}${big ? ' big' : ''}"><div class="pk-in"><span class="pk-fc">FC</span><b>${esc(p.name)}</b></div></div>`; };
 const ring = (k, label) => `<svg viewBox="0 0 100 100" class="rg"><circle cx="50" cy="50" r="42" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="8"/><circle cx="50" cy="50" r="42" fill="none" stroke="url(#rgG)" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(264 * Math.max(0.001, Math.min(1, k))).toFixed(1)} 264" transform="rotate(-90 50 50)"/><defs><linearGradient id="rgG"><stop offset="0" stop-color="#2aa6c8"/><stop offset="1" stop-color="#3fd9cf"/></linearGradient></defs><text x="50" y="58" text-anchor="middle" font-size="26" font-weight="800" fill="#fff" font-family="Noto Sans KR">${label}</text></svg>`;
-// 골 세리머니 (선수 모델에 들어 있는 동작으로 만듦) — 그림은 실제 선수 모델로 렌더한 assets/celeb/*.webp
 const CELEBS = [
   { id: 'auto', name: '자동 (랜덤)', sub: '골마다 다른 세리머니', desc: '골을 넣을 때마다 환호 동작이 랜덤한 박자로 나와요.' },
   { id: 'celebrate', name: '환호', sub: '손을 들고 기뻐하기', desc: '두 손을 머리 위로 올렸다 내리며 골을 기뻐해요.' },
@@ -71,7 +64,6 @@ const CELEBS = [
 const celebImg = (c) => `<img src="assets/celeb/${c.id}.webp" alt="${c.name}" loading="lazy">`;
 const rewardCard = (x) => Object.assign({ stats: { pac: 88, sho: 88, pas: 88, dri: 88, def: 88, phy: 88 }, special: true }, x.reward.card);
 const sbcIcon = (x) => x.reward.pack ? packArt(x.reward.pack) : x.reward.card ? cardHTML(rewardCard(x), { xs: true }) : `<div style="width:54px;height:54px;opacity:.45">${ICO.trophy}</div>`;
-// FC 온라인 목록용: 포지션 색 막대 + 글자, 등급 칩
 const POS_COL = { GK: '#f2b53a', DF: '#3d8bff', MF: '#2fcf5f', FW: '#ff4b4b' };
 const posCell = (pos) => `<span class="pc" style="--pc:${POS_COL[pos === 'GK' ? 'GK' : posGroup(pos)] || '#888'}">${esc(pos)}</span>`;
 const TIER_KO = { bronze: ['브론즈', '#b87333'], silver: ['실버', '#9aa3ad'], gold: ['골드', '#d4a72c'], totw: ['TOTW', '#e8c15a'], icon: ['스페셜', '#7d4dff'] };
@@ -82,9 +74,7 @@ const natOpts = () => Object.assign({ all: '전체 국적' }, Object.fromEntries
 const lgOpts = () => Object.assign({ all: '전체 리그' }, Object.fromEntries(Object.entries(UT.LEAGUES).map(([k, v]) => [k, v.n])));
 const head = (t, sub, right = '', tag = '', desc = '') => `<div class="ph"><div>${sub && sub !== t ? `<div class="ph-k">${sub}</div>` : ''}<h1>${t}</h1>${tag ? `<div class="tagl">${tag}</div>` : ''}${desc ? `<p class="desc">${desc}</p>` : ''}</div><div class="ph-r">${right}</div></div>`;
 
-// ═════════ 페이지 ═════════
 const PAGES = {
-  // FC 온라인 로비: 왼쪽 모드 목록 · 오른쪽 배너 · 오른쪽 아래 내 선수 (뒤는 3D 경기장)
   home() {
     const C = career.data, nm = name(), rv = UT.rivals(), d = UT.divOf(rv.rp), me = career.meCard(nm);
     const objN = UT.objClaimable(), open = UT.champsOpen(), evs = UT.EVENTS.filter(e => UT.evTime(e).live);
@@ -126,7 +116,6 @@ const PAGES = {
     return H + `<div class="pm"><div class="pm-main">${body}</div><aside class="pm-side">${objSide()}</aside></div>`;
   },
 
-  // FC 온라인 '스쿼드 관리' 화면 구성
   squad() {
     const nm = name(), sq = career.squadCards(nm), ch = career.chem(nm), st = S.squad, C = career.data;
     const XY = [[50, 88], [85, 68], [62, 72], [38, 72], [15, 68], [72, 46], [50, 54], [28, 46], [82, 22], [50, 15], [18, 22]];
@@ -256,7 +245,6 @@ const PAGES = {
   settings() { return null; },
 };
 
-// ── 플레이 메뉴 조각 (FC 26 For You / Online / Live Events) ──
 const row = (t, k, tiles, empty) => `<section class="prow"><div class="prow-h"><span class="ph-k">${k}</span><h2>${t}</h2></div><div class="prow-t">${tiles.length ? tiles.join('') : `<div class="empty">${empty || ''}</div>`}</div></section>`;
 const rstrip = (r, label) => `<div class="rstrip">${r.pack ? packArt(r.pack) : `<i class="ci"></i>`}<div><small>${label}</small><b>${esc(UT.rewardText(r))}</b></div></div>`;
 function modeTile(m) {
@@ -297,7 +285,6 @@ function eventDetail(e) {
   </div>`;
 }
 
-// ── FC 26 모드 화면: 제목 · 태그 · 설명 · 정보 줄 · 알약 버튼 · 아래 모드 타일 · 오른쪽 목표 카드 ──
 const MODES = {
   rivals: { name: '디비전 라이벌스', tag: '랭크 · 온라인 · 친구와 대결', desc: '라이벌스 경기로 포인트를 모아 디비전을 올리고 주간 보상을 받으세요. 디비전이 높을수록 보상이 커지고, 디비전 3부터 챔피언스에 참가할 수 있어요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(230,140,40,.75),transparent 60%),linear-gradient(135deg,#3a2414,#120c08)' },
   champs: { name: '챔피언스', tag: '최상위 · 주말 리그 · 디비전 3 이상', desc: '라이벌스 상위 유저만 들어올 수 있는 주말 리그. 이길 때마다 큰 보상을 받아요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(80,120,255,.8),transparent 60%),linear-gradient(135deg,#141c3c,#080a16)' },
@@ -335,7 +322,6 @@ function modeScreen(m) {
   return `<div class="ms"><div class="ms-l">${head(M.name, '플레이 · 온라인', '', esc(M.tag), esc(M.desc))}${stats}${mid}<div class="ms-btns">${btn}<button class="btn" data-act="sub" data-v="events">라이브 이벤트 보기</button></div><div class="ms-tiles">${tiles}</div></div><aside>${objCard()}</aside></div>`;
 }
 
-// ── 하위 탭 (FC 2단 메뉴) ──
 const SUBS = {
   home: () => [['home', '허브']],
   play: () => [['foryou', '추천'], ['online', '온라인'], ['events', '라이브 이벤트', UT.eventsClaimable()]],
@@ -361,7 +347,6 @@ function subbar() {
   $('fcSub').innerHTML = (list.length > 1 ? '<kbd>Z</kbd>' : '') + list.map(([v, t, n]) => `<button class="${v === cur ? 'on' : ''}" data-act="sub" data-v="${esc(v)}">${esc(t)}${n ? `<em>${n}</em>` : ''}</button>`).join('') + (list.length > 1 ? '<kbd>C</kbd>' : '');
 }
 
-// ── 이적시장 세부 화면 ──
 function marketSearch() {
   const m = S.market, f = m.f;
   if (!m.res) m.res = UT.search(f);
@@ -414,7 +399,6 @@ function marketWL() {
       <div class="rw-c"><small>${live ? '남은 시간' : '결과'}</small><b>${live ? timeEl(w.until) : ''}<span class="pill ${k}">${t}</span></b></div>
       <div class="rw-a">${live ? `<button class="btn sm" data-act="wlbid" data-lid="${w.lid}">${w.status === 'top' ? '보기' : '입찰'}</button><button class="btn sm acc" data-act="buynow" data-lid="${w.lid}" ${career.data.coins < w.bin ? 'disabled' : ''}>즉시 구매</button>` : ''}${w.status !== 'top' ? `<button class="btn sm ghost" data-act="unwatch" data-lid="${w.lid}">${ICO.x}</button>` : ''}</div></div>`; }).join('') : '<div class="empty wide">입찰하거나 관심 목록에 넣은 선수가 여기에 보여요.</div>'}</div>`;
 }
-// ── SBC 세부 ──
 function sbcDetail(x) {
   const s = S.sbc, cards = s.pick.map(id => career.card(id)).filter(Boolean), chk = UT.sbcCheck(x, cards), ok = chk.every(r => r.ok);
   const pool = UT.sbcPool().filter(c => !s.pick.includes(c.id)).sort((a, b) => a.ovr - b.ovr);
@@ -427,7 +411,6 @@ function sbcDetail(x) {
     <aside class="panel sbd-r"><h4>내 선수 <small class="mut">${pool.length}명</small></h4><div class="blist">${pool.map(c => `<div class="bitem can" data-act="sbcadd" data-id="${c.id}">${cardHTML(c, { xs: true })}<div><b>${esc(smName(c.name))}</b><span>${c.pos} · ${c.ovr}</span><small>${esc(metaLine(c))}</small></div></div>`).join('') || '<div class="empty">남는 선수가 없어요</div>'}</div></aside></div>`;
 }
 
-// ═════════ 페이지 전환 · 그리기 ═════════
 const PG_EL = { player: 'cardView' };
 const elOf = (p) => $(PG_EL[p] || 'pg-' + p);
 export function show(p, opt = {}) {
@@ -460,14 +443,12 @@ function top() {
   subbar();
   $('hintR').innerHTML = `시즌 레벨 <b>${UT.seasonLv()}</b> · 디비전 <b>${d.name}</b> · 선수 <b>${C.cards.length + 1}</b>명`;
 }
-// 바깥(main)에서 데이터가 바뀌었을 때
 export function refresh() {
   const a = document.activeElement, el = elOf(page);
   if (a && el && el.contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) { top(); return; }
   render();
 }
 
-// ═════════ 팩 열기 (워크아웃) ═════════
 const TIER_COL = { bronze: '#c9925a', silver: '#e4e9ee', gold: '#f6dd8a', totw: '#f3d27a', icon: '#d4ff00' };
 let poTimers = [];
 function showPack(cards, pid) {
@@ -489,21 +470,20 @@ function showPack(cards, pid) {
   const walk = $('poWalk'); walk.classList.remove('on'); walk.innerHTML = '';
   const stage = (c) => { el.classList.remove('st-pack', 'st-open', 'st-walk', 'st-feat', 'st-res'); el.classList.add(c); };
   const big = best.ovr >= 84 || best.special;
-  T(900, () => stage('st-open'));                         // 팩이 흔들리다 빛과 함께 터짐
+  T(900, () => stage('st-open'));
   let t = 1700;
-  if (big) {                                                // 특급: 국기 → 포지션 → 클럽 (FC 온라인 워크아웃)
+  if (big) {
     T(t, () => { stage('st-walk'); walk.innerHTML = `<i class="wk-flag" style="background:${N ? N.f : '#888'}"></i><small>${N ? esc(N.n) : ''}</small>`; walk.classList.add('on'); });
     T(t + 1000, () => { walk.innerHTML = `<b>${esc(best.pos)}</b><small>POSITION</small>`; });
     T(t + 1900, () => { walk.innerHTML = `<img class="wk-crest" src="${clubCrest(best.club)}" alt=""><small>${CL ? esc(CL.n) : ''}</small>`; });
     T(t + 2800, () => walk.classList.remove('on')); t += 3000;
   }
-  T(t, () => stage('st-feat'));                             // 무대 위 대표 카드 + 양쪽 화면
+  T(t, () => stage('st-feat'));
   const res = t + (big ? 3200 : 2000);
   T(res, () => { stage('st-res'); $$('#poCards .fcard').forEach((c, i) => T(i * 160, () => c.classList.add('in'))); T(cards.length * 160 + 300, () => $('poDone').classList.add('on')); });
   el.onclick = (e) => { if (e.target.closest('#poDone')) return; if (el.classList.contains('st-res')) return; poTimers.forEach(clearTimeout); poTimers = []; walk.classList.remove('on'); stage('st-res'); $$('#poCards .fcard').forEach(c => c.classList.add('in')); $('poDone').classList.add('on'); };
 }
 
-// ═════════ 클릭 처리 ═════════
 const ACT = {
   train: () => { O.train && O.train(); },
   go: (b) => { if (b.dataset.p === 'play' && b.dataset.tab) { S.play.tab = b.dataset.tab; S.play.ev = null; } show(b.dataset.p, { tab: b.dataset.tab }); },
@@ -520,7 +500,6 @@ const ACT = {
     UT.setMode(m); O.play && O.play(m); },
   weekly: () => { const g = UT.claimWeekly(); if (g) toast('주간 보상을 받았어요!', 'ok'); render(); },
   ctrls: () => $('ctrls').classList.add('on'),
-  // 스쿼드
   slot: (b) => {
     const i = +b.dataset.i, st = S.squad;
     if (i === ME_SLOT) { if (st.view === ME_SLOT && st.sel < 0) { show('player'); return; } st.view = ME_SLOT; st.sel = -1; render(); return; }
@@ -531,7 +510,6 @@ const ACT = {
   bench: (b) => { const st = S.squad; if (st.sel < 0) { toast('먼저 경기장에서 바꿀 자리를 누르세요'); return; } career.setSlot(st.sel, b.dataset.id); st.sel = -1; render(); O.changed && O.changed(); },
   sqf: (b) => { S.squad.f = b.dataset.v; render(); },
   autobuild: () => { career.autoBuild(); S.squad.sel = -1; toast('가장 좋은 선수들로 편성했어요', 'ok'); render(); O.changed && O.changed(); },
-  // 이적시장
   msub: (b) => { const m = S.market; m.sub = b.dataset.s; m.sel = null; m.list = null; if (m.sub === 'search') m.res = null; render(); },
   msearch: () => { readFilters(); S.market.res = UT.search(S.market.f); S.market.pg = 0; S.market.sel = null; render(); },
   mreset: () => { S.market.f = { quality: 'all', pos: 'all', nat: 'all', lg: 'all', q: '', minB: 0, maxB: 0 }; S.market.res = null; S.market.pg = 0; render(); },
@@ -553,11 +531,9 @@ const ACT = {
   relist: (b) => { const r = UT.relist(b.dataset.id); if (r.err) toast(r.err, 'bad'); render(); },
   unlist: (b) => { UT.unlist(b.dataset.id); render(); },
   tlclear: () => { UT.clearSold(); render(); },
-  // 상점
   stab: (b) => { S.store.tab = b.dataset.t; render(); },
   buypack: (b) => { const got = career.openPack(b.dataset.id); if (got) { render(); O.changed && O.changed(); showPack(got, b.dataset.id); } },
   openmine: (b) => { const mp = UT.myPacks()[+b.dataset.i], got = UT.openMyPack(+b.dataset.i); if (got) { render(); O.changed && O.changed(); showPack(got, mp && (mp.id || mp)); } },
-  // SBC
   sbccat: (b) => { S.sbc.cat = b.dataset.c; render(); },
   sbcopen: (b) => { S.sbc.open = b.dataset.id; S.sbc.pick = []; render(); },
   sbcback: () => { S.sbc.open = null; render(); },
@@ -571,12 +547,10 @@ const ACT = {
     S.sbc.pick = []; S.sbc.open = UT.sbcAvailable(x) ? x.id : null; render(); O.changed && O.changed();
     if (r.got.cards.length) showPack(r.got.cards, x.reward.pack); else toast(`SBC 완료! ${esc(UT.rewardText(x.reward))}`, 'ok');
   },
-  // 목표
   otab: (b) => { S.obj.tab = b.dataset.t; render(); },
   claimobj: (b) => { const o = UT.OBJECTIVES[b.dataset.g].find(x => x.id === b.dataset.id); if (UT.claimObj(o, b.dataset.g)) toast(`보상: ${esc(UT.rewardText(o.reward))}`, 'ok'); render(); O.changed && O.changed(); },
   claimlv: (b) => { const l = +b.dataset.l; if (UT.claimSeason(l)) toast(`레벨 ${l} 보상: ${esc(UT.rewardText(UT.seasonReward(l)))}`, 'ok'); render(); O.changed && O.changed(); },
   claimall: () => { const ls = UT.seasonClaimable(); ls.forEach(l => UT.claimSeason(l)); toast(`시즌 보상 ${ls.length}개를 받았어요`, 'ok'); render(); O.changed && O.changed(); },
-  // 클럽
   celeb: (b) => { career.data.celeb = b.dataset.id; career.persist(); render(); toast('세리머니를 바꿨어요', 'ok'); },
   tcol: (b) => { career.setClub({ [b.dataset.k]: b.dataset.c }); render(); O.changed && O.changed(); },
   logoreset: () => { career.setClub({ logo: null }); render(); O.changed && O.changed(); },
@@ -589,9 +563,6 @@ function readFilters() {
 }
 function afterMarket() { const m = S.market; if (m.sub === 'search') m.res = UT.search(m.f); render(); O.changed && O.changed(); }
 
-// ═════════ 시작 ═════════
-// ───────── 커스텀 드롭다운: 화면의 모든 <select> 를 FC 온라인 스타일 목록으로 바꿈 ─────────
-// 원래 select 는 숨겨서 그대로 두고 값·change 이벤트만 넘겨줌 → 기존 코드(필터·정렬)는 손대지 않아도 동작
 function enhanceSelect(sel) {
   if (sel.dataset.dd) return; sel.dataset.dd = '1';
   const dd = document.createElement('div'); dd.className = 'dd';
@@ -608,7 +579,7 @@ function enhanceSelect(sel) {
 function enhanceAll(root) { root.querySelectorAll('select:not([data-dd])').forEach(enhanceSelect); }
 document.addEventListener('click', () => document.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.dd.open').forEach(x => x.classList.remove('open')); });
-{ const root = document.getElementById('menu') || document.body; new MutationObserver(() => enhanceAll(root)).observe(root, { childList: true, subtree: true }); enhanceAll(root); } // 로비(메뉴) 안만 지켜봄 → 경기 중 HUD 변경엔 반응 안 함
+{ const root = document.getElementById('menu') || document.body; new MutationObserver(() => enhanceAll(root)).observe(root, { childList: true, subtree: true }); enhanceAll(root); }
 
 export function initHub(opts) {
   O = opts || {};
@@ -619,18 +590,15 @@ export function initHub(opts) {
   });
   $('fcNav').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (b) show(b.dataset.p); });
   $('fcBot').addEventListener('click', (e) => { const b = e.target.closest('button[data-p]'); if (b) show(b.dataset.p); });
-  // 필터 select 는 바로 적용
   menu.addEventListener('change', (e) => {
     const t = e.target; if (!t.dataset || !t.dataset.f) return;
     if (page === 'market') { ACT.msearch(); return; }
     if (page === 'club') { const k = { cpos: 'pos', cq: 'q', csort: 'sort' }[t.dataset.f]; if (k) { S.club[k] = t.value; render(); } }
   });
   menu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && page === 'market' && e.target.dataset && e.target.dataset.f) ACT.msearch(); });
-  // 클럽 정보 (이름 · 약자 · 로고)
   $('tmMgr').addEventListener('input', () => { const n = $('name'); n.value = $('tmMgr').value.slice(0, 12); n.dispatchEvent(new Event('input')); });
   $('clubNameIn').addEventListener('input', () => { career.setClub({ name: $('clubNameIn').value.slice(0, 18) }); render(); O.changed && O.changed(); });
   $('clubCodeIn').addEventListener('input', () => { career.setClub({ code: $('clubCodeIn').value.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '').slice(0, 3) }); render(); O.changed && O.changed(); });
-  // 입력칸: 글자 수 · 지우기 버튼 · '자동 저장됨' 표시
   tfSync = () => document.querySelectorAll('.tf-c[data-for]').forEach(c => { const inp = $(c.dataset.for); if (!inp) return; const n = [...inp.value].length, mx = +inp.maxLength; c.textContent = `${n}/${mx}`; c.classList.toggle('full', n >= mx); inp.parentElement.classList.toggle('has', n > 0); });
   let savedT = 0;
   for (const id of ['clubNameIn', 'clubCodeIn', 'tmMgr']) $(id).addEventListener('input', () => { tfSync(); const sv = $('tmSaved'); sv.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => sv.classList.remove('on'), 1400); });
@@ -638,7 +606,6 @@ export function initHub(opts) {
   tfSync();
   $('logoIn').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; try { career.setClub({ logo: await loadLogo(f) }); render(); O.changed && O.changed(); } catch (err) { console.warn(err); } e.target.value = ''; });
   $('poDone').addEventListener('click', () => { poTimers.forEach(clearTimeout); poTimers = []; $('packOpen').classList.remove('on'); render(); });
-  // 시간 흐름: 이적시장 결과 · 남은 시간 표시
   setInterval(() => {
     const ev = UT.tick();
     ev.forEach(x => toast(esc(x.msg), x.kind === 'sold' || x.kind === 'won' ? 'ok' : x.kind === 'outbid' ? 'bad' : ''));

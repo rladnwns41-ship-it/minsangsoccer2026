@@ -1,4 +1,3 @@
-// 아이콘: Lucide (lucide.dev, ISC 라이선스 무료) — 인라인 SVG
 const W = (b) => `<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${b}</svg>`;
 export const IC = {
   chev: W('<path d="m9 18 6-6-6-6"/>'),

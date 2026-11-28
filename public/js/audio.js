@@ -1,4 +1,3 @@
-// 합성 사운드: 관중 함성, 휘슬, 킥, 골대, 그물
 export class Audio {
   constructor() { this.ctx = null; this.hype = 0.2; this.target = 0.2; this.noCrowd = true; }
   start() {
@@ -6,17 +5,14 @@ export class Audio {
     try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; }
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = 0.8; this.master.connect(c.destination);
-    // 노이즈 버퍼 (브라운)
     const len = c.sampleRate * 4, buf = c.createBuffer(2, len, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); let last = 0; for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } }
     this.noise = buf;
     const white = c.createBuffer(1, c.sampleRate, c.sampleRate); const wd = white.getChannelData(0); for (let i = 0; i < wd.length; i++) wd[i] = Math.random() * 2 - 1; this.white = white;
-    // 관중 바탕음
     const src = c.createBufferSource(); src.buffer = buf; src.loop = true;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
     this.crowdGain = c.createGain(); this.crowdGain.gain.value = 0.25;
     src.connect(lp); lp.connect(this.crowdGain); this.crowdGain.connect(this.master); src.start();
-    // 웅성거림 (밴드패스 노이즈, 천천히 출렁)
     const src2 = c.createBufferSource(); src2.buffer = buf; src2.loop = true; src2.playbackRate.value = 1.7;
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 520; bp.Q.value = 0.8;
     this.murmur = c.createGain(); this.murmur.gain.value = 0.18;
@@ -29,7 +25,7 @@ export class Audio {
     this.hype += (this.target - this.hype) * Math.min(1, dt * 1.5);
     this.target += (0.2 - this.target) * Math.min(1, dt * 0.25);
     const t = this.ctx.currentTime;
-    this.crowdGain.gain.setTargetAtTime(this.noCrowd ? 0.05 : (0.18 + this.hype * 0.9), t, 0.1); // 관중 없음: 바람/공간 소리만
+    this.crowdGain.gain.setTargetAtTime(this.noCrowd ? 0.05 : (0.18 + this.hype * 0.9), t, 0.1);
     this.lp.frequency.setTargetAtTime(700 + this.hype * 2200, t, 0.1);
     this.murmur.gain.setTargetAtTime(this.noCrowd ? 0 : 0.14 + this.hype * 0.3, t, 0.2);
   }
@@ -46,7 +42,6 @@ export class Audio {
       g.connect(this.master);
     }
   }
-  // 카드 임팩트: 밑에서 올라오는 쉭 소리 + 묵직한 쿵 (레드는 더 낮고 길게)
   stinger(red) {
     if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime;
     const n = c.createBufferSource(); n.buffer = this.white; const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
@@ -76,7 +71,6 @@ export class Audio {
     const n = c.createBufferSource(); n.buffer = this.white; const f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2500;
     const g = c.createGain(); g.gain.setValueAtTime(0.25 * this.vol(dist), t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.35); n.connect(f); f.connect(g); g.connect(this.master); n.start(t0); n.stop(t0 + 0.4);
   }
-  // 철망 펜스에 공이 맞는 쇳소리 (철렁)
   fence(v, dist) {
     if (!this.ctx) return; const c = this.ctx, t0 = c.currentTime, a = this.vol(dist) * Math.min(1, v / 14);
     const n = c.createBufferSource(); n.buffer = this.white; n.loop = true; const f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 1.6;

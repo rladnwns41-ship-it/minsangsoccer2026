@@ -1,5 +1,3 @@
-// ───────── 얼티밋 팀 시스템: 이적시장 · 판매 목록 · 관심 목록 · SBC · 목표 · 시즌 진행 · 디비전 라이벌스 ─────────
-// 전부 career.data.ut 에 저장 (이 브라우저 localStorage). 이적시장 상대 유저는 시뮬레이션
 import { career, genCard, seeded, rand, pickR, SLOT_POS, ME_SLOT, posGroup, tierOf, NATIONS, LEAGUES, CLUBS } from './career.js';
 
 const C = () => career.data;
@@ -15,12 +13,11 @@ function U() {
   u.xp = u.xp || 0; u.lvClaimed = u.lvClaimed || {};
   u.rv = u.rv || { rp: 0, best: 0, week: 0, wm: 0, ww: 0, claimed: -1 };
   u.mode = u.mode || 'rivals'; u.log = u.log || [];
-  if (!u.welcome) { u.welcome = 1; u.myPacks.push('silver', 'gold'); } // 처음 시작 선물: 내 팩에 실버 · 골드 팩
+  if (!u.welcome) { u.welcome = 1; u.myPacks.push('silver', 'gold'); }
   return u;
 }
 U(); save();
 
-// ── 가격 ──
 export function priceStep(p) { return p < 1000 ? 50 : p < 10000 ? 100 : p < 50000 ? 250 : p < 100000 ? 500 : 1000; }
 export const roundP = (p) => { const s = priceStep(p); return Math.max(150, Math.round(p / s) * s); };
 export const nextBid = (cur) => roundP(cur + priceStep(cur));
@@ -29,10 +26,9 @@ export const priceRange = (c) => { const v = marketValue(c); return [roundP(v * 
 export const TAX = 0.05;
 const now = () => Date.now();
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-export const weekNo = () => Math.floor((now() / 864e5 + 3) / 7); // 월요일 시작
+export const weekNo = () => Math.floor((now() / 864e5 + 3) / 7);
 function log(msg, kind = '') { const u = U(); u.log.unshift({ t: now(), msg, kind }); u.log.length = Math.min(u.log.length, 30); }
 
-// ── 보상 ──
 export const PACK_NAME = Object.fromEntries(career.packs.map(p => [p.id, p.name]));
 export function rewardText(r) {
   const a = [];
@@ -51,8 +47,7 @@ function grant(r) {
   save(); return out;
 }
 
-// ═════════ 이적시장 ═════════
-const POOL_MS = 3 * 60e3; // 3분마다 새 매물
+const POOL_MS = 3 * 60e3;
 let poolCache = { seed: -1, list: [] };
 function genPool(seed) {
   return seeded(seed * 7919 + 13, () => {
@@ -73,7 +68,6 @@ function genPool(seed) {
 function pool() {
   const seed = Math.floor(now() / POOL_MS);
   if (poolCache.seed !== seed) {
-    // 지난 매물 중 아직 안 끝난 것도 이어서 보이게 (최근 2묶음)
     poolCache = { seed, list: [...genPool(seed), ...genPool(seed - 1)] };
   }
   const u = U(), t = now();
@@ -120,7 +114,6 @@ export function unwatch(lid) { const u = U(); u.wl = u.wl.filter(w => !(w.lid ==
 export function clearWatch() { const u = U(); u.wl = u.wl.filter(w => w.status === 'top' || (w.status === 'watch' && w.until > now()) || (w.status === 'outbid' && w.until > now())); save(); }
 export const watchList = () => U().wl;
 
-// ── 판매 목록 (내 선수 올리기) ──
 export const DURATIONS = [[60e3, '1분'], [5 * 60e3, '5분'], [15 * 60e3, '15분'], [60 * 60e3, '1시간']];
 export function listCard(id, start, bin, dur) {
   const d = C(), u = U(), c = career.card(id);
@@ -131,7 +124,6 @@ export function listCard(id, start, bin, dur) {
   if (bin < lo || bin > hi) return { err: `즉시 구매가는 ${lo.toLocaleString()} ~ ${hi.toLocaleString()}` };
   if (start >= bin) start = roundP(bin - priceStep(bin));
   const v = marketValue(c), ratio = bin / v, t0 = now();
-  // 결과를 미리 정해둠: 즉시 구매(시간 중간) / 경매 낙찰(끝날 때) / 안 팔림
   const pBin = ratio <= 0.85 ? 0.95 : ratio <= 1 ? 0.75 : ratio <= 1.1 ? 0.5 : ratio <= 1.25 ? 0.25 : ratio <= 1.6 ? 0.08 : 0.01;
   const r = Math.random(); let out;
   if (r < pBin) out = { kind: 'bin', at: t0 + dur * (0.15 + Math.random() * 0.75), price: bin };
@@ -147,7 +139,6 @@ export function relist(lid, start, bin, dur) { const u = U(), L = u.tl.find(x =>
 export function unlist(lid) { const u = U(), L = u.tl.find(x => x.id === lid); if (!L || L.status === 'sold') return; u.tl = u.tl.filter(x => x !== L); C().cards.push(L.card); save(); }
 export function clearSold() { const u = U(); u.tl = u.tl.filter(x => x.status !== 'sold'); save(); }
 
-// ── 시간 흐름: 경매 끝 · 판매 처리 ──
 export function tick() {
   const u = U(), t = now(), ev = [];
   for (const L of u.tl) {
@@ -161,7 +152,6 @@ export function tick() {
     const v = marketValue(w.card);
     if (w.status === 'top') {
       if (t >= w.until) { w.status = 'won'; u.gone[w.lid] = 1; const c = career.addCard(Object.assign({}, w.card, { id: Math.random().toString(36).slice(2, 10) })); u.cnt.bought++; ev.push({ kind: 'won', msg: `낙찰! ${c.name} 영입 (${w.mine.toLocaleString()})` }); log(`${c.name} 낙찰 ${w.mine.toLocaleString()}`, 'buy'); continue; }
-      // 다른 유저가 더 높게 부를 확률 (시장가보다 싸게 불렀을수록, 끝나갈수록 높음)
       const gap = Math.max(0, (v * 1.02 - w.mine) / v), late = w.until - t < 30e3 ? 3 : 1;
       if (Math.random() < Math.min(0.5, gap * 0.05 * late)) { C().coins += w.mine; w.status = 'outbid'; w.cur = nextBid(w.mine); ev.push({ kind: 'outbid', msg: `${w.card.name} 입찰에서 밀렸어요 (현재 ${w.cur.toLocaleString()})` }); }
     } else if (w.status === 'outbid' || w.status === 'watch') {
@@ -173,7 +163,6 @@ export function tick() {
   return ev;
 }
 
-// ═════════ SBC (스쿼드 빌딩 챌린지) ═════════
 export const SBCS = [
   { id: 'base', cat: '업그레이드', name: '기초 다지기', desc: '선수 3명으로 시작하는 첫 SBC', n: 3, req: { avg: 58 }, reward: { pack: 'silver' }, rep: true, art: 'bronze' },
   { id: 'silverup', cat: '업그레이드', name: '실버 → 골드 업그레이드', desc: '실버 이상 선수로 골드 팩 받기', n: 4, req: { avg: 66, tier: ['silver', 3] }, reward: { pack: 'gold' }, rep: true, art: 'gold' },
@@ -199,13 +188,10 @@ export function sbcCheck(s, cards) {
 }
 export function sbcAvailable(s) { const u = U(), d = u.sbc[s.id]; if (s.rep) return true; if (s.dailyRep) return !d || d.day !== today(); return !d; }
 export const sbcDone = (s) => { const d = U().sbc[s.id]; return d ? d.n || 1 : 0; };
-// 제출할 수 있는 선수: 스쿼드에 없는 내 선수
 export const sbcPool = () => career.bench();
 export function sbcAuto(s) {
   const pool = [...sbcPool()].sort((a, b) => a.ovr - b.ovr); if (pool.length < s.n) return pool.map(c => c.id);
   let pick = pool.slice(0, s.n); const avgOk = () => !s.req.avg || Math.round(pick.reduce((a, c) => a + c.ovr, 0) / s.n) >= s.req.avg;
-  // 평균이 모자라면 가장 낮은 선수를 남는 선수 중 높은 순으로 교체
-  // 평균이 모자라면: 가장 낮은 선수를 '그보다 조금 높은' 남는 선수로 바꿈 (특급 선수는 되도록 아낌)
   const rest = pool.slice(s.n); let g = 0;
   while (!avgOk() && g++ < 300) {
     pick.sort((a, b) => a.ovr - b.ovr); const lo = pick[0];
@@ -225,7 +211,6 @@ export function sbcSubmit(s, ids) {
   return { ok: true, got };
 }
 
-// ═════════ 목표 · 시즌 진행 ═════════
 function daily() { const u = U(); if (u.daily.day !== today()) u.daily = { day: today(), m: 0, g: 0, w: 0, claimed: {} }; return u.daily; }
 export const OBJECTIVES = {
   daily: [
@@ -250,15 +235,12 @@ export const OBJECTIVES = {
 export function objState(o, group) { const v = o.get(), done = v >= o.goal, u = U(), claimed = group === 'daily' ? !!daily().claimed[o.id] : !!u.claimed[o.id]; return { v: Math.min(v, o.goal), done, claimed }; }
 export function claimObj(o, group) { const st = objState(o, group); if (!st.done || st.claimed) return null; if (group === 'daily') daily().claimed[o.id] = 1; else U().claimed[o.id] = 1; const got = grant(o.reward); save(); return got; }
 export const objClaimable = () => eventsClaimable() + ['daily', 'mile'].reduce((n, g) => n + OBJECTIVES[g].filter(o => { const s = objState(o, g); return s.done && !s.claimed; }).length, 0) + seasonClaimable().length;
-// 시즌 진행 (레벨 30)
 export const XP_LV = 500, MAX_SLV = 30;
 export const seasonLv = () => Math.min(MAX_SLV, Math.floor(U().xp / XP_LV) + 1);
 export function seasonReward(l) { return l % 10 === 0 ? { pack: l === 30 ? 'promo' : 'jumbo' } : l % 5 === 0 ? { pack: 'rare' } : l % 2 === 0 ? { pack: 'gold' } : { coins: 400 + l * 100 }; }
 export const seasonClaimable = () => { const r = []; for (let l = 2; l <= seasonLv(); l++) if (!U().lvClaimed[l]) r.push(l); return r; };
 export function claimSeason(l) { const u = U(); if (l > seasonLv() || u.lvClaimed[l]) return null; u.lvClaimed[l] = 1; return grant(seasonReward(l)); }
 
-// ═════════ 디비전 라이벌스 ═════════
-// 디비전 10 → 1 → 엘리트. 디비전마다 12점 (승 +3, 무 +1, 패 0 · 디비전 5 부터는 패 -1)
 export const DIV_PTS = 12;
 export function divOf(rp) {
   const k = Math.floor(rp / DIV_PTS);
@@ -278,9 +260,8 @@ export function openMyPack(i) { const u = U(), pid = u.myPacks[i]; if (!pid) ret
 export const activity = () => U().log;
 
 
-// ═════════ 라이브 이벤트 (FC 26 스타일: 참가 조건 · 승리 보상 · 기간) ═════════
 const DAY = 864e5;
-const weekStart = () => (weekNo() * 7 - 3) * DAY; // 이번 주 월요일 0시(UTC)
+const weekStart = () => (weekNo() * 7 - 3) * DAY;
 export const EVENTS = [
   { id: 'goldrush', name: '골드 러시', desc: '골드 선수만 출전하는 주중 이벤트', d0: 0, dur: 4, req: { minEach: 75 }, reqTxt: '스쿼드 전원 OVR 75 이상', win: { coins: 1200 }, goal: 3, prize: { pack: 'rare' }, art: 'gold' },
   { id: 'nation', name: '싱글 네이션 컵', desc: '같은 국적으로 뭉친 팀만', d0: 1, dur: 3, req: { sameNat: 5 }, reqTxt: '같은 국적 5명 이상', win: { coins: 1500 }, goal: 3, prize: { pack: 'jumbo' }, art: 'totw' },
@@ -304,11 +285,9 @@ export function evCheck(e) {
 export const evReady = (e) => evTime(e).live && evCheck(e).every(r => r.ok);
 export function claimEvent(e) { const s = evState(e); if (s.w < e.goal || s.claimed) return null; s.claimed = 1; return grant(e.prize); }
 export const eventsClaimable = () => EVENTS.filter(e => { const s = evState(e); return s.w >= e.goal && !s.claimed; }).length;
-// 챔피언스: 디비전 3 이상만
 export const champsOpen = () => divOf(rvWeek().rp).div <= 3;
 export const lastMode = () => U().last || null;
 
-// 경기 · 팩 기록
 let lastMatch = null;
 career.on('pack', () => { U().cnt.packs++; save(); });
 career.on('match', ({ win, draw, goals }) => {
