@@ -825,7 +825,7 @@ $('frX').addEventListener('click', () => $('frPanel').classList.remove('on'));
 $('frMy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('frMy').textContent); hub && hub.toast('내 코드를 복사했어요', 'ok'); } catch {} });
 $('frAdd').addEventListener('click', async () => {
   const code = $('frIn').value.trim().replace(/[^a-z0-9]/gi, ''); if (!code || !soc.N) return;
-  if (code === soc.N.uid) { hub && hub.toast('내 코드예요', 'bad'); return; }
+  if (code === soc.N.uid) { $('frIn').value = ''; hub && hub.toast('나는 나의 영원한 친구이자 떠나지 않는 기둥입니다', 'ok'); return; }
   if (friends().some(f => f.code === code)) { hub && hub.toast('이미 친구예요', 'bad'); return; }
   try { await soc.N.sendInbox(code, { type: 'friend', name: SMS(settings.name) }); $('frIn').value = ''; hub && hub.toast('친구 요청을 보냈어요 · 상대가 수락하면 목록에 떠요', 'ok'); } catch (e) { hub && hub.toast('요청을 못 보냈어요: ' + (e.code || e.message), 'bad'); }
 });
