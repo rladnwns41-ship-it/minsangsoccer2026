@@ -93,10 +93,12 @@ function analyseClips(gltf) {
     const act = mixer.clipAction(clip); act.play();
     let best = 0, bestT = 0, lowT = -1; const parts = /header/i.test(name) ? ['Head'] : /throw/i.test(name) ? ['RightHand', 'LeftHand'] : ['RightFoot', 'LeftFoot'];
     let standY = null, lfMin = 1e9, lfT = 0;
+    const samp = name === 'throwIn' ? [] : null;
     for (let t = 0; t <= clip.duration; t += 1 / 30) {
       mixer.setTime(t); tmp.updateMatrixWorld(true);
       hips.getWorldPosition(wp); if (standY === null) standY = wp.y; if (lowT < 0 && wp.y < standY * 0.62) lowT = t;
       bones.LeftFoot.getWorldPosition(wp); if (wp.y < lfMin) { lfMin = wp.y; lfT = t; }
+      if (samp) { const y = (b) => (bones[b].getWorldPosition(wp), wp.y); samp.push([t, y('LeftFoot'), y('RightFoot'), Math.min(y('LeftHand'), y('RightHand')), y('Head')]); }
       for (const p of parts) {
         bones[p].getWorldPosition(wp);
         if (prev[p]) { const s = wp.distanceTo(prev[p]) * 30; if (s > best && t > 0.1) { best = s; bestT = t; } }
@@ -106,6 +108,12 @@ function analyseClips(gltf) {
     for (const p in prev) delete prev[p];
     act.stop(); mixer.uncacheAction(clip);
     i.contact = bestT; i.low = Math.max(0, lowT); i.footPhase = lfT / clip.duration;
+    if (samp && samp.length) {
+      const fMin = Math.min(...samp.map(q => Math.min(q[1], q[2])));
+      let bs = 1e9, bt = Math.max(0, bestT - 0.35);
+      for (const [t, lf, rf, hy, hd] of samp) { if (t > bestT - 0.08) continue; const sc = (Math.max(lf, rf) - fMin) * 6 - Math.min(hy - hd, 0.25); if (sc < bs) { bs = sc; bt = t; } }
+      i.hold = bt;
+    }
     info[name] = i;
     if (tr) { const v = tr.values; for (let k = 0; k < v.length; k += 3) { _v.fromArray(v, k).applyMatrix4(PW); _v.x = restW.x; _v.z = restW.z; _v.applyMatrix4(PWi); _v.toArray(v, k); } }
   }
@@ -407,7 +415,7 @@ export function updateCharacter(ch, st, dt, far) {
   if (ch.celebOn && (!(st.celebrate > 0) || st.speed > 1.8)) { ch.celebOn = false; if (ch.one) stopOnce(ch, 0.35); }
   if (ch.isGK && !ch.one && st.speed < 0.3 && !st.holding && clips.gkDirect) { ch.gkIdleT = (ch.gkIdleT || 4 + Math.random() * 6) - adt; if (ch.gkIdleT <= 0) { ch.gkIdleT = 7 + Math.random() * 8; playOnce(ch, 'gkDirect', { start: Math.random() * 2, fade: 0.35 }); ch.one.left = Math.min(ch.one.left, 2.6); } }
   if (ch.isGK && ch.one && ch.one.name === 'gkDirect' && st.speed > 0.6) stopOnce(ch, 0.25);
-  if (st.throwing && !L.throwing) { const i = info.throwIn || { contact: 1.5 }; playOnce(ch, 'throwIn', { start: Math.max(0, i.contact - 0.9), hold: true, fade: 0.35 }); ch.one.a.paused = false; ch.one.pauseAt = Math.max(0, i.contact - 0.35); }
+  if (st.throwing && !L.throwing) { const i = info.throwIn || { contact: 1.5 }; const hold = i.hold ?? Math.max(0, i.contact - 0.35); playOnce(ch, 'throwIn', { start: Math.max(0, Math.min(i.contact - 0.9, hold - 0.45)), hold: true, fade: 0.35 }); ch.one.a.paused = false; ch.one.pauseAt = hold; }
   if (ch.one && ch.one.pauseAt !== undefined && st.throwing && ch.one.a.time >= ch.one.pauseAt) ch.one.a.paused = true;
   if (ch.one && ch.one.name === 'throwIn' && !st.throwing && ch.one.a.paused) { ch.one.a.paused = false; ch.one.pauseAt = undefined; }
   if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5)) stopOnce(ch);
