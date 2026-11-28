@@ -1224,6 +1224,11 @@ function diveMove(p, dt) { localDive.t -= dt; const k = Math.exp(-dt * 2.6); loc
 let spCurve = 0;
 const SP_AIM = { freekick: 1, penalty: 1, corner: 1, goalkick: 1 };
 function spAim() { const m = view.m, sp = m && m.sp; return myIdx >= 0 && !replay.on && m.phase === 'setpiece' && sp && sp.taker === myIdx && !!SP_AIM[sp.type] && view.players[myIdx] && !view.players[myIdx].off; }
+function spLock() { const m = view.m, sp = m && m.sp; if (myIdx < 0 || replay.on || !sp || sp.taker !== myIdx || !view.players[myIdx] || view.players[myIdx].off) return ''; if (m.phase === 'kickoff') return 'ko'; if (m.phase === 'setpiece' && sp.type === 'throw') return 'throw'; return ''; }
+function holdAtThrow(p, dt) {
+  const sp = view.m.sp, sz = Math.sign(sp.z) || 1, k = 1 - Math.exp(-dt * 14);
+  p.x += (sp.x - p.x) * k; p.z += (sz * (PITCH.HW + 0.55) - p.z) * k; p.vx = p.vz = 0; p.yaw = input.yaw;
+}
 function holdAtBall(p, dt) {
   const b = view.ball, fx = Math.sin(input.yaw), fz = Math.cos(input.yaw), tx = b.x - fx * 1.05, tz = b.z - fz * 1.05, k = 1 - Math.exp(-dt * 14);
   p.x += (tx - p.x) * k; p.z += (tz - p.z) * k; p.vx = p.vz = 0; p.yaw = input.yaw;
@@ -1637,7 +1642,9 @@ function frame(now) {
     const p = sim.players[myIdx]; p.vx = p.vz = 0; p.yaw = input.yaw; hostPublishTick(dt);
   } else if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
     const p = sim.players[myIdx];
-    if (spAim()) holdAtBall(p, dt);
+    const lk = spLock();
+    if (spAim() || lk === 'ko') holdAtBall(p, dt);
+    else if (lk === 'throw') holdAtThrow(p, dt);
     else if (localDive.t > 0) diveMove(p, dt);
     else if (p.downT <= 0 && p.slideT <= 0 && !p.off) { stepHumanMove(p, input, dt); pushOut(p, myIdx); }
     else { p.yaw = p.slideT > 0 || p.downT > 0 ? p.yaw : input.yaw; if (p.downT > 0) { p.x += p.vx * dt; p.z += p.vz * dt; } }
@@ -1652,7 +1659,8 @@ function frame(now) {
     const sp = view.players[me.idx];
     guestStallTick();
     if (pz.on) { me.vx = me.vz = 0; }
-    else if (spAim()) holdAtBall(me, dt);
+    else if (spAim() || spLock() === 'ko') holdAtBall(me, dt);
+    else if (spLock() === 'throw') holdAtThrow(me, dt);
     else if (localDive.t > 0) diveMove(me, dt);
     else if (localSlide.t > 0 && !(sp && sp.slideT <= 0 && localSlide.age > 0.35)) slideMove(me, dt);
     else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { localSlide.t = 0; stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }

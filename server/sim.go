@@ -1666,6 +1666,11 @@ func (s *Sim) stepBall(dt float64) {
 		b.vx, b.vy, b.vz = 0, 0, 0
 		if m.sp == nil || m.sp.typ != "throw" {
 			b.y = BALL_R
+		} else if m.sp.taker >= 0 && m.sp.taker < len(s.players) {
+			if t := s.players[m.sp.taker]; t.human != "" && s.active(t) {
+				fx, fz := s.face(t)
+				b.x, b.z, b.y = t.x+fx*0.3, t.z+fz*0.3, 2.1
+			}
 		}
 		return
 	}

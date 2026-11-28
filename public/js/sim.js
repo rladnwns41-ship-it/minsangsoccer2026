@@ -577,7 +577,12 @@ export class Sim {
       b.x = h.x + fx * 0.35; b.z = h.z + fz * 0.35; b.y = 1.05; b.vx = b.vy = b.vz = 0;
       return;
     }
-    if (m.phase === 'kickoff' || m.phase === 'setpiece') { b.vx = b.vy = b.vz = 0; if (m.sp.type !== 'throw') b.y = BALL_R; return; }
+    if (m.phase === 'kickoff' || m.phase === 'setpiece') {
+      b.vx = b.vy = b.vz = 0;
+      if (m.sp.type !== 'throw') b.y = BALL_R;
+      else { const t = this.players[m.sp.taker]; if (t && t.human && this.active(t)) { const [fx, fz] = this.face(t); b.x = t.x + fx * 0.3; b.z = t.z + fz * 0.3; b.y = 2.1; } }
+      return;
+    }
     this.updateControl(dt);
     const sub = 3; for (let s = 0; s < sub; s++) this.integrateBall(dt / sub, false);
     if (m.phase === 'play') this.checkOut();
