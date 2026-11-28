@@ -525,15 +525,6 @@ function switchTo(j, manual) {
   const p = sim.players[k]; input.yaw = p.yaw; localDive.t = 0;
   showPrompt(`${p.num} ${p.name}`, 0.9);
 }
-function autoSwitch(dt) {
-  swCd -= dt; if (swCd > 0) return;
-  const b = sim.ball, me0 = sim.players[myIdx]; if (!me0 || me0.downT > 0 || me0.slideT > 0) return;
-  if (b.ctrl >= 0 && b.ctrl !== myIdx) { const q = sim.players[b.ctrl]; if (q.team === me0.team && q.role !== 'GK' && !q.human) { switchTo(b.ctrl); return; } }
-  if (b.ctrl === myIdx || b.held >= 0) return;
-  const dMe = Math.hypot(me0.x - b.x, me0.z - b.z); if (dMe < 16) return;
-  const j = nearestMate(); if (j < 0) return; const q = sim.players[j];
-  if (Math.hypot(q.x - b.x, q.z - b.z) < dMe - 8) switchTo(j);
-}
 function inMatch() { return (mode === 'solo' && (hosting || riv.ai)) || mode === 'online'; }
 const SMS = (n) => { n = String(n || '선수').trim().replace(/\s*신민성$/, '') || '선수'; return /심민성$/.test(n) ? n : n + ' 심민성'; };
 let NET = null, hosting = false, roomUnsub = null, roomsUnsub = null, pubAcc = 0, hostEvents = [], lastRoomState = '';
@@ -1441,7 +1432,7 @@ function frame(now) {
     while (acc >= 1 / 60 && n < 5) { capturePrev(); sim.step(1 / 60); acc -= 1 / 60; n++; for (const e of sim.events) { handleEvent(e); if (hosting) hostEvents.push(e); } sim.events.length = 0; }
     if (n >= 5) acc = 0;
     if (hosting) hostPublishTick(dt);
-    if (soloSwitchOK()) autoSwitch(dt);
+    swCd -= dt;
     if (sim.players[myIdx].human !== myId) myIdx = sim.humanIndex(myId);
   } else if (mode === 'online' && me) {
     const sp = view.players[me.idx];
