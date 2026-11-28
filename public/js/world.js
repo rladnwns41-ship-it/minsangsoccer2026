@@ -856,7 +856,7 @@ function netTexture() {
 function netShader(mat, uni, farFade) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uni);
-    if (farFade) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  { float fw = length(fwidth(vAlphaMapUv)); diffuseColor.a *= mix(1.0, 0.4, smoothstep(0.12, 0.45, fw)); }');
+    if (farFade) sh.fragmentShader = sh.fragmentShader.replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\n  { float fw = length(fwidth(vAlphaMapUv)); diffuseColor.a = max(diffuseColor.a, mix(0.0, 0.55, smoothstep(0.08, 0.5, fw))); diffuseColor.rgb *= mix(1.0, 0.92, smoothstep(0.08, 0.5, fw)); }');
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uHit; uniform float uHitT; uniform float uSide; uniform float uTime; uniform vec3 uBall; uniform float uBallIn; uniform vec3 uPush; uniform vec3 uHitN; uniform float uHitA;')
       .replace('#include <begin_vertex>', `vec3 transformed = position;
   vec3 wp0 = (modelMatrix * vec4(position, 1.0)).xyz;
@@ -942,7 +942,7 @@ function buildGoalPro(group, side) {
   tube([new THREE.Vector3(gx + side * D, 0.03, -HW - 0.05), new THREE.Vector3(gx + side * D, 0.03, HW + 0.05)], 0.022);
   for (const sz of [-1, 1]) tube([new THREE.Vector3(px, 0.03, sz * (HW + 0.05)), new THREE.Vector3(gx + side * D, 0.03, sz * (HW + 0.05))], 0.022);
   const uni = { uHit: { value: new THREE.Vector3(0, -10, 0) }, uHitT: { value: 99 }, uSide: { value: side }, uTime: { value: 0 }, uBall: { value: new THREE.Vector3(0, -10, 0) }, uBallIn: { value: 0 }, uPush: { value: new THREE.Vector3() }, uHitN: { value: new THREE.Vector3(side, 0, 0) }, uHitA: { value: 0 } };
-  const netMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaMap: hexNetTexture(9), alphaTest: 0.02, transparent: true, depthWrite: false, emissive: new THREE.Color(0x2c2f33) });
+  const netMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0, side: THREE.DoubleSide, alphaMap: hexNetTexture(13), alphaTest: 0.02, transparent: true, depthWrite: false, emissive: new THREE.Color(0x45484d) });
   netShader(netMat, uni, true);
   const MS = 0.12;
   const panel = (nu, nv, lu, lv, fn) => {

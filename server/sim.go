@@ -757,8 +757,14 @@ func (s *Sim) SetHumanState(id string, st HumanState) {
 	if st.Tp != nil && *st.Tp != p.tp {
 		return
 	}
-	p.x = clamp(*st.X, -HL-6, HL+6)
-	p.z = clamp(*st.Z, -HW-5, HW+5)
+	p.z = clamp(*st.Z, -HW-2.6, HW+2.6)
+	{
+		L := HL + 2.6
+		if math.Abs(p.z) < 5.5 {
+			L = HL + 4.5
+		}
+		p.x = clamp(*st.X, -L, L)
+	}
 	p.remote = true
 	p.inT = s.time
 	p.vx = clamp(fv(st.Vx), -10, 10)
@@ -1821,7 +1827,7 @@ func (s *Sim) gkCatch() bool {
 			continue
 		}
 		if b.ctrl >= 0 && s.players[b.ctrl].team != p.team && p.dive <= 0 {
-			if p.grabCd > 0 || hyp(b.x-p.x, b.z-p.z) > 1.15 {
+			if p.grabCd > 0 || hyp(b.x-p.x, b.z-p.z) > 0.95 {
 				continue
 			}
 			p.grabCd = 1
@@ -1829,15 +1835,18 @@ func (s *Sim) gkCatch() bool {
 				continue
 			}
 		}
-		reach := 1.1
+		reach := 0.95
+		if b.y < 0.45 {
+			reach = 0.85
+		}
 		if p.dive > 0 {
-			extra := 0.25
+			extra := 0.1
 			if s.mode == "11" {
-				extra = 0.5
+				extra = 0.3
 			} else if _, ok := small[s.mode]; ok {
-				extra = 0.4
+				extra = 0.2
 			}
-			reach = 1.7 + extra
+			reach = 1.6 + extra
 		}
 		d := hyp(b.x-p.x, b.z-p.z)
 		ylim := 2.5
@@ -1922,6 +1931,7 @@ func (s *Sim) integrateBall(dt float64, simple bool) {
 	}
 	sdt := dt / float64(nSub)
 	for k := 0; k < nSub; k++ {
+		x0, y0, z0 := b.x, b.y, b.z
 		b.x += b.vx * sdt
 		b.y += b.vy * sdt
 		b.z += b.vz * sdt
@@ -2028,12 +2038,14 @@ func (s *Sim) integrateBall(dt float64, simple bool) {
 				}
 			}
 		}
+		for _, sx := range []float64{-1, 1} {
+			s.netPhys(sx, sdt)
+			s.netGuard(sx, x0, y0, z0)
+		}
+		s.boards(x0, z0)
 	}
 	if simple {
 		return
-	}
-	for _, sx := range []float64{-1, 1} {
-		s.netPhys(sx, dt)
 	}
 	if math.Abs(b.z) > HW+5 {
 		b.z = sign(b.z) * (HW + 5)
@@ -2042,6 +2054,103 @@ func (s *Sim) integrateBall(dt float64, simple bool) {
 	if math.Abs(b.x) > HL+5.5 {
 		b.x = sign(b.x) * (HL + 5.5)
 		b.vx *= -0.4
+	}
+}
+
+func (s *Sim) netGuard(sx, x0, y0, z0 float64) {
+	b := s.ball
+	inG := func(x, y, z float64) bool {
+		return sign(x) == sx && math.Abs(x) > HL && math.Abs(x) < HL+GOAL_D && math.Abs(z) < GOAL_HW && y < GOAL_H
+	}
+	was, now := inG(x0, y0, z0), inG(b.x, b.y, b.z)
+	if was == now {
+		return
+	}
+	hit := 0.0
+	if !was {
+		if math.Abs(x0) <= HL {
+			return
+		}
+		if math.Abs(z0) >= GOAL_HW {
+			hit = math.Abs(b.vz)
+			b.z = sign(z0) * (GOAL_HW + 0.02)
+			b.vz *= -0.15
+			b.vx *= 0.55
+			b.vy *= 0.7
+		} else if y0 >= GOAL_H {
+			hit = math.Abs(b.vy)
+			b.y = GOAL_H + 0.02
+			b.vy *= -0.15
+			b.vx *= 0.55
+			b.vz *= 0.55
+		} else {
+			hit = math.Abs(b.vx)
+			b.x = sx * (HL + GOAL_D + 0.02)
+			b.vx *= -0.15
+			b.vz *= 0.55
+		}
+	} else {
+		if math.Abs(b.x) <= HL {
+			return
+		}
+		if math.Abs(b.z) >= GOAL_HW {
+			hit = math.Abs(b.vz)
+			b.z = sign(b.z) * (GOAL_HW - 0.02)
+			b.vz *= -0.15
+			b.vx *= 0.6
+		} else if b.y >= GOAL_H {
+			hit = math.Abs(b.vy)
+			b.y = GOAL_H - 0.02
+			b.vy *= -0.15
+			b.vx *= 0.6
+		} else {
+			hit = math.Abs(b.vx)
+			b.x = sx * (HL + GOAL_D - 0.02)
+			b.vx *= -0.15
+			b.vz *= 0.6
+			b.vy *= 0.8
+		}
+	}
+	b.wx *= 0.3
+	b.wy *= 0.3
+	b.wz *= 0.3
+	if hit > 2.5 && !(b.netCool > 0) {
+		b.netCool = 0.5
+		s.emit(Ev{"type": "net", "v": hit, "nx": 0, "ny": 0, "nz": 0, "x": b.x, "y": b.y, "z": b.z})
+	}
+}
+
+func (s *Sim) boards(x0, z0 float64) {
+	b := s.ball
+	BX, BZ, IN := HL+3.0, HW+3.0, 0.08+BALL_R
+	if b.y > 0.96+BALL_R {
+		return
+	}
+	if math.Abs(z0) < BZ-IN+0.001 && math.Abs(b.z) > BZ-IN && math.Abs(b.x) < BX+0.1 {
+		sz := sign(b.z)
+		b.z = sz * (BZ - IN)
+		if b.vz*sz > 0 {
+			if math.Abs(b.vz) > 3 {
+				s.emit(Ev{"type": "board", "v": math.Abs(b.vz), "x": b.x, "z": b.z})
+			}
+			b.vz = -b.vz * 0.45
+			b.vx *= 0.8
+			b.wx *= 0.5
+			b.wz *= 0.5
+		}
+	}
+	if math.Abs(x0) < BX-IN+0.001 && math.Abs(b.x) > BX-IN && math.Abs(b.z) > 5.5 && math.Abs(b.z) < BZ+0.1 {
+		sx := sign(b.x)
+		b.x = sx * (BX - IN)
+		if b.vx*sx > 0 {
+			if math.Abs(b.vx) > 3 {
+				s.emit(Ev{"type": "board", "v": math.Abs(b.vx), "x": b.x, "z": b.z})
+			}
+			b.vx = -b.vx * 0.45
+			b.vz *= 0.8
+			b.wx *= 0.5
+			b.wz *= 0.5
+		}
 	}
 }
 

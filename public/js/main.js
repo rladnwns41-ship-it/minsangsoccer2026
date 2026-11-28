@@ -371,7 +371,7 @@ let ws = null, netConnected = false, lastSnapAt = 0, onlineList = [];
 let rtt = 60, pingTimer = 0, localKickAt = -1e9;
 const net = { p: [], b: null, r: null, l: [], at: 0 };
 const predBall = { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, inGoal: false };
-const ballPhys = { ball: predBall, players: [], emit() {}, netPhys: Sim.prototype.netPhys };
+const ballPhys = { ball: predBall, players: [], emit() {}, netPhys: Sim.prototype.netPhys, netGuard: Sim.prototype.netGuard, boards: Sim.prototype.boards };
 function stepPredBall(dt) {
   const P = PITCH, b = predBall;
   let left = dt; while (left > 1e-4) { const h = Math.min(1 / 180, left); Sim.prototype.integrateBall.call(ballPhys, h, false); left -= h; }
@@ -1044,7 +1044,8 @@ function handleEvent(e) {
     case 'bounce': if (e.v > 3) audio.thud(e.v, dAt(b.x, b.z)); break;
     case 'block': audio.thud(e.v, dAt(b.x, b.z)); if (e.p >= 0 && chars[e.p] && view.players[e.p] && view.players[e.p].role === 'GK') chars[e.p].cue = 'gkBlock'; break;
     case 'post': audio.post(dAt(b.x, b.z)); audio.excite(0.9); break;
-    case 'net': { audio.net(dAt(b.x, b.z)); const gi = b.x > 0 ? 1 : 0; const g = stadium.goals[gi]; g.uni.uHit.value.set(e.x ?? b.x, e.y ?? b.y, e.z ?? b.z); if (e.nx !== undefined) g.uni.uHitN.value.set(e.nx, e.ny, e.nz); else g.uni.uHitN.value.set(Math.sign(b.x), 0, 0); g.uni.uHitA.value = Math.min(1, (e.v || 6) / 22); g.uni.uHitT.value = 0; break; }
+    case 'board': audio.thud(e.v || 8, dAt(e.x ?? b.x, e.z ?? b.z)); break;
+    case 'net': { audio.net(dAt(b.x, b.z)); const gi = b.x > 0 ? 1 : 0; const g = stadium.goals[gi]; g.uni.uHit.value.set(e.x ?? b.x, e.y ?? b.y, e.z ?? b.z); if (e.nx || e.ny || e.nz) g.uni.uHitN.value.set(e.nx, e.ny, e.nz); else g.uni.uHitN.value.set(Math.sign(b.x), 0, 0); g.uni.uHitA.value = Math.min(1, (e.v || 6) / 22); g.uni.uHitT.value = 0; break; }
     case 'save': audio.ooh(); audio.excite(0.7); if (e.parry && e.p >= 0 && chars[e.p] && !(view.players[e.p].dive > 0)) chars[e.p].cue = 'gkBlock'; break;
     case 'goal': {
       audio.roar(); const gi = view.m.goalInfo;
@@ -1439,9 +1440,9 @@ function frame(now) {
       } else { s.x = tmpV.x + fx * 0.08; s.y = Math.max(BALL_R, tmpV.y); s.z = tmpV.z + fz * 0.08; }
     }
     if (b.held >= 0 && holder >= 0) {
-      if (catchG.p !== holder) { const bp = ballObj.mesh.position; Object.assign(catchG, { p: holder, t: 0, x: bp.x, y: bp.y, z: bp.z });
+      if (catchG.p !== holder) { const bp = ballObj.mesh.position; Object.assign(catchG, { p: holder, t: 0, x: bp.x, y: bp.y, z: bp.z, T: Math.min(0.28, 0.12 + Math.hypot(bp.x - s.x, bp.y - s.y, bp.z - s.z) * 0.07) });
         if (view.players[holder] && view.players[holder].role === 'GK' && m.phase === 'play') { audio.glove(catchG.v, Math.hypot(bp.x - camera.position.x, bp.z - camera.position.z)); if (chars[holder]) { chars[holder].absorbT = 0; chars[holder].absorbA = Math.min(1, 0.35 + catchG.v / 28); } } }
-      if (catchG.t < 0.16) { const u = catchG.t / 0.16, e = 1 - (1 - u) * (1 - u) * (1 - u); s.x = catchG.x + (s.x - catchG.x) * e; s.y = catchG.y + (s.y - catchG.y) * e; s.z = catchG.z + (s.z - catchG.z) * e; catchG.t += dt; }
+      if (catchG.t < (catchG.T || 0.16)) { const u = catchG.t / (catchG.T || 0.16), e = 1 - (1 - u) * (1 - u) * (1 - u); s.x = catchG.x + (s.x - catchG.x) * e; s.y = catchG.y + (s.y - catchG.y) * e; s.z = catchG.z + (s.z - catchG.z) * e; catchG.t += dt; }
     } else { catchG.p = -1; catchG.v = Math.hypot(b.vx, b.vy, b.vz); }
     const bm = ballObj.mesh; const dx = s.x - bm.position.x, dz = s.z - bm.position.z, dy = s.y - bm.position.y;
     bm.position.set(s.x, s.y, s.z);

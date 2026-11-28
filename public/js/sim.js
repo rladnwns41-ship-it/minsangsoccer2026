@@ -54,7 +54,7 @@ export function predictKick(players, ball, p, type, power, curve, maxT = 3.2) {
   const ch = Math.cos(el); b.vx = Math.sin(yaw) * ch * speed; b.vz = Math.cos(yaw) * ch * speed; b.vy = Math.sin(el) * speed;
   b.wy = curve * (type === 'shot' ? 14 : 8);
   const back = type === 'lob' ? -9 : type === 'shot' ? -2 : 0; b.wx = Math.cos(yaw) * back; b.wz = -Math.sin(yaw) * back;
-  const ctx = { ball: b, players: [], emit() {}, netPhys: Sim.prototype.netPhys }, pts = [[b.x, b.y, b.z]]; let land = null, t = 0;
+  const ctx = { ball: b, players: [], emit() {}, netPhys: Sim.prototype.netPhys, netGuard: Sim.prototype.netGuard, boards: Sim.prototype.boards }, pts = [[b.x, b.y, b.z]]; let land = null, t = 0;
   const h = 1 / 120;
   while (t < maxT) {
     const vy0 = b.vy; Sim.prototype.integrateBall.call(ctx, h, false); t += h;
@@ -247,7 +247,7 @@ export class Sim {
     const p = this.players[this.humanIndex(id)]; if (!p || p.off || p.slideT > 0) return;
     if (!isFinite(s.x) || !isFinite(s.z)) return;
     if (s.tp !== undefined && s.tp !== p.tp) return;
-    p.x = clamp(s.x, -PITCH.HL - 6, PITCH.HL + 6); p.z = clamp(s.z, -PITCH.HW - 5, PITCH.HW + 5);
+    p.z = clamp(s.z, -PITCH.HW - 2.6, PITCH.HW + 2.6); { const L = Math.abs(p.z) < 5.5 ? PITCH.HL + 4.5 : PITCH.HL + 2.6; p.x = clamp(s.x, -L, L); }
     p.remote = true; p.inT = this.time;
     p.vx = clamp(s.vx || 0, -10, 10); p.vz = clamp(s.vz || 0, -10, 10); p.yaw = s.yaw || 0; p.pitch = clamp(s.pitch || 0, -1.4, 1.4); p.sprint = !!s.sprint;
   }
@@ -632,10 +632,10 @@ export class Sim {
       if (!inBox) continue;
       if (p.trk && p.beaten) continue;
       if (b.ctrl >= 0 && this.players[b.ctrl].team !== p.team && p.dive <= 0) {
-        if ((p.grabCd || 0) > 0 || len2(b.x - p.x, b.z - p.z) > 1.15) continue;
+        if ((p.grabCd || 0) > 0 || len2(b.x - p.x, b.z - p.z) > 0.95) continue;
         p.grabCd = 1; if (this.rand() > 0.45) continue;
       }
-      const reach = p.dive > 0 ? 1.7 + (this.mode === '11' ? 0.5 : SMALL[this.mode] ? 0.4 : 0.25) : 1.1;
+      const reach = p.dive > 0 ? 1.6 + (this.mode === '11' ? 0.3 : SMALL[this.mode] ? 0.2 : 0.1) : b.y < 0.45 ? 0.85 : 0.95;
       const d = len2(b.x - p.x, b.z - p.z);
       if (d < reach && b.y < (p.dive > 0 ? 2.3 : 2.5)) {
         const lt = b.lastTouch >= 0 ? this.players[b.lastTouch] : null;
@@ -677,6 +677,7 @@ export class Sim {
     }
     const nSub = simple ? 1 : Math.max(1, Math.min(8, Math.ceil(Math.hypot(b.vx, b.vy, b.vz) * dt / 0.1))), sdt = dt / nSub;
     for (let k = 0; k < nSub; k++) {
+      const x0 = b.x, y0 = b.y, z0 = b.z;
       b.x += b.vx * sdt; b.y += b.vy * sdt; b.z += b.vz * sdt;
       if (b.y < BALL_R) {
         b.y = BALL_R;
@@ -721,11 +722,43 @@ export class Sim {
           break;
         }
       }
+      for (const sx of [-1, 1]) { this.netPhys(b, sx, sdt); this.netGuard(b, sx, x0, y0, z0); }
+      this.boards(b, x0, z0);
     }
     if (simple) return;
-    for (const sx of [-1, 1]) this.netPhys(b, sx, dt);
     if (Math.abs(b.z) > P.HW + 5) { b.z = Math.sign(b.z) * (P.HW + 5); b.vz *= -0.4; }
     if (Math.abs(b.x) > P.HL + 5.5) { b.x = Math.sign(b.x) * (P.HL + 5.5); b.vx *= -0.4; }
+  }
+
+  netGuard(b, sx, x0, y0, z0) {
+    const P = PITCH, inG = (x, y, z) => Math.sign(x) === sx && Math.abs(x) > P.HL && Math.abs(x) < P.HL + P.GOAL_D && Math.abs(z) < P.GOAL_HW && y < P.GOAL_H;
+    const was = inG(x0, y0, z0), now = inG(b.x, b.y, b.z);
+    if (was === now) return;
+    let hit = 0;
+    if (!was) {
+      if (Math.abs(x0) <= P.HL) return;
+      if (Math.abs(z0) >= P.GOAL_HW) { hit = Math.abs(b.vz); b.z = Math.sign(z0) * (P.GOAL_HW + 0.02); b.vz *= -0.15; b.vx *= 0.55; b.vy *= 0.7; }
+      else if (y0 >= P.GOAL_H) { hit = Math.abs(b.vy); b.y = P.GOAL_H + 0.02; b.vy *= -0.15; b.vx *= 0.55; b.vz *= 0.55; }
+      else { hit = Math.abs(b.vx); b.x = sx * (P.HL + P.GOAL_D + 0.02); b.vx *= -0.15; b.vz *= 0.55; }
+    } else {
+      if (Math.abs(b.x) <= P.HL) return;
+      if (Math.abs(b.z) >= P.GOAL_HW) { hit = Math.abs(b.vz); b.z = Math.sign(b.z) * (P.GOAL_HW - 0.02); b.vz *= -0.15; b.vx *= 0.6; }
+      else if (b.y >= P.GOAL_H) { hit = Math.abs(b.vy); b.y = P.GOAL_H - 0.02; b.vy *= -0.15; b.vx *= 0.6; }
+      else { hit = Math.abs(b.vx); b.x = sx * (P.HL + P.GOAL_D - 0.02); b.vx *= -0.15; b.vz *= 0.6; b.vy *= 0.8; }
+    }
+    b.wx *= 0.3; b.wy *= 0.3; b.wz *= 0.3;
+    if (hit > 2.5 && !(b.netCool > 0)) { b.netCool = 0.5; this.emit({ type: 'net', v: hit, nx: 0, ny: 0, nz: 0, x: b.x, y: b.y, z: b.z }); }
+  }
+
+  boards(b, x0, z0) {
+    const P = PITCH, BX = P.HL + 3.0, BZ = P.HW + 3.0, IN = 0.08 + BALL_R;
+    if (b.y > 0.96 + BALL_R) return;
+    if (Math.abs(z0) < BZ - IN + 0.001 && Math.abs(b.z) > BZ - IN && Math.abs(b.x) < BX + 0.1) {
+      const sz = Math.sign(b.z); b.z = sz * (BZ - IN); if (b.vz * sz > 0) { if (Math.abs(b.vz) > 3) this.emit({ type: 'board', v: Math.abs(b.vz), x: b.x, z: b.z }); b.vz = -b.vz * 0.45; b.vx *= 0.8; b.wx *= 0.5; b.wz *= 0.5; }
+    }
+    if (Math.abs(x0) < BX - IN + 0.001 && Math.abs(b.x) > BX - IN && Math.abs(b.z) > 5.5 && Math.abs(b.z) < BZ + 0.1) {
+      const sx = Math.sign(b.x); b.x = sx * (BX - IN); if (b.vx * sx > 0) { if (Math.abs(b.vx) > 3) this.emit({ type: 'board', v: Math.abs(b.vx), x: b.x, z: b.z }); b.vx = -b.vx * 0.45; b.vz *= 0.8; b.wx *= 0.5; b.wz *= 0.5; }
+    }
   }
 
   netPhys(b, sx, dt) {
@@ -1166,5 +1199,5 @@ export function stepHumanMove(p, inp, dt, stats) {
   if (canSprint && l > 0) p.stamina = Math.max(0, p.stamina - 0.11 * sm.drain * dt); else p.stamina = Math.min(1, p.stamina + 0.06 * dt);
   locomote(p, fx * max, fz * max, dt, sm.speed === 1 && sm.accel === 1 ? MOVE.human : Object.assign({}, MOVE.human, { maxS: MOVE.human.maxS * sm.speed, acc: MOVE.human.acc * sm.accel }));
   p.x += p.vx * dt; p.z += p.vz * dt; p.yaw = inp.yaw; p.pitch = inp.pitch;
-  p.x = clamp(p.x, -PITCH.HL - 5, PITCH.HL + 5); p.z = clamp(p.z, -PITCH.HW - 4.5, PITCH.HW + 4.5);
+  p.z = clamp(p.z, -PITCH.HW - 2.6, PITCH.HW + 2.6); { const L = Math.abs(p.z) < 5.5 ? PITCH.HL + 4.5 : PITCH.HL + 2.6; p.x = clamp(p.x, -L, L); }
 }

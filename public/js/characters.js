@@ -453,8 +453,9 @@ export function updateCharacter(ch, st, dt, far) {
   const sp = ch.sS, dn = Math.hypot(ch.dF ?? 1, ch.dS ?? 0) || 1, cf = (ch.dF ?? 1) / dn, cs = (ch.dS ?? 0) / dn;
   let wF = Math.max(0, cf) ** 2, wB = Math.max(0, -cf) ** 2, wL = Math.max(0, cs) ** 2, wR = Math.max(0, -cs) ** 2;
   const wt = wF + wB + wL + wR || 1; wF /= wt; wB /= wt; wL /= wt; wR /= wt;
-  const sw = spd(LO[6], 1.2), sj = Math.max(sw + 0.8, spd(LO[1], 3.0)), sr = Math.max(sj + 1.5, spd(LO[2], 6.0));
-  const swb = spd(LO[7], 1.0), sjb = Math.max(swb + 0.6, spd(LO[3], 2.4)), sws = spd(LO[8], 1.0), sjs = Math.max(sws + 0.6, spd(LO[4], 2.4));
+  const nw = (k) => LO[k] === LO[k - 5] || (k === 6 && LO[6] === LO[1]);
+  const sw = nw(6) ? 0.55 : spd(LO[6], 1.2), sj = Math.max(sw + 0.8, spd(LO[1], 3.0)), sr = Math.max(sj + 1.5, spd(LO[2], 6.0));
+  const swb = LO[7] === LO[3] ? 0.5 : spd(LO[7], 1.0), sjb = Math.max(swb + 0.6, spd(LO[3], 2.4)), sws = LO[8] === LO[4] ? 0.5 : spd(LO[8], 1.0), sjs = Math.max(sws + 0.6, spd(LO[4], 2.4));
   const gait = (v, a, b, c) => {
     if (v <= 0.05) return [1, 0, 0, 0];
     if (v < a) { const t = v / a; return [1 - t, t, 0, 0]; }
@@ -468,7 +469,7 @@ export function updateCharacter(ch, st, dt, far) {
   const tgt = [idleW, gF[2] * wF, gF[3] * wF, gB[2] * wB, gS[2] * wL, gS[2] * wR, gF[1] * wF, gB[1] * wB, gS[1] * wL, gS[1] * wR];
   const kW = 1 - Math.exp(-adt * 14);
   for (let i = 0; i < 10; i++) ch.w[i] += (tgt[i] - ch.w[i]) * kW;
-  const SPD = [0, sj, sr, sjb, sjs, sjs, sw, swb, sws, sws];
+  const SPD = [0, sj, sr, sjb, sjs, sjs, nw(6) ? sj * 0.8 : sw, LO[7] === LO[3] ? sjb * 0.8 : swb, LO[8] === LO[4] ? sjs * 0.8 : sws, LO[9] === LO[5] ? sjs * 0.8 : sws];
   let wsum = 0, stride = 0; for (let i = 1; i < 10; i++) { wsum += ch.w[i]; stride += ch.w[i] * I(LO[i]).dur * SPD[i]; }
   stride = (wsum > 1e-3 ? stride / wsum : I(LO[6]).dur * sw) * ch.root.scale.y;
   if (sp > sr) stride *= Math.pow(sp / sr, 0.6);
