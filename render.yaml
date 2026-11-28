@@ -22,9 +22,9 @@ services:
         value: no-cache
   - type: web
     name: minsangsoccer2026-server
-    runtime: node
+    runtime: go
     region: singapore
     plan: free
-    buildCommand: npm install --omit=dev
-    startCommand: node server.js
+    buildCommand: cd server && go build -ldflags="-s -w" -o ../gameserver .
+    startCommand: ./gameserver
     healthCheckPath: /ping
