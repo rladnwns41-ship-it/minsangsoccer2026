@@ -998,16 +998,29 @@ function act(a) { if (mode === 'solo') sim.humanAction(myId, Object.assign(a, { 
 
 const tagsEl = $('tags'); const tagEls = sim.players.map(p => { const d = document.createElement('div'); d.textContent = `${p.num} ${p.name}`; d.style.color = p.team === 0 ? '#ff6b7d' : '#ffffff'; tagsEl.appendChild(d); return d; });
 let msgT = 0, promptT = 0;
+const MSG_IC = {
+  flag: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/>',
+  goal: '<path d="M3 19V6h18v13"/><path d="M3 10h18M3 14h18M8 6v13M13 6v13M18 6v13" opacity=".45"/>',
+  ball: '<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4.5h-5L8 10z"/><path d="m12 7V3M16 10l4-1M14.5 14.5 17 18M9.5 14.5 7 18M8 10 4 9" opacity=".7"/>',
+  throw: '<circle cx="12" cy="5" r="3"/><path d="M7 21v-6l-2-4 5-2h4l5 2-2 4v6"/>',
+  spot: '<circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M3 20h18M5 4h14v8H5z" opacity=".6"/>',
+  whistle: '<circle cx="9" cy="14" r="5"/><path d="M13 11l8-4v4l-6 2"/><path d="M6 5l1 2M10 4v2" opacity=".7"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  glove: '<path d="M7 21v-8l-2-3V6a1.5 1.5 0 0 1 3 0v3V4a1.5 1.5 0 0 1 3 0v5V3.5a1.5 1.5 0 0 1 3 0V9V5a1.5 1.5 0 0 1 3 0v9l-2 7z"/>',
+  card: '<rect x="7" y="3" width="10" height="16" rx="1.5" transform="rotate(-10 12 11)" fill="currentColor" stroke="none"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+};
+const TAG_IC = { 'KICK OFF': 'whistle', REFEREE: 'whistle', 'HALF TIME': 'clock', 'FULL TIME': 'clock', SAVE: 'glove', MISS: 'ball', GOAL: 'ball', PENALTY: 'spot', 'SET PIECE': 'ball', MATCH: 'info' };
 function teamInfo(i) { const n = (document.getElementById('tn' + i) || {}).textContent || (i ? 'RIVERSIDE' : 'FC SEOUL'); const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); const c = (e && getComputedStyle(e).getPropertyValue('--c').trim()) || (i ? '#f4f4f4' : '#c8102e'); return { n, c }; }
 function showMsg(html, cls = '', t = 2.5, o = {}) {
   const m = $('msg'), k = html.indexOf('<small>');
   const title = k < 0 ? html : html.slice(0, k), sub = k < 0 ? '' : html.slice(k + 7).replace('</small>', '');
-  const tag = o.tag || (cls === 'goal' ? 'GOAL' : 'MATCH');
+  const tag = o.tag || (cls === 'goal' ? 'GOAL' : 'MATCH'), ic = MSG_IC[o.icon || TAG_IC[tag] || 'info'];
   const tm = o.team >= 0 ? teamInfo(o.team) : null;
-  m.innerHTML = `<i class="tg">${tag}</i><div class="bd"><b>${title}</b>${tm ? `<small><i></i>${tm.n}${sub ? ' · ' + sub : ''}</small>` : sub ? `<small>${sub}</small>` : ''}</div>`;
-  m.style.setProperty('--mc', o.col || (cls === 'goal' ? 'var(--acc)' : o.red ? '#ff3b30' : 'var(--acc)'));
+  m.innerHTML = `<div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div><div class="bd"><em>${tag}</em><b>${title}</b>${tm ? `<small><i></i>${tm.n}${sub ? ' · ' + sub : ''}</small>` : sub ? `<small>${sub}</small>` : ''}</div><div class="ln"></div>`;
+  m.style.setProperty('--mc', o.col || '#2fd36b');
   m.style.setProperty('--tc2', tm ? tm.c : '#fff'); m.style.setProperty('--md', Math.min(t, 30) + 's');
-  m.className = cls === 'goal' ? 'big' : ''; m.style.opacity = ''; void m.offsetWidth; m.classList.add('show'); msgT = t;
+  m.className = cls === 'goal' ? 'big' : ''; void m.offsetWidth; m.classList.add('show'); msgT = t;
 }
 function showPrompt(html, t = 0.2) { const p = $('prompt'); p.innerHTML = html; p.style.opacity = 1; promptT = t; }
 const teamShort = ['FCS', 'ATR'];
@@ -1055,7 +1068,7 @@ function handleEvent(e) {
     case 'card': {
       const p = view.players[e.p];
       const col = e.color === 'red' ? '#e00000' : '#ffd400';
-      if (mode === 'menu' || replay.cam) showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5, { tag: 'REFEREE', col });
+      if (mode === 'menu' || replay.cam) showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5, { tag: 'REFEREE', icon: 'card', col });
       audio.boo(); startCardShow(e); break;
     }
     case 'foul': { audio.boo(); const o = view.players[e.off]; showMsg(`파울${o ? `<small>${o.num} ${o.name}</small>` : ''}`, '', 1.8, { tag: 'REFEREE', col: '#ff9f0a' }); break; }
@@ -1538,6 +1551,8 @@ function gkAnticipate() {
     if (Math.hypot(mx, mz) > 0.95 || y > 2.25) return;
     ch.cue = 'gkCatchPre'; ch.cueLead = tta; ch.cueLow = y < 0.4; ch.cueY = Math.max(0.3, y); ch.preCd = 1.2; });
 }
+const getEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:27;opacity:0;box-shadow:inset 0 0 16vh 3vh rgba(30,120,255,.85),inset 0 0 3vh .5vh rgba(120,200,255,.7)'; document.body.appendChild(d); return d; })();
+let hadBall = false, lostT = 9;
 const hitEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:27;opacity:0;box-shadow:inset 0 0 18vh 4vh rgba(200,0,0,.8)'; document.body.appendChild(d); return d; })();
 const cutEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:28;transition:opacity .35s'; document.body.appendChild(d); return d; })();
 function cutFade() { cutEl.style.transition = 'none'; cutEl.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { cutEl.style.transition = 'opacity .45s'; cutEl.style.opacity = '0'; })); }
@@ -1821,6 +1836,9 @@ function planReplay() {
 function updateCamera(dt) {
   fx.shake *= Math.exp(-dt * 7); fx.fov *= Math.exp(-dt * 6); if (fx.fov < 0.02) fx.fov = 0;
   if (fx.hit > 0) { fx.hit = Math.max(0, fx.hit - dt * 2.5); hitEl.style.opacity = (fx.hit * 0.55).toFixed(3); }
+  { const hb = mode !== 'menu' && myIdx >= 0 && !replay.cam && (view.ball.ctrl === myIdx || view.ball.held === myIdx);
+    if (hb && !hadBall && lostT > 0.7) fx.get = 1; if (hb) lostT = 0; else lostT += dt; hadBall = hb;
+    if (fx.get > 0) { fx.get = Math.max(0, fx.get - dt * 2.2); getEl.style.opacity = (Math.sin(Math.min(1, (1 - fx.get) * 5) * Math.PI / 2) * fx.get * 0.8).toFixed(3); } }
   if (replay.cam && broadcastCam(dt)) return;
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   const me2 = myIdx >= 0 && mode !== 'menu' ? chars[myIdx] : null;
@@ -1907,7 +1925,7 @@ function updateHud(dt) {
   $('half').textContent = m.phase === 'fulltime' ? '종료' : m.phase === 'halftime' ? 'HT' : m.half === 1 ? '전반' : '후반';
   if (m.phase !== lastPhase || m.msg !== lastMsg) {
     const spT = m.sp ? m.sp.team : -1;
-    if (m.phase === 'setpiece' && m.msg) showMsg(m.msg.replace('!', ''), '', 2.2, { tag: m.sp && m.sp.type === 'penalty' ? 'PENALTY' : 'SET PIECE', team: spT, col: m.sp && m.sp.type === 'penalty' ? '#ff3b30' : undefined });
+    if (m.phase === 'setpiece' && m.msg) showMsg(m.msg.replace('!', ''), '', 2.2, { tag: m.sp && m.sp.type === 'penalty' ? 'PENALTY' : 'SET PIECE', icon: m.sp && { corner: 'flag', goalkick: 'goal', throw: 'throw', freekick: 'ball', penalty: 'spot' }[m.sp.type], team: spT, col: m.sp && m.sp.type === 'penalty' ? '#ff3b30' : undefined });
     else if (m.phase === 'kickoff' && m.msg) showMsg(m.msg, '', 2, { tag: 'KICK OFF', team: spT });
     if (m.phase === 'kickoff' && lastPhase !== 'kickoff' && mode !== 'menu') showMsg(m.half === 2 && m.clock >= 2700 && m.clock < 2710 ? '후반전' : '킥오프', '', 2, { tag: 'KICK OFF', team: spT });
     lastPhase = m.phase; lastMsg = m.msg;
