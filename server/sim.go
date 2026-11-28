@@ -1897,112 +1897,124 @@ func (s *Sim) integrateBall(dt float64, simple bool) {
 			b.wz = -b.vx / BALL_R
 		}
 	}
-	b.x += b.vx * dt
-	b.y += b.vy * dt
-	b.z += b.vz * dt
-	if b.y < BALL_R {
-		b.y = BALL_R
-		if b.vy < -1.2 {
-			s.emit(Ev{"type": "bounce", "v": -b.vy})
-			b.vy = -b.vy * 0.58
-			sx, sz := b.vx+b.wz*BALL_R, b.vz-b.wx*BALL_R
-			b.vx = (b.vx - sx*0.2) * 0.95
-			b.vz = (b.vz - sz*0.2) * 0.95
-			b.wx = b.wx*0.45 + b.vz/BALL_R*0.25
-			b.wz = b.wz*0.45 - b.vx/BALL_R*0.25
-		} else {
-			b.vy = 0
+	nSub := 1
+	if !simple {
+		nSub = int(math.Max(1, math.Min(8, math.Ceil(hyp3(b.vx, b.vy, b.vz)*dt/0.1))))
+	}
+	sdt := dt / float64(nSub)
+	for k := 0; k < nSub; k++ {
+		b.x += b.vx * sdt
+		b.y += b.vy * sdt
+		b.z += b.vz * sdt
+		if b.y < BALL_R {
+			b.y = BALL_R
+			if b.vy < -1.2 {
+				s.emit(Ev{"type": "bounce", "v": -b.vy})
+				b.vy = -b.vy * 0.58
+				sx, sz := b.vx+b.wz*BALL_R, b.vz-b.wx*BALL_R
+				b.vx = (b.vx - sx*0.2) * 0.95
+				b.vz = (b.vz - sz*0.2) * 0.95
+				b.wx = b.wx*0.45 + b.vz/BALL_R*0.25
+				b.wz = b.wz*0.45 - b.vx/BALL_R*0.25
+			} else {
+				b.vy = 0
+			}
+		}
+		if simple {
+			continue
+		}
+		for _, sx := range []float64{-1, 1} {
+			px := sx * (HL + 0.06)
+			for _, sz := range []float64{-1, 1} {
+				pz := sz * (GOAL_HW + 0.06)
+				dx, dz := b.x-px, b.z-pz
+				d := hyp(dx, dz)
+				r := BALL_R + 0.06
+				if d < r && b.y < GOAL_H+0.06 && d > 0 {
+					nx, nz := dx/d, dz/d
+					vn := b.vx*nx + b.vz*nz
+					if vn < 0 {
+						b.vx -= 1.75 * vn * nx
+						b.vz -= 1.75 * vn * nz
+						b.x, b.z = px+nx*r, pz+nz*r
+						s.emit(Ev{"type": "post", "v": -vn})
+					}
+				}
+			}
+			if math.Abs(b.z) < GOAL_HW+0.06 {
+				dx, dy := b.x-px, b.y-(GOAL_H+0.06)
+				d := hyp(dx, dy)
+				r := BALL_R + 0.06
+				if d < r && d > 0 {
+					nx, ny := dx/d, dy/d
+					vn := b.vx*nx + b.vy*ny
+					if vn < 0 {
+						b.vx -= 1.7 * vn * nx
+						b.vy -= 1.7 * vn * ny
+						b.x = px + nx*r
+						b.y = GOAL_H + 0.06 + ny*r
+						s.emit(Ev{"type": "post", "v": -vn, "bar": true})
+					}
+				}
+			}
+		}
+		if b.held < 0 && b.y < 2.1 {
+		outer:
+			for _, p := range s.players {
+				if !s.active(p) || p.i == b.ctrl || (p.noCtrl > 0 && p.i == b.lastTouch) {
+					continue
+				}
+				if math.Abs(b.x-p.x) > 1.2 || math.Abs(b.z-p.z) > 1.2 {
+					continue
+				}
+				for _, c := range bodyParts(p) {
+					cx, cy, cz := capClosest(c, b.x, b.y, b.z)
+					dx, dy, dz := b.x-cx, b.y-cy, b.z-cz
+					d := hyp3(dx, dy, dz)
+					r := c.r + BALL_R
+					if d >= r {
+						continue
+					}
+					if d < 1e-5 {
+						dx, dy, dz = b.x-p.x, 0, b.z-p.z
+					}
+					dl := orf(hyp3(dx, dy, dz), 1)
+					nx, ny, nz := dx/dl, dy/dl, dz/dl
+					rvx, rvy, rvz := b.vx-p.vx, b.vy, b.vz-p.vz
+					vn := rvx*nx + rvy*ny + rvz*nz
+					b.x = cx + nx*r
+					b.y = math.Max(BALL_R, cy+ny*r)
+					b.z = cz + nz*r
+					if vn < 0 {
+						j := -(1 + c.e) * vn
+						tvx, tvy, tvz := rvx-vn*nx, rvy-vn*ny, rvz-vn*nz
+						fr := 0.75
+						if c.k == "chest" {
+							fr = 0.45
+						}
+						b.vx = p.vx + tvx*fr + (vn+j)*nx
+						b.vy = tvy*fr + (vn+j)*ny
+						b.vz = p.vz + tvz*fr + (vn+j)*nz
+						b.wx *= 0.4
+						b.wy *= 0.4
+						b.wz *= 0.4
+						b.lastTouch, b.lastTeam = p.i, p.team
+						if -vn > 6 {
+							s.emit(Ev{"type": "block", "v": -vn, "p": p.i, "part": c.k})
+						} else if -vn > 1.5 {
+							s.emit(Ev{"type": "touch", "p": p.i, "part": c.k})
+						}
+					}
+					continue outer
+				}
+			}
 		}
 	}
 	if simple {
 		return
 	}
 	for _, sx := range []float64{-1, 1} {
-		px := sx * (HL + 0.06)
-		for _, sz := range []float64{-1, 1} {
-			pz := sz * (GOAL_HW + 0.06)
-			dx, dz := b.x-px, b.z-pz
-			d := hyp(dx, dz)
-			r := BALL_R + 0.06
-			if d < r && b.y < GOAL_H+0.06 && d > 0 {
-				nx, nz := dx/d, dz/d
-				vn := b.vx*nx + b.vz*nz
-				if vn < 0 {
-					b.vx -= 1.75 * vn * nx
-					b.vz -= 1.75 * vn * nz
-					b.x, b.z = px+nx*r, pz+nz*r
-					s.emit(Ev{"type": "post", "v": -vn})
-				}
-			}
-		}
-		if math.Abs(b.z) < GOAL_HW+0.06 {
-			dx, dy := b.x-px, b.y-(GOAL_H+0.06)
-			d := hyp(dx, dy)
-			r := BALL_R + 0.06
-			if d < r && d > 0 {
-				nx, ny := dx/d, dy/d
-				vn := b.vx*nx + b.vy*ny
-				if vn < 0 {
-					b.vx -= 1.7 * vn * nx
-					b.vy -= 1.7 * vn * ny
-					b.x = px + nx*r
-					b.y = GOAL_H + 0.06 + ny*r
-					s.emit(Ev{"type": "post", "v": -vn, "bar": true})
-				}
-			}
-		}
 		s.netPhys(sx, dt)
-	}
-	if b.held < 0 && b.y < 2.1 {
-	outer:
-		for _, p := range s.players {
-			if !s.active(p) || p.i == b.ctrl || (p.noCtrl > 0 && p.i == b.lastTouch) {
-				continue
-			}
-			if math.Abs(b.x-p.x) > 1.2 || math.Abs(b.z-p.z) > 1.2 {
-				continue
-			}
-			for _, c := range bodyParts(p) {
-				cx, cy, cz := capClosest(c, b.x, b.y, b.z)
-				dx, dy, dz := b.x-cx, b.y-cy, b.z-cz
-				d := hyp3(dx, dy, dz)
-				r := c.r + BALL_R
-				if d >= r {
-					continue
-				}
-				if d < 1e-5 {
-					dx, dy, dz = b.x-p.x, 0, b.z-p.z
-				}
-				dl := orf(hyp3(dx, dy, dz), 1)
-				nx, ny, nz := dx/dl, dy/dl, dz/dl
-				rvx, rvy, rvz := b.vx-p.vx, b.vy, b.vz-p.vz
-				vn := rvx*nx + rvy*ny + rvz*nz
-				b.x = cx + nx*r
-				b.y = math.Max(BALL_R, cy+ny*r)
-				b.z = cz + nz*r
-				if vn < 0 {
-					j := -(1 + c.e) * vn
-					tvx, tvy, tvz := rvx-vn*nx, rvy-vn*ny, rvz-vn*nz
-					fr := 0.75
-					if c.k == "chest" {
-						fr = 0.45
-					}
-					b.vx = p.vx + tvx*fr + (vn+j)*nx
-					b.vy = tvy*fr + (vn+j)*ny
-					b.vz = p.vz + tvz*fr + (vn+j)*nz
-					b.wx *= 0.4
-					b.wy *= 0.4
-					b.wz *= 0.4
-					b.lastTouch, b.lastTeam = p.i, p.team
-					if -vn > 6 {
-						s.emit(Ev{"type": "block", "v": -vn, "p": p.i, "part": c.k})
-					} else if -vn > 1.5 {
-						s.emit(Ev{"type": "touch", "p": p.i, "part": c.k})
-					}
-				}
-				continue outer
-			}
-		}
 	}
 	if math.Abs(b.z) > HW+5 {
 		b.z = sign(b.z) * (HW + 5)

@@ -1412,7 +1412,7 @@ function frame(now) {
     updateCharacter(ch, {
       accel: ch.accelS, turn: ch.turnS, look: isMe && !thirdPerson ? undefined : lookA,
       speed: sp, fwd: vx * syaw + vz * cyaw, side: vx * cyaw - vz * syaw, diveRight: p.diveSide * Math.sin(s.yaw), kickT: p.kickT, kickType: p.kickType, slideT: p.slideT, downT: p.downT, dive: p.dive, diveSide: p.diveSide,
-      celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
+      celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballSide: Math.sign((smooth.ball.x - s.x) * Math.cos(s.yaw) - (smooth.ball.z - s.z) * Math.sin(s.yaw)) || 1, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
       call: p.callT < 1.2 && !isMe, pitch: isMe ? input.pitch : 0,
       protest: replay.cam === 'card' && i === replay.cardP ? replay.protK : 0, shame: replay.cam === 'card' && i === replay.cardP && replay.dejected,
       stagger: (ch.staggerT = Math.max(0, (ch.staggerT || 0) - cdt)), miss: (ch.missT = Math.max(0, (ch.missT || 0) - cdt)) * (sp < 2.5 ? 1 : 0),
@@ -1833,6 +1833,7 @@ function planReplay() {
   replay.t = replay.segs.length ? replay.segs[0].from : 0;
 }
 
+let camClampT = 1;
 function updateCamera(dt) {
   fx.shake *= Math.exp(-dt * 7); fx.fov *= Math.exp(-dt * 6); if (fx.fov < 0.02) fx.fov = 0;
   if (fx.hit > 0) { fx.hit = Math.max(0, fx.hit - dt * 2.5); hitEl.style.opacity = (fx.hit * 0.55).toFixed(3); }
@@ -1846,16 +1847,16 @@ function updateCamera(dt) {
     const s = smooth.players[myIdx];
     if (thirdPerson) {
       const pl3 = view.players[myIdx], msp3 = mode === 'online' && me ? Math.hypot(me.vx, me.vz) : Math.hypot(pl3.vx, pl3.vz);
-      camSpd += (Math.min(1, Math.max(0, (msp3 - 4) / 4.4)) - camSpd) * (1 - Math.exp(-dt * 3));
-      const fovT = 70 + camSpd * 7; if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * (1 - Math.exp(-dt * 4)); camera.updateProjectionMatrix(); }
+      camSpd += (Math.min(1, Math.max(0, (msp3 - 5) / 3.5)) - camSpd) * (1 - Math.exp(-dt * 1.2));
+      const fovT = 70 + camSpd * 3.5; if (Math.abs(camera.fov - fovT) > 0.05) { camera.fov += (fovT - camera.fov) * (1 - Math.exp(-dt * 2)); camera.updateProjectionMatrix(); }
       const msp = view.m.sp, myThrow = view.m.phase === 'setpiece' && msp && msp.type === 'throw' && msp.taker === myIdx;
-      const back = myThrow ? 2.9 : 3.8 + camSpd * 0.6, side = myThrow ? 1.0 : 0.55, cp = Math.cos(input.pitch), sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
+      const back = myThrow ? 2.9 : 3.9, side = myThrow ? 1.0 : 0.55, cp = Math.cos(input.pitch), sy = Math.sin(input.yaw), cy = Math.cos(input.yaw);
       let tx = s.x - sy * back * cp - cy * side, tz = s.z - cy * back * cp + sy * side;
       let ty = Math.max(myThrow ? 2.8 : 0.45, 1.75 - Math.sin(input.pitch) * back);
       { const LX = PITCH.HL + 2.5, LZ = PITCH.HW + (myThrow ? 3.0 : 2.5);
         let cx = tx, cz = tz, cyy = ty; const ox = s.x, oz = s.z;
         let t = 1; if (Math.abs(cx) > LX) t = Math.min(t, (Math.sign(cx) * LX - ox) / (cx - ox || 1e-6)); if (Math.abs(cz) > LZ) t = Math.min(t, (Math.sign(cz) * LZ - oz) / (cz - oz || 1e-6));
-        t = Math.max(0.15, Math.min(1, t)); cx = ox + (cx - ox) * t; cz = oz + (cz - oz) * t; if (!myThrow) cyy = 1.75 + (cyy - 1.75) * t;
+        t = Math.max(0.15, Math.min(1, t)); camClampT += (t - camClampT) * (t < camClampT ? 1 - Math.exp(-dt * 10) : 1 - Math.exp(-dt * 3)); if (!camInit) camClampT = t; t = Math.min(t + 0.08, camClampT); cx = ox + (cx - ox) * t; cz = oz + (cz - oz) * t; if (!myThrow) cyy = 1.75 + (cyy - 1.75) * t;
         if (Math.abs(cx) > PITCH.HL - 0.3 && Math.abs(cz) < 4.0 && cyy < 2.7) cx = Math.sign(cx) * (PITCH.HL - 0.3);
         tx = cx; tz = cz; ty = cyy; }
       if (!camInit) camera.position.set(tx, ty, tz);

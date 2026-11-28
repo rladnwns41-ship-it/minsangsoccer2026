@@ -673,51 +673,55 @@ export class Sim {
       b.wy *= 1 - 3 * dt;
       if (b.ctrl < 0) { b.wx = b.vz / BALL_R; b.wz = -b.vx / BALL_R; }
     }
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-    if (b.y < BALL_R) {
-      b.y = BALL_R;
-      if (b.vy < -1.2) { this.emit({ type: 'bounce', v: -b.vy }); b.vy = -b.vy * 0.58; const sx = b.vx + b.wz * BALL_R, sz = b.vz - b.wx * BALL_R; b.vx = (b.vx - sx * 0.2) * 0.95; b.vz = (b.vz - sz * 0.2) * 0.95; b.wx = b.wx * 0.45 + b.vz / BALL_R * 0.25; b.wz = b.wz * 0.45 - b.vx / BALL_R * 0.25; }
-      else b.vy = 0;
+    const nSub = simple ? 1 : Math.max(1, Math.min(8, Math.ceil(Math.hypot(b.vx, b.vy, b.vz) * dt / 0.1))), sdt = dt / nSub;
+    for (let k = 0; k < nSub; k++) {
+      b.x += b.vx * sdt; b.y += b.vy * sdt; b.z += b.vz * sdt;
+      if (b.y < BALL_R) {
+        b.y = BALL_R;
+        if (b.vy < -1.2) { this.emit({ type: 'bounce', v: -b.vy }); b.vy = -b.vy * 0.58; const sx = b.vx + b.wz * BALL_R, sz = b.vz - b.wx * BALL_R; b.vx = (b.vx - sx * 0.2) * 0.95; b.vz = (b.vz - sz * 0.2) * 0.95; b.wx = b.wx * 0.45 + b.vz / BALL_R * 0.25; b.wz = b.wz * 0.45 - b.vx / BALL_R * 0.25; }
+        else b.vy = 0;
+      }
+      if (simple) continue;
+      for (const sx of [-1, 1]) {
+        const px = sx * (P.HL + 0.06);
+        for (const sz of [-1, 1]) {
+          const pz = sz * (P.GOAL_HW + 0.06);
+          const dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz), r = BALL_R + 0.06;
+          if (d < r && b.y < P.GOAL_H + 0.06) {
+            const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
+            if (vn < 0) { b.vx -= 1.75 * vn * nx; b.vz -= 1.75 * vn * nz; b.x = px + nx * r; b.z = pz + nz * r; this.emit({ type: 'post', v: -vn }); }
+          }
+        }
+        if (Math.abs(b.z) < P.GOAL_HW + 0.06) {
+          const dx = b.x - px, dy = b.y - (P.GOAL_H + 0.06), d = Math.hypot(dx, dy), r = BALL_R + 0.06;
+          if (d < r) { const nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= 1.7 * vn * nx; b.vy -= 1.7 * vn * ny; b.x = px + nx * r; b.y = P.GOAL_H + 0.06 + ny * r; this.emit({ type: 'post', v: -vn, bar: true }); } }
+        }
+      }
+      if (b.held < 0 && b.y < 2.1) for (const p of this.players) {
+        if (!this.active(p) || p.i === b.ctrl || (p.noCtrl > 0 && p.i === b.lastTouch)) continue;
+        if (Math.abs(b.x - p.x) > 1.2 || Math.abs(b.z - p.z) > 1.2) continue;
+        for (const c of bodyParts(p)) {
+          const [cx, cy, cz] = capClosest(c, b.x, b.y, b.z);
+          let dx = b.x - cx, dy = b.y - cy, dz = b.z - cz; const d = Math.hypot(dx, dy, dz), r = c.r + BALL_R;
+          if (d >= r) continue;
+          if (d < 1e-5) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
+          const dl = Math.hypot(dx, dy, dz) || 1, nx = dx / dl, ny = dy / dl, nz = dz / dl;
+          const rvx = b.vx - p.vx, rvy = b.vy, rvz = b.vz - p.vz, vn = rvx * nx + rvy * ny + rvz * nz;
+          b.x = cx + nx * r; b.y = Math.max(BALL_R, cy + ny * r); b.z = cz + nz * r;
+          if (vn < 0) {
+            const j = -(1 + c.e) * vn;
+            let tvx = rvx - vn * nx, tvy = rvy - vn * ny, tvz = rvz - vn * nz; const fr = c.k === 'chest' ? 0.45 : 0.75;
+            b.vx = p.vx + tvx * fr + (vn + j) * nx; b.vy = tvy * fr + (vn + j) * ny; b.vz = p.vz + tvz * fr + (vn + j) * nz;
+            b.wx *= 0.4; b.wy *= 0.4; b.wz *= 0.4;
+            b.lastTouch = p.i; b.lastTeam = p.team;
+            if (-vn > 6) this.emit({ type: 'block', v: -vn, p: p.i, part: c.k }); else if (-vn > 1.5) this.emit({ type: 'touch', p: p.i, part: c.k });
+          }
+          break;
+        }
+      }
     }
     if (simple) return;
-    for (const sx of [-1, 1]) {
-      const px = sx * (P.HL + 0.06);
-      for (const sz of [-1, 1]) {
-        const pz = sz * (P.GOAL_HW + 0.06);
-        const dx = b.x - px, dz = b.z - pz, d = Math.hypot(dx, dz), r = BALL_R + 0.06;
-        if (d < r && b.y < P.GOAL_H + 0.06) {
-          const nx = dx / d, nz = dz / d, vn = b.vx * nx + b.vz * nz;
-          if (vn < 0) { b.vx -= 1.75 * vn * nx; b.vz -= 1.75 * vn * nz; b.x = px + nx * r; b.z = pz + nz * r; this.emit({ type: 'post', v: -vn }); }
-        }
-      }
-      if (Math.abs(b.z) < P.GOAL_HW + 0.06) {
-        const dx = b.x - px, dy = b.y - (P.GOAL_H + 0.06), d = Math.hypot(dx, dy), r = BALL_R + 0.06;
-        if (d < r) { const nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= 1.7 * vn * nx; b.vy -= 1.7 * vn * ny; b.x = px + nx * r; b.y = P.GOAL_H + 0.06 + ny * r; this.emit({ type: 'post', v: -vn, bar: true }); } }
-      }
-      this.netPhys(b, sx, dt);
-    }
-    if (b.held < 0 && b.y < 2.1) for (const p of this.players) {
-      if (!this.active(p) || p.i === b.ctrl || (p.noCtrl > 0 && p.i === b.lastTouch)) continue;
-      if (Math.abs(b.x - p.x) > 1.2 || Math.abs(b.z - p.z) > 1.2) continue;
-      for (const c of bodyParts(p)) {
-        const [cx, cy, cz] = capClosest(c, b.x, b.y, b.z);
-        let dx = b.x - cx, dy = b.y - cy, dz = b.z - cz; const d = Math.hypot(dx, dy, dz), r = c.r + BALL_R;
-        if (d >= r) continue;
-        if (d < 1e-5) { dx = b.x - p.x; dy = 0; dz = b.z - p.z; }
-        const dl = Math.hypot(dx, dy, dz) || 1, nx = dx / dl, ny = dy / dl, nz = dz / dl;
-        const rvx = b.vx - p.vx, rvy = b.vy, rvz = b.vz - p.vz, vn = rvx * nx + rvy * ny + rvz * nz;
-        b.x = cx + nx * r; b.y = Math.max(BALL_R, cy + ny * r); b.z = cz + nz * r;
-        if (vn < 0) {
-          const j = -(1 + c.e) * vn;
-          let tvx = rvx - vn * nx, tvy = rvy - vn * ny, tvz = rvz - vn * nz; const fr = c.k === 'chest' ? 0.45 : 0.75;
-          b.vx = p.vx + tvx * fr + (vn + j) * nx; b.vy = tvy * fr + (vn + j) * ny; b.vz = p.vz + tvz * fr + (vn + j) * nz;
-          b.wx *= 0.4; b.wy *= 0.4; b.wz *= 0.4;
-          b.lastTouch = p.i; b.lastTeam = p.team;
-          if (-vn > 6) this.emit({ type: 'block', v: -vn, p: p.i, part: c.k }); else if (-vn > 1.5) this.emit({ type: 'touch', p: p.i, part: c.k });
-        }
-        break;
-      }
-    }
+    for (const sx of [-1, 1]) this.netPhys(b, sx, dt);
     if (Math.abs(b.z) > P.HW + 5) { b.z = Math.sign(b.z) * (P.HW + 5); b.vz *= -0.4; }
     if (Math.abs(b.x) > P.HL + 5.5) { b.x = Math.sign(b.x) * (P.HL + 5.5); b.vx *= -0.4; }
   }

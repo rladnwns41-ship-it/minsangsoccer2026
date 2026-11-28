@@ -389,8 +389,8 @@ export function updateCharacter(ch, st, dt, far) {
     const i = info[n] || { contact: 0.4 }; playOnce(ch, n, { start: Math.max(0, i.contact - 0.22 - st.recvT), speed: n === 'receive' ? 1.15 : 1.25 });
   }
   if (st.tackT !== undefined && st.tackT < 0.12 && !(L.tackT < 0.12)) {
-    const lunge = st.slideT > 0, n = lunge ? 'shot2' : 'shot3', i = info[n] || { contact: 0.3 };
-    playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.22 : 0.18), (i.dur || 0.6) - 0.55)), speed: lunge ? 1.0 : 1.15, mirror: Math.random() < 0.5, full: true }); ch.lungeK = lunge ? 1 : 0.4;
+    const lunge = st.slideT > 0, n = clips.pass ? 'pass' : 'shot3', i = info[n] || { contact: 0.3 };
+    playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.26 : 0.2), (i.dur || 0.6) - 0.6)), speed: lunge ? 1.15 : 1.45, mirror: (st.ballSide || 1) < 0, full: true }); ch.one.left = Math.min(ch.one.left, lunge ? 0.85 : 0.6); ch.lungeK = lunge ? 1 : 0.45;
   }
   if (st.downT > 0 && !(L.downT > 0)) playOnce(ch, 'trip', { start: 0.15 });
   if (st.downT > 0 && ch.one && ch.one.name === 'trip' && ch.one.left < 0.3 && st.downT > 1.2) playOnce(ch, 'fallen', { loop: true, fade: 0.25 });
