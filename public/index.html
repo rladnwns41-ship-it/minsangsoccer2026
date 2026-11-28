@@ -28,8 +28,8 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #score .scr span:first-child{border-radius:4px 0 0 4px}#score .scr span:last-child{border-radius:0 4px 4px 0}
 #score .scr span.flash{animation:scflash 1.2s ease-out 3}
 @keyframes scflash{0%{background:var(--acc);transform:scale(1.18)}100%{background:linear-gradient(180deg,#f4f6fa,#d5dbe5);transform:scale(1)}}
-#msg{position:absolute;left:50%;top:8vh;display:flex;align-items:stretch;transform:translate(-50%,-10px) scale(.98);opacity:0;transition:opacity .28s,transform .45s cubic-bezier(.2,.9,.2,1);pointer-events:none;white-space:nowrap;border-radius:6px;overflow:hidden;background:linear-gradient(180deg,rgba(24,28,38,.88),rgba(12,15,22,.88));backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 18px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.06)}
-#msg.show{opacity:1;transform:translate(-50%,0) scale(1)}
+#msg{position:absolute;right:24px;top:40px;display:flex;align-items:stretch;transform:translateX(24px);opacity:0;transition:opacity .28s,transform .45s cubic-bezier(.2,.9,.2,1);pointer-events:none;white-space:nowrap;border-radius:6px;overflow:hidden;background:linear-gradient(180deg,rgba(24,28,38,.88),rgba(12,15,22,.88));backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 18px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.06)}
+#msg.show{opacity:1;transform:none}
 #msg .mi{width:58px;flex:none;display:grid;place-items:center;background:linear-gradient(160deg,color-mix(in srgb,var(--mc,#2fd36b) 92%,#fff),color-mix(in srgb,var(--mc,#2fd36b) 70%,#000));position:relative}
 #msg .mi::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(255,255,255,.28) 50%,transparent 60%);transform:translateX(-100%)}
 #msg.show .mi::after{animation:msgSh 1s .25s ease-out}@keyframes msgSh{to{transform:translateX(100%)}}
@@ -361,7 +361,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
       </div>
     </section>
     <section class="page" id="pg-settings">
-      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">11/28 14:06 · f05bf50f</span></p></div></div>
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">11/28 14:11 · f05bf50f</span></p></div></div>
       <div class="set-grid">
         <div class="panel"><h4>그래픽 · 경기</h4>
           <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>
