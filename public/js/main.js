@@ -370,6 +370,34 @@ let view = sim;
 let myIdx = -1, myId = 'local';
 let me = null;
 let ws = null, netConnected = false, lastSnapAt = 0, onlineList = [];
+const pz = { on: false, end: 0, name: '', self: false, kick: 0, guest: {}, away: {}, t0: 0, done: false, kicked: {}, selfAt: 0 };
+const PZ_MS = 10000, PZ_STALE = 2000;
+function freezeNet() {
+  if (net.p) for (const n of net.p) { n.vx = 0; n.vz = 0; }
+  if (net.r) { net.r.vx = 0; net.r.vz = 0; }
+  if (net.l) for (const n of net.l) n.vx = 0;
+  Object.assign(predBall, { vx: 0, vy: 0, vz: 0 });
+}
+function setPause(on, left, name, self) {
+  const el = $('pzOv');
+  if (!on) { if (pz.on) { pz.on = false; el.classList.remove('on'); } return; }
+  if (!pz.on) freezeNet();
+  pz.on = true; pz.self = !!self; pz.name = name || ''; pz.end = performance.now() + Math.max(0, left);
+  el.classList.add('on');
+  const l = Math.max(0, pz.end - performance.now());
+  $('pzTx').textContent = self ? '연결이 끊겼어요 · 다시 연결하는 중' : `${String(pz.name || '상대').replace(/</g, '')} 님 연결 대기 중 · 돌아오면 바로 이어서 진행`;
+  $('pzN').textContent = Math.ceil(l / 1000);
+  $('pzBar').style.setProperty('--w', (l / PZ_MS * 100).toFixed(1) + '%');
+}
+function pzEnd(win) {
+  if (pz.done || view.m.phase === 'fulltime' || myIdx < 0 || !view.players[myIdx]) return;
+  pz.done = true; setPause(false);
+  const my = view.players[myIdx].team;
+  view.forfeit(win ? 1 - my : my);
+  for (const e of view.events) handleEvent(e); view.events.length = 0;
+  setTimeout(() => { if (mode === 'online') leaveMatch(win ? '상대 연결이 끊겨 기권승' : '연결이 끊겨 기권패'); }, 7000);
+}
+function pzReset() { pz.on = false; pz.done = false; pz.guest = {}; pz.away = {}; pz.kicked = {}; pz.selfAt = 0; pz.t0 = performance.now(); pz.kick = 0; lastSnapAt = 0; $('pzOv').classList.remove('on'); }
 let rtt = 60, pingTimer = 0, localKickAt = -1e9;
 const net = { p: [], b: null, r: null, l: [], at: 0 };
 const predBall = { x: 0, y: BALL_R, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, held: -1, ctrl: -1, inGoal: false };
@@ -542,15 +570,20 @@ function serverSpec(r) {
 function startServerMatch(r) {
   serverMode = true; soloKind = r.kind; turfDmg.reset();
   const meP = (r.players || {})[NET.uid] || {}, spec = serverSpec(r);
-  let tries = 0, sock = null;
-  const tp = { readyState: 0, onmessage: null, send(m) { if (sock && sock.readyState === 1) sock.send(m); }, close() { tries = 99; if (sock) try { sock.close(); } catch {} } };
+  let tries = 0, sock = null, lostAt = 0;
+  const tp = { readyState: 0, onmessage: null, send(m) { if (sock && sock.readyState === 1) sock.send(m); }, close() { tries = 99; if (sock) try { sock.close(); } catch {} }, kick() { if (sock && sock.readyState <= 1) try { sock.close(); } catch {} } };
   const connect = () => {
     sock = new WebSocket(GAME_SERVER.replace(/^http/, 'ws') + '/ws');
-    sock.onopen = () => { tries = 0; tp.readyState = 1; sock.send(JSON.stringify({ t: 'join', room: NET.room.id, start: r.startAt, uid: NET.uid, spec, team: meP.team ? 1 : 0, name: SMS(meP.name || settings.name), stats: meP.stats, pos: meP.pos || null })); };
+    sock.onopen = () => { tries = 0; lostAt = 0; tp.readyState = 1; sock.send(JSON.stringify({ t: 'join', room: NET.room.id, start: r.startAt, uid: NET.uid, spec, team: meP.team ? 1 : 0, name: SMS(meP.name || settings.name), stats: meP.stats, pos: meP.pos || null })); };
     sock.onmessage = (e) => tp.onmessage && tp.onmessage(e);
-    sock.onclose = () => { tp.readyState = 0; if (ws !== tp || tries >= 6) { if (ws === tp && tries < 99) { showMsg('경기 서버와 연결이 끊겼어요', '', 3); leaveToWait(); } return; } tries++; setTimeout(() => { if (ws === tp) connect(); }, 400 * tries); };
+    sock.onclose = () => {
+      tp.readyState = 0; if (ws !== tp || tries >= 99) return;
+      if (!lostAt) lostAt = performance.now();
+      if (view.m.phase === 'fulltime' && performance.now() - lostAt > 3000) { leaveToWait(); return; }
+      tries++; setTimeout(() => { if (ws === tp) connect(); }, Math.min(1000, 150 * tries));
+    };
   };
-  startOnline(tp); myId = NET.uid; connect();
+  startOnline(tp); myId = NET.uid; NET.matchHold(); connect();
   startBroadcast(lineupForView(r.lineup));
 }
 function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, ...(lg ? { logo: lg } : {}) }; }
@@ -937,9 +970,9 @@ $('wtStart').addEventListener('click', async () => {
 });
 $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
-function leaveToWait() { hosting = false; serverMode = false; endBroadcast(); if (ws && ws.close) try { ws.close(); } catch {} ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; try { document.exitPointerLock(); } catch {} $('menu').style.display = 'grid'; renderCareer(); ov('waitView', true); }
+function leaveToWait() { pzReset(); if (NET) NET.matchRelease(); hosting = false; serverMode = false; endBroadcast(); if (ws && ws.close) try { ws.close(); } catch {} ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; try { document.exitPointerLock(); } catch {} $('menu').style.display = 'grid'; renderCareer(); ov('waitView', true); }
 async function leaveMatch(msg) {
-  const wasIn = inMatch(); if (typeof setState === 'function') setState('lobby');
+  const wasIn = inMatch(); pzReset(); if (typeof setState === 'function') setState('lobby');
   hosting = false; if (roomUnsub) { roomUnsub(); roomUnsub = null; }
   try { if (NET) await NET.leaveRoom(); } catch {}
   ov('waitView', false); endBroadcast();
@@ -1002,14 +1035,15 @@ function startHostMatch(r) {
   for (const [u, p] of Object.entries(ps).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK'))) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos);
   startTeams = [0, 1].map(t => Object.values(ps).filter(p => (p.team ? 1 : 0) === t).length);
   myIdx = sim.humanIndex(myId);
-  NET.hostListen((u, d) => sim.setHumanState(u, d), (u, a) => sim.humanAction(u, a));
+  pzReset(); NET.matchHold();
+  NET.hostListen((u, d) => { pz.guest[u] = performance.now(); sim.setHumanState(u, d); }, (u, a) => { pz.guest[u] = performance.now(); sim.humanAction(u, a); });
   myGoals = 0; rewarded = false; rebuildNames();
   if (myIdx >= 0) { const p = sim.players[myIdx]; input.yaw = p.yaw; input.pitch = -0.12; }
   $('menu').style.display = 'none'; startBroadcast(lineupForView(r.lineup));
 }
 function syncRemoteHumans(r) {
   const ps = r.players || {};
-  for (const [u, p] of Object.entries(ps)) if (sim.humanIndex(u) < 0) { sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos); rebuildNames(); }
+  for (const [u, p] of Object.entries(ps)) if (sim.humanIndex(u) < 0 && !pz.kicked[u]) { sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos); rebuildNames(); }
   for (const pl of sim.players) if (pl.human && !ps[pl.human]) { sim.removeHuman(pl.human); rebuildNames(); }
   if (!sim.m.forfeit && sim.m.phase !== 'fulltime' && startTeams) {
     const now = [0, 1].map(t => Object.values(ps).filter(p => (p.team ? 1 : 0) === t).length);
@@ -1017,21 +1051,65 @@ function syncRemoteHumans(r) {
   }
 }
 let startTeams = null;
+function hostPauseTick() {
+  if (!startTeams || sim.m.phase === 'fulltime' || !NET) { if (pz.on) setPause(false); return; }
+  const now = performance.now(); let w = null;
+  if (navigator.onLine === false || (!NET.fb.on && !NET.fastLink())) {
+    if (!pz.selfAt) pz.selfAt = now;
+    const left = PZ_MS + PZ_STALE - (now - pz.selfAt);
+    if (left <= -1500 && myIdx >= 0) { sim.forfeit(sim.players[myIdx].team); setPause(false); return; }
+    setPause(true, left, '', true); return;
+  }
+  if (pz.selfAt) { pz.selfAt = 0; for (const u in pz.away) pz.away[u] = now; for (const u in pz.guest) pz.guest[u] = now; }
+  for (const pl of sim.players) {
+    const u = pl.human; if (!u || u === myId) continue;
+    const seen = pz.guest[u] || pz.t0 + 6000;
+    if (now - seen <= PZ_STALE) { delete pz.away[u]; continue; }
+    if (!pz.away[u]) pz.away[u] = now;
+    const left = PZ_MS - (now - pz.away[u]);
+    if (left <= 0) {
+      delete pz.away[u]; delete pz.guest[u]; pz.kicked[u] = 1; const team = pl.team;
+      sim.removeHuman(u); rebuildNames();
+      if (!sim.players.some(q => q.human && q.team === team)) sim.forfeit(team);
+      continue;
+    }
+    if (!w || left < w.left) w = { left, name: pl.name || '상대' };
+  }
+  if (w) setPause(true, w.left, w.name, false); else if (pz.on) setPause(false);
+}
+function guestStallTick() {
+  if (view.m.phase === 'fulltime' || pz.done) { if (pz.on) setPause(false); return; }
+  const now = performance.now(), gap = now - (lastSnapAt || pz.t0 + 6000);
+  if (gap < PZ_STALE) return;
+  if (!pz.on || !pz.self) { pz.kick = 0; setPause(true, PZ_MS - (gap - PZ_STALE), '', true); }
+  else setPause(true, pz.end - now, '', true);
+  if (now - pz.kick > 2500) { pz.kick = now; if (serverMode) { if (ws && ws.kick) ws.kick(); } else if (NET) NET.relink(); }
+  if (gap > PZ_STALE + PZ_MS + 1500) {
+    const mineOk = navigator.onLine !== false && NET && NET.fb.on;
+    pzEnd(!serverMode && mineOk);
+  }
+}
+setInterval(() => {
+  if (!document.hidden || mode !== 'online' || !me || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: 0, vz: 0, yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: false, tp: me.tp }));
+  ws.send(JSON.stringify({ t: 'ping', c: performance.now() }));
+}, 900);
 function hostPublishTick(dt) {
   pubAcc += dt; if (pubAcc < (NET.fastLink() ? 1 / 30 : 1 / 15)) return; pubAcc = 0;
   const list = Object.values((NET.room.data || {}).players || {}).map(p => ({ name: p.name, team: p.team ? 1 : 0 }));
-  NET.hostPublish(sim.snapshot(), hostEvents.splice(0), list);
+  NET.hostPublish(sim.snapshot(), hostEvents.splice(0), list, pz.on ? { left: Math.max(0, Math.round(pz.end - performance.now())), name: pz.name } : null);
 }
 function startClientMatch(r) {
   const tp = { readyState: 1, send(str) { const d = JSON.parse(str); if (d.t === 'in') NET.sendInput(d); else if (d.t === 'act') NET.sendAction(d.a); else if (d.t === 'ping') NET.ping(d.c); }, close() {} };
   startOnline(tp); myId = NET.uid;
-  NET.clientListen((s, ev, list) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 's', s, ev, list }) }), (c) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 'pong', c }) }));
+  NET.matchHold();
+  NET.clientListen((s, ev, list, p) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 's', s, ev, list, pz: p }) }), (c) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 'pong', c }) }));
   startBroadcast(lineupForView(r.lineup));
 }
 
 function startOnline(tp) {
   ws = tp; netConnected = true;
-  mode = 'online'; view = new Sim({ halfSeconds: settings.half }); myIdx = -1; me = null; myGoals = 0; rewarded = false;
+  mode = 'online'; view = new Sim({ halfSeconds: settings.half }); myIdx = -1; me = null; myGoals = 0; rewarded = false; pzReset();
   ws.onmessage = (e) => {
     const d = JSON.parse(e.data);
     if (d.t === 'welcome') { myId = d.id; myIdx = d.idx; }
@@ -1040,13 +1118,14 @@ function startOnline(tp) {
       const prevTp = view.players.map(p => p.tp);
       const myKickT = myIdx >= 0 ? view.players[myIdx].kickT : 9;
       applySnapshot(view, d.s); lastSnapAt = performance.now();
+      if (d.pz) { setPause(true, d.pz.left, d.pz.name, false); for (const a of d.s.p) { a[2] = 0; a[3] = 0; } d.s.r[2] = d.s.r[3] = 0; Object.assign(view.ball, { vx: 0, vy: 0, vz: 0 }); } else if (pz.on) setPause(false);
       net.at = lastSnapAt;
       net.p = d.s.p.map((a, i) => ({ x: a[0], z: a[1], vx: a[2], vz: a[3], yaw: a[4], jump: prevTp[i] !== a[19] }));
       net.r = { x: d.s.r[0], z: d.s.r[1], vx: d.s.r[2], vz: d.s.r[3], yaw: d.s.r[4] };
       net.l = d.s.l.map(a => ({ x: a[0], z: a[1], vx: a[2] }));
       { const sb = view.ball; const before = { x: predBall.x, y: predBall.y, z: predBall.z };
         Object.assign(predBall, { x: sb.x, y: sb.y, z: sb.z, vx: sb.vx, vy: sb.vy, vz: sb.vz, wx: sb.wx, wy: sb.wy, wz: sb.wz, held: -1, ctrl: -1, inGoal: view.m.phase === 'goal' });
-        if (sb.held < 0 && sb.ctrl < 0 && view.m.phase === 'play') stepPredBall(Math.min(0.15, rtt / 2000));
+        if (sb.held < 0 && sb.ctrl < 0 && view.m.phase === 'play' && !pz.on) stepPredBall(Math.min(0.15, rtt / 2000));
         net.ballErr = Math.hypot(predBall.x - before.x, predBall.y - before.y, predBall.z - before.z); }
       if (myIdx >= 0) { const lk = (performance.now() - localKickAt) / 1000; if (lk < 0.8) view.players[myIdx].kickT = Math.min(view.players[myIdx].kickT, lk); }
       void myKickT;
@@ -1551,7 +1630,10 @@ function frame(now) {
 
   if (charge) charge.t += dt;
   input.carry = myIdx >= 0 && view.ball && view.ball.ctrl === myIdx;
-  if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
+  if (hosting && mode === 'solo') hostPauseTick();
+  if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on && hosting && pz.on) {
+    const p = sim.players[myIdx]; p.vx = p.vz = 0; p.yaw = input.yaw; hostPublishTick(dt);
+  } else if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
     const p = sim.players[myIdx];
     if (spAim()) holdAtBall(p, dt);
     else if (localDive.t > 0) diveMove(p, dt);
@@ -1566,14 +1648,16 @@ function frame(now) {
     if (sim.players[myIdx].human !== myId) myIdx = sim.humanIndex(myId);
   } else if (mode === 'online' && me) {
     const sp = view.players[me.idx];
-    if (spAim()) holdAtBall(me, dt);
+    guestStallTick();
+    if (pz.on) { me.vx = me.vz = 0; }
+    else if (spAim()) holdAtBall(me, dt);
     else if (localDive.t > 0) diveMove(me, dt);
     else if (localSlide.t > 0 && !(sp && sp.slideT <= 0 && localSlide.age > 0.35)) slideMove(me, dt);
     else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { localSlide.t = 0; stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
     else if (sp && sp.downT > 0) { const k = Math.exp(-dt * 3.2); me.vx *= k; me.vz *= k; me.x += me.vx * dt; me.z += me.vz * dt; }
     if (myCorr.x || myCorr.z) { const k = 1 - Math.exp(-dt * 6); const cx = myCorr.x * k, cz = myCorr.z * k; me.x += cx; me.z += cz; myCorr.x -= cx; myCorr.z -= cz; for (const h of myHist) { h.x += cx; h.z += cz; } if (Math.hypot(myCorr.x, myCorr.z) < 0.01) myCorr.x = myCorr.z = 0; }
     myHist.push({ t: performance.now(), x: me.x, z: me.z }); if (myHist.length > 90) myHist.shift();
-    tryKick();
+    if (!pz.on) tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
     if (sendAcc > (serverMode || (NET && NET.fastLink()) ? 1 / 30 : 1 / 15) && ws && ws.readyState === 1) { sendAcc = 0; ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: +me.vx.toFixed(2), vz: +me.vz.toFixed(2), yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: input.sprint, tp: me.tp })); }
@@ -1607,7 +1691,7 @@ function frame(now) {
         bs.x += (tx - bs.x) * Math.min(1, dt * 18); bs.z += (tz - bs.z) * Math.min(1, dt * 18); bs.y += (bb.y - bs.y) * Math.min(1, dt * 18);
         Object.assign(predBall, { x: bs.x, y: bs.y, z: bs.z });
       } else {
-        if (view.m.phase === 'play' && bb.held < 0) stepPredBall(dt);
+        if (view.m.phase === 'play' && bb.held < 0 && !pz.on) stepPredBall(dt);
         else Object.assign(predBall, { x: bb.x, y: bb.y, z: bb.z, vx: 0, vy: 0, vz: 0 });
         const e = Math.hypot(predBall.x - bs.x, predBall.y - bs.y, predBall.z - bs.z);
         if (e > 2.5) { bs.x = predBall.x; bs.y = predBall.y; bs.z = predBall.z; }

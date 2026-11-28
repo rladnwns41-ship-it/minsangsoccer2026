@@ -15,7 +15,8 @@ import (
 const (
 	stepDT    = 1.0 / 60
 	sendEvery = 2
-	graceMS   = 8000
+	graceMS   = 10000
+	staleMS   = 2500
 	idleMS    = 60000
 	maxRooms  = 200
 	maxMsg    = 64 * 1024
@@ -33,6 +34,9 @@ type Room struct {
 	names      map[string]humanInfo
 	order      []string
 	gone       map[string]int64
+	seen       map[string]int64
+	awayAt     map[string]int64
+	pzAcc      float64
 	events     []Ev
 	tick       int
 	acc        float64
@@ -140,7 +144,7 @@ func makeRoom(key string, sp *specJSON) *Room {
 			o.Squads[t] = append(o.Squads[t], &Card{Name: cut(c.Name, 30), Stats: c.Stats})
 		}
 	}
-	r := &Room{key: key, sim: NewSim(o), conns: map[string]*WSConn{}, names: map[string]humanInfo{}, gone: map[string]int64{}}
+	r := &Room{key: key, sim: NewSim(o), conns: map[string]*WSConn{}, names: map[string]humanInfo{}, gone: map[string]int64{}, seen: map[string]int64{}, awayAt: map[string]int64{}}
 	for i, raw := range sp.Humans {
 		if i >= 22 {
 			break
@@ -222,6 +226,11 @@ func handle(ws *WSConn) {
 		if json.Unmarshal(raw, &d) != nil {
 			continue
 		}
+		if room != nil && uid != "" {
+			mu.Lock()
+			room.seen[uid] = time.Now().UnixMilli()
+			mu.Unlock()
+		}
 		switch d.T {
 		case "join":
 			uid = cut(d.UID, 40)
@@ -243,6 +252,8 @@ func handle(ws *WSConn) {
 			}
 			room.conns[uid] = ws
 			delete(room.gone, uid)
+			delete(room.awayAt, uid)
+			room.seen[uid] = time.Now().UnixMilli()
 			room.emptyAt = 0
 			if room.sim.HumanIndex(uid) < 0 {
 				team := 0
@@ -324,12 +335,74 @@ func loop() {
 				}
 				continue
 			}
-			for u, t := range r.gone {
-				if wall-t > graceMS {
-					delete(r.gone, u)
-					r.sim.RemoveHuman(u)
-					r.forfeitCheck()
+			paused, pzName, pzLeft := false, "", int64(0)
+			if r.sim.m.phase != "fulltime" && len(r.names) >= 2 {
+				for u, h := range r.names {
+					_, on := r.conns[u]
+					_, wasGone := r.gone[u]
+					if !on && !wasGone {
+						continue
+					}
+					stale := !on || (r.seen[u] > 0 && wall-r.seen[u] > staleMS)
+					if !stale {
+						delete(r.awayAt, u)
+						continue
+					}
+					if r.awayAt[u] == 0 {
+						r.awayAt[u] = wall
+					}
+					left := graceMS - (wall - r.awayAt[u])
+					if left <= 0 {
+						delete(r.awayAt, u)
+						delete(r.gone, u)
+						if c := r.conns[u]; c != nil {
+							c.Close()
+							delete(r.conns, u)
+						}
+						r.sim.RemoveHuman(u)
+						mates := 0
+						for v, hv := range r.names {
+							if _, ok := r.conns[v]; ok && v != u && hv.Team == h.Team {
+								mates++
+							}
+						}
+						if mates == 0 {
+							r.sim.Forfeit(h.Team)
+						}
+						continue
+					}
+					if !paused || left < pzLeft {
+						paused, pzName, pzLeft = true, h.Name, left
+					}
 				}
+			} else {
+				for u, t := range r.gone {
+					if wall-t > graceMS {
+						delete(r.gone, u)
+						r.sim.RemoveHuman(u)
+						r.forfeitCheck()
+					}
+				}
+			}
+			if paused {
+				r.acc = 0
+				r.pzAcc += dt
+				if r.pzAcc >= 1.0/20 {
+					r.pzAcc = 0
+					list := make([]humanInfo, 0, len(r.conns))
+					for _, u := range r.order {
+						if _, ok := r.conns[u]; ok {
+							list = append(list, r.names[u])
+						}
+					}
+					msg, err := json.Marshal(map[string]any{"t": "s", "s": r.sim.Snapshot(), "ev": []Ev{}, "list": list, "pz": map[string]any{"name": pzName, "left": pzLeft}})
+					if err == nil {
+						for _, c := range r.conns {
+							c.Send(msg)
+						}
+					}
+				}
+				continue
 			}
 			r.acc += dt
 			n := 0

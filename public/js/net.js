@@ -49,8 +49,34 @@ export async function findRanked(exceptId, size = 1) {
 let presRef = null;
 export function setPresence(info) {
   if (!presRef) { presRef = ref(db, `presence/${uid}`); onDisconnect(presRef).remove(); }
+  lastPres = info;
   return set(presRef, { ...info, at: Date.now() });
 }
+let lastPres = null, held = false;
+export const fb = { on: true };
+function watchConn() {
+  let was = true;
+  onValue(ref(db, '.info/connected'), (s) => {
+    fb.on = !!s.val();
+    if (!fb.on) { was = false; return; }
+    if (was) return; was = true;
+    if (presRef && lastPres) { onDisconnect(presRef).remove(); set(presRef, { ...lastPres, at: Date.now() }).catch(() => {}); }
+    if (room.id && !held) armRoom();
+    if (room.id && !room.host) { reTries = 0; if (!link.p2p) guestConnect().catch(() => {}); }
+  });
+}
+function armRoom() {
+  if (!room.id) return;
+  if (room.host) onDisconnect(ref(db, `rooms/${room.id}`)).remove();
+  else { onDisconnect(ref(db, `rooms/${room.id}/players/${uid}`)).remove(); onDisconnect(ref(db, `rooms/${room.id}/in/${uid}`)).remove(); }
+}
+export function matchHold() {
+  if (!room.id) return; held = true;
+  if (room.host) onDisconnect(ref(db, `rooms/${room.id}`)).cancel().catch(() => {});
+  else { onDisconnect(ref(db, `rooms/${room.id}/players/${uid}`)).cancel().catch(() => {}); onDisconnect(ref(db, `rooms/${room.id}/in/${uid}`)).cancel().catch(() => {}); }
+}
+export function matchRelease() { if (!held) return; held = false; armRoom(); }
+export function relink() { if (!room.id || room.host) return; reTries = 0; guestConnect().catch(() => {}); }
 export function watchPresence(code, cb) { return onValue(ref(db, `presence/${String(code).replace(/[^a-z0-9]/gi, '')}`), (s) => cb(s.val())); }
 export function sendInbox(to, msg) { return push(ref(db, `inbox/${String(to).replace(/[^a-z0-9]/gi, '')}`), { ...msg, from: uid, at: Date.now() }); }
 export function watchInbox(cb) { return onChildAdded(ref(db, `inbox/${uid}`), (s) => cb(s.key, s.val())); }
@@ -90,7 +116,7 @@ export function setPos(pos) { if (room.id) update(ref(db, `rooms/${room.id}/play
 export function setOpts(o) { if (room.id && room.host) return update(ref(db, `rooms/${room.id}/opts`), o); return Promise.resolve(); }
 export function setTeam(team) { if (room.id) update(ref(db, `rooms/${room.id}/players/${uid}`), { team }); }
 export async function leaveRoom() {
-  const id = room.id; clearSubs(); closeP2P(); room.id = null; room.data = null;
+  const id = room.id; clearSubs(); closeP2P(); held = false; room.id = null; room.data = null;
   if (!id) return;
   if (room.host) await remove(ref(db, `rooms/${id}`)); else { await remove(ref(db, `rooms/${id}/players/${uid}`)); await remove(ref(db, `rooms/${id}/in/${uid}`)); }
   room.host = false;
@@ -99,7 +125,7 @@ export function startMatch(lineup, extra) { return update(ref(db, `rooms/${room.
 export function backToWait() { return update(ref(db, `rooms/${room.id}`), { state: 'wait' }); }
 
 const TURN = { app: '', key: '' };
-const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
 let iceCache = null;
 async function iceConfig() {
   if (iceCache) return iceCache;
@@ -182,13 +208,13 @@ export function fastLink() { return room.host ? allP2P() : link.p2p; }
 
 let evSeq = 0; const evLog = [];
 let snapSeq = Date.now(), lastFbAt = 0;
-export function hostPublish(snapshot, events, list) {
+export function hostPublish(snapshot, events, list, pz) {
   for (const e of events) { evLog.push({ n: ++evSeq, e }); if (evLog.length > 30) evLog.shift(); }
-  const msg = { t: 's', q: ++snapSeq, s: JSON.stringify(snapshot), ev: JSON.stringify(evLog), list: JSON.stringify(list) };
+  const msg = { t: 's', q: ++snapSeq, s: JSON.stringify(snapshot), ev: JSON.stringify(evLog), list: JSON.stringify(list), pz: pz || null };
   let str = null;
   for (const P of Object.values(peers)) if (open(P.u) && P.u.bufferedAmount < 256 * 1024) { str = str || JSON.stringify(msg); try { P.u.send(str); } catch {} }
   const now = Date.now();
-  if (!allP2P() || now - lastFbAt > 3000) { lastFbAt = now; return set(ref(db, `rooms/${room.id}/snap`), { q: msg.q, s: msg.s, ev: msg.ev, list: msg.list, t: now }); }
+  if (!allP2P() || now - lastFbAt > (pz ? 250 : 3000)) { lastFbAt = now; return set(ref(db, `rooms/${room.id}/snap`), { q: msg.q, s: msg.s, ev: msg.ev, list: msg.list, t: now, pz: pz || null }); }
 }
 const lastInQ = {};
 function inFrom(u, d) {
@@ -214,7 +240,7 @@ export function clientListen(onSnap, onPong) {
     if (lastEv === 0) lastEv = log.length ? log[log.length - 1].n : -1;
     else { ev = log.filter(x => x.n > lastEv); if (ev.length) lastEv = ev[ev.length - 1].n; }
     let snap = null, list = []; try { snap = JSON.parse(d.s); list = JSON.parse(d.list || '[]'); } catch { return; }
-    onSnap(snap, ev.map(x => x.e), list);
+    onSnap(snap, ev.map(x => x.e), list, d.pz || null);
   };
   onSnapCb = handle;
   off(onValue(ref(db, `rooms/${room.id}/snap`), (s) => handle(s.val())));
@@ -232,3 +258,4 @@ export function sendAction(a) {
   if (hostPeer && open(hostPeer.r)) { try { hostPeer.r.send(JSON.stringify({ t: 'act', a })); return; } catch {} }
   push(ref(db, `rooms/${room.id}/act`), { uid, a });
 }
+watchConn();
