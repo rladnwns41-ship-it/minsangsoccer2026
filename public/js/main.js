@@ -1053,6 +1053,7 @@ function handleEvent(e) {
       startGoalShow(e);
       if (e.p === myIdx && myIdx >= 0 && !e.own) myGoals++;
       view.players.forEach((p, i) => { if (p.role === 'GK' && p.team !== e.team && chars[i]) chars[i].cue = 'gkMiss'; });
+      view.players.forEach((p, i) => { if (!chars[i] || i === e.p || p.role === 'GK' || p.gone || p.off || i === myIdx) return; const r = Math.random(); if (p.team === e.team && r < 0.6) chars[i].cue = 'clap'; else if (p.team !== e.team && r < 0.4) chars[i].cue = 'disappointed'; });
       break;
     }
     case 'card': {

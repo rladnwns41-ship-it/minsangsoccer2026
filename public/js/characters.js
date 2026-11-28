@@ -326,7 +326,7 @@ export function setFirstPerson(ch, on) {
 }
 
 const CELEB_CLIPS = { celebrate: ['celebrate'], celebrate2: ['celebrate2'], juggle: ['juggle1', 'juggle2', 'juggle3', 'juggle4'], kickUp: ['kickUp'], slide: ['slide'], dive: ['gkDive'], bicycle: ['bicycle'], idle2: ['idle2'] };
-const FULL_BODY = /^(shotRun|passKick|headerIP|slide|gkDive|gkDive2|trip|fallen|standUp|celebrate|celebrate2|volley|penalty|gkScoop|gkCatch|shot|shot2|shot3|pass|header|tackle2|tackle3|gkKick|gkThrow|throwIn|kickUp|bicycle|juggle\d|gkCatch\d|gkBlock\d?|gkMiss|gkRoll|gkPlace|gkIdle2|header2|pass2)$/;
+const FULL_BODY = /^(slideTackle|runSlide|hitLegs|victory|excited|shotRun|passKick|headerIP|slide|gkDive|gkDive2|trip|fallen|standUp|celebrate|celebrate2|volley|penalty|gkScoop|gkCatch|shot|shot2|shot3|pass|header|tackle2|tackle3|gkKick|gkThrow|throwIn|kickUp|bicycle|juggle\d|gkCatch\d|gkBlock\d?|gkMiss|gkRoll|gkPlace|gkIdle2|header2|pass2)$/;
 const LEG = /(Hips|UpLeg|Leg|Foot|Toe)/;
 const upClips = {};
 function upperClip(name) {
@@ -391,12 +391,12 @@ export function updateCharacter(ch, st, dt, far) {
     const i = info[n] || { contact: 0.4 }; playOnce(ch, n, { start: Math.max(0, i.contact - 0.22 - st.recvT), speed: n === 'receive' ? 1.15 : 1.25 });
   }
   if (st.tackT !== undefined && st.tackT < 0.12 && !(L.tackT < 0.12)) {
-    const lunge = st.slideT > 0, n = lunge && clips.tackle2 ? 'tackle2' : clips.pass ? 'pass' : 'shot3', i = info[n] || { contact: 0.3 };
-    if (n === 'tackle2') { playOnce(ch, 'tackle2', { start: 0.08, speed: 1.35, full: true, mirror: (st.ballSide || 1) < 0, fade: 0.1 }); ch.lungeK = 0; } else {
+    const lunge = st.slideT > 0, sl = lunge ? (clips.runSlide && (ch.isMe || Math.random() < 0.6) ? 'runSlide' : clips.slideTackle ? 'slideTackle' : clips.tackle2 ? 'tackle2' : null) : null, n = sl || (clips.pass ? 'pass' : 'shot3'), i = info[n] || { contact: 0.3 };
+    if (sl) { playOnce(ch, sl, { start: sl === 'runSlide' ? 0.02 : 0.08, speed: sl === 'runSlide' ? 1.25 : 1.35, full: true, mirror: (st.ballSide || 1) < 0, fade: 0.1 }); ch.lungeK = 0; } else {
     playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.26 : 0.2), (i.dur || 0.6) - 0.6)), speed: lunge ? 1.15 : 1.45, mirror: (st.ballSide || 1) < 0, full: true }); ch.one.left = Math.min(ch.one.left, lunge ? 0.85 : 0.6); ch.lungeK = lunge ? 1 : 0.45; }
   }
-  if (st.downT > 0 && !(L.downT > 0)) playOnce(ch, 'trip', { start: 0.15 });
-  if (st.downT > 0 && ch.one && ch.one.name === 'trip' && ch.one.left < 0.3 && st.downT > 1.2) playOnce(ch, 'fallen', { loop: true, fade: 0.25 });
+  if (st.downT > 0 && !(L.downT > 0)) { if ((ch.sS || 0) > 3 && clips.hitLegs && Math.random() < 0.55) playOnce(ch, 'hitLegs', { start: 0.3, speed: 1.15, full: true, mirror: Math.random() < 0.5 }); else playOnce(ch, 'trip', { start: 0.15 }); }
+  if (st.downT > 0 && ch.one && (ch.one.name === 'trip' || ch.one.name === 'hitLegs') && ch.one.left < 0.3 && st.downT > 1.2) playOnce(ch, 'fallen', { loop: true, fade: 0.25 });
   if (st.downT > 0 && st.downT < 1.15 && ch.one && ch.one.name === 'fallen') playOnce(ch, 'standUp', { speed: Math.max(1, (info.standUp?.dur || 1.7) / 1.15), fade: 0.2 });
   if (st.dive > 0 && !(L.dive > 0)) {
     const dn = info.gkDive2 && Math.random() < 0.45 ? 'gkDive2' : 'gkDive';
@@ -422,7 +422,7 @@ export function updateCharacter(ch, st, dt, far) {
     else playOnce(ch, pick('gkCatch', 'gkCatch2', 'gkCatch3', 'gkCatch4'), { start: 0.2, hold: true });
   }
   if (st.celebrate > 0 && st.speed < 1.2 && !ch.celebOn) {
-    const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump'], nm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate']));
+    const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump', 'victory', 'excited'], nm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate']));
     const once = /^(slide|gkDive|bicycle)$/.test(nm);
     playOnce(ch, nm, { loop: !once, hold: once, full: true, start: once ? 0 : Math.random() * 2, fade: 0.35 }); ch.celebOn = true;
   }
@@ -435,8 +435,8 @@ export function updateCharacter(ch, st, dt, far) {
   if (ch.one && ch.one.pre > 0) { ch.one.pre -= adt; if (st.holding) ch.one.pre = 0; else if (ch.one.pre <= 0 || st.dive > 0) stopOnce(ch, 0.3); }
   if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5) && !(ch.one.pre > 0)) stopOnce(ch);
   if (ch.one && ch.one.name === 'slide' && !(st.slideT > 0) && st.speed > 3 && ch.one.left > 0.4) stopOnce(ch, 0.25);
-  if (ch.one && ch.one.name === 'tackle2' && !(st.slideT > 0) && st.speed > 3.2 && ch.one.a.time > 1.0) stopOnce(ch, 0.3);
-  if (ch.one && (ch.one.name === 'fallen' || ch.one.name === 'trip' || ch.one.name === 'standUp') && !(st.downT > 0) && st.speed > 2) stopOnce(ch, 0.25);
+  if (ch.one && /^(tackle2|slideTackle|runSlide)$/.test(ch.one.name) && !(st.slideT > 0) && st.speed > 3.2 && ch.one.a.time > (ch.one.name === 'runSlide' ? 0.7 : 1.0)) stopOnce(ch, 0.3);
+  if (ch.one && (ch.one.name === 'fallen' || ch.one.name === 'trip' || ch.one.name === 'hitLegs' || ch.one.name === 'standUp') && !(st.downT > 0) && st.speed > 2) stopOnce(ch, 0.25);
   Object.assign(L, { placing: st.placing, recvT: st.recvT, tackT: st.tackT, kickT: st.kickT, slideT: st.slideT, downT: st.downT, dive: st.dive, holding: st.holding, celebrate: st.celebrate, throwing: st.throwing });
 
   let oneW = 0;
