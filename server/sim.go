@@ -1453,7 +1453,7 @@ func (s *Sim) Step(dt float64) {
 		if p.human == "" {
 			p.x += p.vx * dt
 			p.z += p.vz * dt
-		} else if p.remote && p.downT <= 0 && s.time-p.inT < 0.25 {
+		} else if p.remote && p.downT <= 0 && s.time-p.inT < 0.15 {
 			p.x += p.vx * dt
 			p.z += p.vz * dt
 		}

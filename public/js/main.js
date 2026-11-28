@@ -1037,8 +1037,10 @@ function startOnline(tp) {
         } else {
           const tAt = performance.now() - Math.min(400, rtt) - 8;
           let h = null; for (let k = myHist.length - 1; k >= 0; k--) { if (myHist[k].t <= tAt) { h = myHist[k]; break; } }
-          if (h) { const ex = sp.x - h.x, ez = sp.z - h.z, e = Math.hypot(ex, ez), tol = sp.downT > 0 || sp.slideT > 0 ? 0.35 : 0.9;
-            if (e > tol) { const f = (e - tol * 0.5) / e; myCorr.x = ex * f; myCorr.z = ez * f; } }
+          const auth = sp.downT > 0 || (sp.slideT > 0 && !(localSlide.t > 0));
+          if (h && auth) { const ex = sp.x - h.x, ez = sp.z - h.z, e = Math.hypot(ex, ez);
+            if (e > 0.5) { const f = (e - 0.25) / e; myCorr.x = ex * f; myCorr.z = ez * f; } }
+          else if (!auth) { myCorr.x = myCorr.z = 0; }
         }
       }
       if (d.ev) for (const ev of d.ev) handleEvent(ev);
@@ -1555,11 +1557,11 @@ function frame(now) {
   }
 
   if (mode === 'online') {
-    const lead = Math.min(0.3, (now - net.at) / 1000 + rtt / 2000);
-    const kPos = 1 - Math.exp(-dt * 9), kYaw = 1 - Math.exp(-dt * 14);
+    const lead = Math.min(0.2, (now - net.at) / 1000 + rtt / 2000);
+    const kPos = 1 - Math.exp(-dt * 7), kYaw = 1 - Math.exp(-dt * 14);
     const follow = (s, n, snap) => {
       const px = n.x + (n.vx || 0) * lead, pz = n.z + (n.vz || 0) * lead;
-      if (snap || Math.hypot(px - s.x, pz - s.z) > 3) { s.x = px; s.z = pz; return; }
+      if (snap || Math.hypot(px - s.x, pz - s.z) > 6) { s.x = px; s.z = pz; return; }
       s.x += (n.vx || 0) * dt; s.z += (n.vz || 0) * dt;
       s.x += (px - s.x) * kPos; s.z += (pz - s.z) * kPos;
     };

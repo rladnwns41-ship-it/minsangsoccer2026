@@ -489,7 +489,7 @@ export class Sim {
       }
       if (!p.human && p.downT <= 0) this.ai(p, dt);
       if (!p.human) { p.x += p.vx * dt; p.z += p.vz * dt; }
-      else if (p.remote && p.downT <= 0 && this.time - (p.inT || 0) < 0.25) { p.x += p.vx * dt; p.z += p.vz * dt; }
+      else if (p.remote && p.downT <= 0 && this.time - (p.inT || 0) < 0.15) { p.x += p.vx * dt; p.z += p.vz * dt; }
       const spd = len2(p.vx, p.vz);
       p.stamina = clamp(p.stamina + (spd > 7 ? -0.05 : 0.04) * dt, 0, 1);
     }
