@@ -979,7 +979,8 @@ addEventListener('keydown', (e) => {
     if (!e.repeat && !(localDive.t > 0)) { const side = e.code === 'KeyE' ? 1 : -1; act({ a: 'dive', side }); localDive = { t: 0.75, vx: -Math.cos(input.yaw) * side * 6.5, vz: Math.sin(input.yaw) * side * 6.5 }; }
   } else {
   if (e.code === 'KeyE') act({ a: 'tackle' });
-  if (e.code === 'KeyQ') { if (soloSwitchOK() && view.ball.ctrl !== myIdx && !(view.ball.ctrl >= 0 && view.players[view.ball.ctrl].team === view.players[myIdx].team)) { switchTo(nearestMate(), true); } else { act({ a: 'call' }); showPrompt('“패스!”', 1); } }
+  if (e.code === 'KeyQ') { act({ a: 'call' }); showPrompt('“패스!”', 1); }
+  if (e.code === 'KeyR' && !e.repeat && soloSwitchOK() && view.ball.ctrl !== myIdx) { switchTo(nearestMate(), true); }
   }
   if (e.code === 'Tab') { e.preventDefault(); showTags = true; }
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; if (myIdx >= 0) setFirstPerson(chars[myIdx], !thirdPerson); }
@@ -1962,7 +1963,8 @@ function updateCamera(dt) {
       const spd = mode === 'online' && me ? Math.hypot(me.vx, me.vz) : Math.hypot(pl.vx, pl.vz);
       bobPhase += spd * dt * 1.5;
       const bob = Math.min(1, spd / 8) * 0.018;
-      const down = Math.max(0, Math.min(1, (-input.pitch - 0.15) / 0.9)), fwd = 0.12 + down * 0.26; fpRad.value = 0.24 + down * 0.2;
+      const down = Math.max(0, Math.min(1, (-input.pitch - 0.15) / 0.9)), fwd = 0.12 + down * 0.26, fallen = pl.downT > 0 || pl.dive > 0 || pl.slideT > 0 || (me2.one && /^(trip|hitLegs|fallen|standUp|stumble|hitReact|tackle2|slideTackle|runSlide|slide|gkDive\d?)$/.test(me2.one.name) && me2.one.a.getEffectiveWeight() > 0.05);
+      fpRad.value = fallen ? 2.6 : 0.24 + down * 0.2;
       me2.root.updateMatrixWorld(true); me2.bones.Head.getWorldPosition(headPos);
       headPos.x -= me2.root.position.x; headPos.z -= me2.root.position.z;
       const anim = lying || (me2.one && !me2.one.upper && me2.one.a.getEffectiveWeight() > 0.3);
