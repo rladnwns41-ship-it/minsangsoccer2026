@@ -594,7 +594,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 
 .ms .wkp p{margin:2px 0 0;font-size:12px;color:rgba(255,255,255,.7)}
 @media(max-width:1180px){.ms{grid-template-columns:1fr}}
 
-.evd>aside:first-child{background:none;border:0;backdrop-filter:none;padding:0}
+.evd>aside:first-child{padding:16px 18px}
 .evd>aside:first-child h4{color:var(--teal);font-size:12px;font-weight:700;border-bottom:1px solid var(--ln);padding-bottom:6px}
 .evd-c{border:1px solid rgba(63,217,207,.6)!important;background:linear-gradient(160deg,rgba(40,110,120,.55),rgba(18,20,34,.88) 55%)!important}
 
