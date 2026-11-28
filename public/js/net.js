@@ -99,7 +99,7 @@ export function startMatch(lineup, extra) { return update(ref(db, `rooms/${room.
 export function backToWait() { return update(ref(db, `rooms/${room.id}`), { state: 'wait' }); }
 
 const TURN = { app: '', key: '' };
-const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }, { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
 let iceCache = null;
 async function iceConfig() {
   if (iceCache) return iceCache;
@@ -115,6 +115,7 @@ let hostPeer = null;
 let onIn = null, onAct = null, onSnapCb = null, onPongCb = null;
 const open = (ch) => ch && ch.readyState === 'open';
 export const link = { p2p: false, peers: 0 };
+export function stopP2P() { closeP2P(); }
 function closeP2P() {
   for (const k of Object.keys(peers)) { try { peers[k].pc.close(); } catch {} delete peers[k]; }
   if (hostPeer) { try { hostPeer.pc.close(); } catch {} hostPeer = null; }

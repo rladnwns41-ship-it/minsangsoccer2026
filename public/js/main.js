@@ -641,6 +641,7 @@ function rivEnter(N) {
       if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
     } else if (!opps.length && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
     if (size === 2 && N.room.host && !riv.opp && mates.length >= 1) riv.duoReady = true;
+    if (r.state === 'play' && lastRoomState === 'play' && r.net === 'server' && !serverMode) switchToServer(r);
     if (r.state === 'play' && lastRoomState !== 'play') {
       lastRoomState = 'play'; riv.rp0 = UT.rivals().rp; UT.setMode('rivals'); rivClose(false); setState('match');
       if (r.opts && typeof r.opts.sqA === 'number' && OPP_CLUBS[r.opts.sqA]) riv.oppInfo = { name: OPP_CLUBS[r.opts.sqA].name, logo: oppLogo(r.opts.sqA) };
@@ -658,7 +659,25 @@ async function rivStart(N, ai) {
   if (ai) { riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) }; await N.markRanked({ solo: 1 }); }
   const alive = await serverAlive();
   await N.markRanked({ opts, players: r2.players });
-  await N.startMatch(buildLineup(r2), alive ? { net: 'server', half: 240, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half: 240 });
+  await netStart(buildLineup(r2), 240, alive, ps.length);
+}
+async function netStart(lineup, half, alive, humans) {
+  const p2pFirst = humans >= 2 && humans <= 4;
+  if (!p2pFirst || !alive) { await NET.startMatch(lineup, alive ? { net: 'server', half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half }); return; }
+  await NET.startMatch(lineup, { net: 'p2p', half });
+  const id = NET.room.id;
+  setTimeout(async () => {
+    const r = NET.room.data; if (!r || NET.room.id !== id || r.state !== 'play' || r.net !== 'p2p') return;
+    if (NET.fastLink()) return;
+    if (!(await serverAlive())) return;
+    showMsg('직접 연결이 안 돼서 경기 서버로 옮겨요', '', 2.5, { tag: 'NETWORK' });
+    await NET.startMatch(lineup, { net: 'server', half, seed: (Math.random() * 1e9) | 0 });
+  }, 6000);
+}
+function switchToServer(r) {
+  if (ws) { ws.onmessage = null; try { ws.close(); } catch {} }
+  hosting = false; ws = null; try { NET.stopP2P(); } catch {} endBroadcast();
+  startServerMatch(r);
 }
 function rivClose(leave) {
   riv.on = false; clearInterval(riv.tick); clearInterval(riv.scan); ov('rivView', false);
@@ -892,6 +911,7 @@ function enterWait() {
     const meP = (r.players || {})[NET.uid]; $('wtGK').classList.toggle('on', !!(meP && meP.pos === 'GK')); $('wtGK').textContent = meP && meP.pos === 'GK' ? '골키퍼 그만하기' : '골키퍼 하기';
     $('wtStart').style.display = NET.room.host ? '' : 'none'; $('wtStart').disabled = !okStart;
     $('wtMsg').textContent = NET.room.host ? (okStart ? '준비 완료!' : r.kind === '1v1' ? '양쪽 팀에 한 명씩 있어야 시작할 수 있어요' : `한 팀은 ${cap}명까지예요 · 팀 바꾸기로 맞춰 주세요`) : '방장이 시작하면 경기가 열려요';
+    if (r.state === 'play' && lastRoomState === 'play' && r.net === 'server' && !serverMode) switchToServer(r);
     if (r.state === 'play' && lastRoomState !== 'play') { lastRoomState = 'play'; ov('waitView', false); if (r.net === 'server') startServerMatch(r); else if (NET.room.host) startHostMatch(r); else startClientMatch(r); }
     else if (r.state === 'wait' && lastRoomState === 'play') { lastRoomState = 'wait'; leaveToWait(); }
     if (NET.room.host && hosting && r.state === 'play') syncRemoteHumans(r);
@@ -908,7 +928,7 @@ $('wtStart').addEventListener('click', async () => {
   $('wtStart').disabled = true; $('wtMsg').textContent = '경기 서버 연결 중...';
   const alive = await serverAlive();
   const half = roomOpts(r).half;
-  await NET.startMatch(buildLineup(r), alive ? { net: 'server', half, seed: (Math.random() * 1e9) | 0 } : { net: 'p2p', half });
+  await netStart(buildLineup(r), half, alive, Object.keys(r.players || {}).length);
 });
 $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
