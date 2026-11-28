@@ -1233,6 +1233,9 @@ func (s *Sim) standTackle(p *Player) bool {
 		}
 	} else {
 		pr = aiBrain(p).tackle
+		if c.human != "" {
+			pr *= 0.72
+		}
 	}
 	if r < pr {
 		b.vx = (p.x-c.x)*2 + (s.rand()-0.5)*4
@@ -1698,6 +1701,12 @@ func (s *Sim) updateControl(dt float64) {
 	}
 	var best *Player
 	bd := 1e9
+	var holder *Player
+	holdD := 0.0
+	if b.ctrl >= 0 && s.active(s.players[b.ctrl]) {
+		holder = s.players[b.ctrl]
+		holdD = hyp(b.x-holder.x, b.z-holder.z)
+	}
 	for _, p := range s.players {
 		if !s.active(p) || p.noCtrl > 0 || p.downT > 0 || p.slideT > 0 || (p.role == "GK" && p.holdT > 0) {
 			continue
@@ -1706,6 +1715,9 @@ func (s *Sim) updateControl(dt float64) {
 			continue
 		}
 		d := hyp(b.x-p.x, b.z-p.z)
+		if holder != nil && p != holder && p.team != holder.team && holder.downT <= 0 && (d > 0.62 || d > holdD-0.3) {
+			continue
+		}
 		rel := hyp(b.vx-p.vx, b.vz-p.vz)
 		var r float64
 		if p.i == b.ctrl {
@@ -1729,6 +1741,9 @@ func (s *Sim) updateControl(dt float64) {
 			score := d
 			if p.i == b.ctrl {
 				score -= 0.25
+				if p.human != "" {
+					score -= 0.2
+				}
 			}
 			if score < bd {
 				bd, best = score, p

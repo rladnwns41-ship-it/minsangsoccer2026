@@ -243,6 +243,12 @@ export class Sim {
   }
   removeHuman(id) { for (const p of this.players) if (p.human === id) { p.human = null; setStats(p, p.cardStats || null); } }
   humanIndex(id) { const p = this.players.find(q => q.human === id); return p ? p.i : -1; }
+  switchHuman(id, j) {
+    const o = this.players[this.humanIndex(id)], n = this.players[j];
+    if (!o || !n || n === o || n.human || !this.active(n) || n.team !== o.team || n.downT > 0 || n.off) return -1;
+    o.human = null; o.remote = false; n.human = id; n.remote = false; n.see = null;
+    return j;
+  }
   setHumanState(id, s) {
     const p = this.players[this.humanIndex(id)]; if (!p || p.off || p.slideT > 0) return;
     if (!isFinite(s.x) || !isFinite(s.z)) return;
@@ -391,7 +397,7 @@ export class Sim {
     const b = this.ball; const c = b.ctrl >= 0 ? this.players[b.ctrl] : null;
     if (!c || c.team === p.team || len2(c.x - p.x, c.z - p.z) > 1.8) return false;
     const r = this.rand(); p.tackT = 0;
-    if (r < (p.human ? (p.stats ? statMods(p.stats).tackle : 0.5) : aiBrain(p).tackle)) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; c.vx *= 0.55; c.vz *= 0.55; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
+    if (r < (p.human ? (p.stats ? statMods(p.stats).tackle : 0.5) : aiBrain(p).tackle * (c.human ? 0.72 : 1))) { b.vx = (p.x - c.x) * 2 + (this.rand() - 0.5) * 4; b.vz = (p.z - c.z) * 2 + (this.rand() - 0.5) * 4; b.ctrl = -1; c.noCtrl = 0.6; c.vx *= 0.55; c.vz *= 0.55; b.lastTouch = p.i; b.lastTeam = p.team; this.emit({ type: 'tackle', p: p.i }); }
     else if (r > 0.88) this.foul(p, c, 0.25);
     p.noCtrl = 0.25;
     return true;
@@ -584,12 +590,14 @@ export class Sim {
     if (b.y > 0.7 && !(hum && b.y < 1.3 && b.vy < 3 && len2(b.vx - hum.vx, b.vz - hum.vz) < 14)) { b.ctrl = -1; return; }
     if (b.y > 0.7 && hum && b.ctrl !== hum.i) { b.y = Math.min(b.y, 0.9); b.vy = Math.min(b.vy, 0) * 0.2; hum.recvT = 0; }
     let best = null, bd = 1e9;
+    const holder = b.ctrl >= 0 && this.active(this.players[b.ctrl]) ? this.players[b.ctrl] : null, holdD = holder ? len2(b.x - holder.x, b.z - holder.z) : 0;
     for (const p of this.players) {
       if (!this.active(p) || p.noCtrl > 0 || p.downT > 0 || p.slideT > 0 || p.role === 'GK' && p.holdT > 0) continue;
       if (this.doubleTouchT > 0 && p.i === this.lastTaker) continue;
       const d = len2(b.x - p.x, b.z - p.z);
+      if (holder && p !== holder && p.team !== holder.team && holder.downT <= 0 && (d > 0.62 || d > holdD - 0.3)) continue;
       const rel = len2(b.vx - p.vx, b.vz - p.vz);
-      if (d < (p.i === b.ctrl ? (p.remote ? 1.9 : 1.1) : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : aiBrain(p).ctrlR) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? -0.25 : 0); if (score < bd) { bd = score; best = p; } }
+      if (d < (p.i === b.ctrl ? (p.remote ? 1.9 : 1.1) : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : aiBrain(p).ctrlR) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? (p.human ? -0.45 : -0.25) : 0); if (score < bd) { bd = score; best = p; } }
     }
     if (!best) { b.ctrl = -1; return; }
     if (b.ctrl !== best.i) {

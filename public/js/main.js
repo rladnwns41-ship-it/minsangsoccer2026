@@ -13,6 +13,7 @@ import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistR
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, kitTime } from './characters.js';
 import { Audio } from './audio.js';
+import { myLogoSmall } from './career.js';
 import { career, crestSVG, cardHTML, loadLogo, SHEET_TIERS, ovrOf, STAT_KEYS, STAT_LABEL, STAT_KO, MAX_LV, LV_BONUS, SLOT_POS, ME_SLOT, OPP_CLUBS, DIFF_NAMES, oppSquad, oppLogo, myLogo, tierOf } from './career.js';
 import { initHub } from './hub.js';
 import * as UT from './ut.js';
@@ -508,6 +509,31 @@ function startLocalTest(kind = '11', oppSq) {
   myIdx = sim.addHuman(myId, 0, SMS(settings.name), career.stats()); rebuildNames();
   const p = sim.players[myIdx]; input.yaw = p.yaw; input.pitch = -0.12; $('menu').style.display = 'none';
 }
+let swCd = 0;
+function soloSwitchOK() { return mode === 'solo' && !hosting && soloKind !== 'train' && myIdx >= 0 && view === sim && sim.players[myIdx] && sim.m.phase !== 'fulltime'; }
+function nearestMate() {
+  const me0 = sim.players[myIdx], b = sim.ball; let best = -1, bd = 1e9;
+  for (const q of sim.players) { if (q === me0 || q.team !== me0.team || q.role === 'GK' || !sim.active(q) || q.downT > 0 || q.human) continue; const d = Math.hypot(q.x - b.x, q.z - b.z) + (Math.abs(b.x - q.x) * 0); if (d < bd) { bd = d; best = q.i; } }
+  return best;
+}
+function switchTo(j, manual) {
+  if (j < 0 || j === myIdx) return;
+  const old = myIdx, k = sim.switchHuman(myId, j); if (k < 0) return;
+  myIdx = k; swCd = manual ? 0.4 : 0.8;
+  if (chars[old]) setFirstPerson(chars[old], false);
+  if (chars[k]) setFirstPerson(chars[k], !thirdPerson);
+  const p = sim.players[k]; input.yaw = p.yaw; localDive.t = 0;
+  showPrompt(`${p.num} ${p.name}`, 0.9);
+}
+function autoSwitch(dt) {
+  swCd -= dt; if (swCd > 0) return;
+  const b = sim.ball, me0 = sim.players[myIdx]; if (!me0 || me0.downT > 0 || me0.slideT > 0) return;
+  if (b.ctrl >= 0 && b.ctrl !== myIdx) { const q = sim.players[b.ctrl]; if (q.team === me0.team && q.role !== 'GK' && !q.human) { switchTo(b.ctrl); return; } }
+  if (b.ctrl === myIdx || b.held >= 0) return;
+  const dMe = Math.hypot(me0.x - b.x, me0.z - b.z); if (dMe < 16) return;
+  const j = nearestMate(); if (j < 0) return; const q = sim.players[j];
+  if (Math.hypot(q.x - b.x, q.z - b.z) < dMe - 8) switchTo(j);
+}
 function inMatch() { return (mode === 'solo' && (hosting || riv.ai)) || mode === 'online'; }
 const SMS = (n) => { n = String(n || '선수').trim().replace(/\s*신민성$/, '') || '선수'; return /심민성$/.test(n) ? n : n + ' 심민성'; };
 let NET = null, hosting = false, roomUnsub = null, roomsUnsub = null, pubAcc = 0, hostEvents = [], lastRoomState = '';
@@ -536,7 +562,7 @@ function startServerMatch(r) {
   startOnline(tp); myId = NET.uid; connect();
   startBroadcast(lineupForView(r.lineup));
 }
-function myEntry() { return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code } }; }
+function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
   { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(C.club.name || '내 클럽').replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
@@ -594,7 +620,7 @@ function rivEnter(N) {
     if (!r) { if (lastRoomState === 'play') { leaveMatch('상대가 나가서 경기가 끝났어요 (기권승)'); return; } if (riv.on) { rivReset('상대가 나갔어요 · 다시 찾는 중'); rivSearch(N); } return; }
     const ps = Object.entries(r.players || {}), opp = ps.find(([u]) => u !== N.uid);
     if (opp && !riv.opp && r.state === 'wait') {
-      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
+      riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
       $('rivOp').innerHTML = rivSide(o.club && o.club.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
       $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
       $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
@@ -652,6 +678,18 @@ function rivResult(sc, my) {
 }
 $('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch(); });
 $('rvrAgain').addEventListener('click', async () => { ov('rivRes', false); await leaveMatch(); hideMenu(); hub.playMode('rivals'); });
+let cloudT = null;
+function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); $('tmCode').textContent = N.uid; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
+career.on('save', cloudPush); setTimeout(cloudPush, 3000);
+try { $('tmCode').textContent = localStorage.getItem('stadium-uid') || '-'; } catch {}
+$('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('계정 코드를 복사했어요', 'ok'); } catch { prompt('계정 코드', c); } });
+$('tmLoad').addEventListener('click', async () => {
+  const code = $('tmLoadIn').value.trim(); if (!code) return;
+  try { const N = await getNet(); const v = await N.cloudLoad(code); if (!v || !v.data) { hub && hub.toast('그 코드로 저장된 데이터가 없어요', 'bad'); return; }
+    if (!confirm('이 기기의 클럽·코인·선수를 불러온 데이터로 바꿀까요?')) return;
+    localStorage.setItem('stadium-career', v.data); localStorage.setItem('stadium-uid', code); location.reload();
+  } catch (e) { hub && hub.toast('불러오지 못했어요: ' + (e.code || e.message), 'bad'); }
+});
 const KIND_LABEL = { '1v1': '1 VS 1', '3v3': '3 VS 3', '5v5': '5 VS 5', '7v7': '7 VS 7', '11': '11 VS 11' };
 const kindSlots = (kind) => kind === '1v1' ? [0, 9] : SMALL[kind] ? [0, ...FIELD_ORDER.slice(0, SMALL[kind] - 1)] : [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const kindMax = (kind) => kind === '1v1' ? 2 : kindSlots(kind).length * 2;
@@ -822,7 +860,8 @@ function lineupForView(lu) {
   const L = JSON.parse(lu);
   L.teams.forEach((t, i) => {
     const oi = OPP_CLUBS.findIndex(o => o.code === t.code && o.name === t.name);
-    t.logo = t.code === career.data.club.code && t.name === clubName() ? myLogo() : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
+    const hp = Object.values(((NET && NET.room.data) || {}).players || {}).find(p => (p.team ? 1 : 0) === i && p.club && p.club.code === t.code && p.club.name === t.name && typeof p.logo === 'string' && p.logo.startsWith('data:image/'));
+    t.logo = t.code === career.data.club.code && t.name === clubName() ? myLogo() : hp ? hp.logo : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
     t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(SMS(settings.name)), pos: c.pos } : c);
   });
   return L;
@@ -937,7 +976,7 @@ addEventListener('keydown', (e) => {
     if (!e.repeat && !(localDive.t > 0)) { const side = e.code === 'KeyE' ? 1 : -1; act({ a: 'dive', side }); localDive = { t: 0.75, vx: -Math.cos(input.yaw) * side * 6.5, vz: Math.sin(input.yaw) * side * 6.5 }; }
   } else {
   if (e.code === 'KeyE') act({ a: 'tackle' });
-  if (e.code === 'KeyQ') { act({ a: 'call' }); showPrompt('“패스!”', 1); }
+  if (e.code === 'KeyQ') { if (soloSwitchOK() && view.ball.ctrl !== myIdx && !(view.ball.ctrl >= 0 && view.players[view.ball.ctrl].team === view.players[myIdx].team)) { switchTo(nearestMate(), true); } else { act({ a: 'call' }); showPrompt('“패스!”', 1); } }
   }
   if (e.code === 'Tab') { e.preventDefault(); showTags = true; }
   if (e.code === 'KeyV') { thirdPerson = !thirdPerson; if (myIdx >= 0) setFirstPerson(chars[myIdx], !thirdPerson); }
@@ -1398,6 +1437,7 @@ function frame(now) {
     while (acc >= 1 / 60 && n < 5) { capturePrev(); sim.step(1 / 60); acc -= 1 / 60; n++; for (const e of sim.events) { handleEvent(e); if (hosting) hostEvents.push(e); } sim.events.length = 0; }
     if (n >= 5) acc = 0;
     if (hosting) hostPublishTick(dt);
+    if (soloSwitchOK()) autoSwitch(dt);
     if (sim.players[myIdx].human !== myId) myIdx = sim.humanIndex(myId);
   } else if (mode === 'online' && me) {
     const sp = view.players[me.idx];
@@ -1920,13 +1960,13 @@ function updateCamera(dt) {
       bobPhase += spd * dt * 1.5;
       const bob = Math.min(1, spd / 8) * 0.018;
       const fwd = 0.12;
-      if (lying) {
-        me2.root.updateMatrixWorld(true); me2.bones.Head.getWorldPosition(headPos);
-        headPos.x -= me2.root.position.x; headPos.z -= me2.root.position.z;
-      } else headPos.set(0, 1.64 + Math.abs(Math.sin(bobPhase)) * bob, 0);
-      const k = camInit ? 1 - Math.exp(-dt * (lying ? 10 : 30)) : 1;
+      me2.root.updateMatrixWorld(true); me2.bones.Head.getWorldPosition(headPos);
+      headPos.x -= me2.root.position.x; headPos.z -= me2.root.position.z;
+      const anim = lying || (me2.one && !me2.one.upper && me2.one.a.getEffectiveWeight() > 0.3);
+      if (!anim) { const hx = headPos.x, hz = headPos.z, hd = Math.hypot(hx, hz); if (hd > 0.25) { headPos.x = hx / hd * 0.25; headPos.z = hz / hd * 0.25; } headPos.y = Math.max(1.35, Math.min(1.8, headPos.y)) + Math.abs(Math.sin(bobPhase)) * bob * 0.5; }
+      const k = camInit ? 1 - Math.exp(-dt * (anim ? 14 : 24)) : 1;
       headRel.lerp(headPos, k);
-      camTarget.set(s.x + headRel.x + Math.sin(input.yaw) * fwd, headRel.y + (lying ? 0.07 : 0), s.z + headRel.z + Math.cos(input.yaw) * fwd);
+      camTarget.set(s.x + headRel.x + Math.sin(input.yaw) * fwd, Math.max(0.25, headRel.y + 0.07), s.z + headRel.z + Math.cos(input.yaw) * fwd);
       camera.position.copy(camTarget);
       fpCam.value.copy(camera.position);
     }

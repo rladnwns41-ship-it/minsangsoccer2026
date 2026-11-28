@@ -33,6 +33,9 @@ export function watchRooms(cb) {
 }
 
 export const room = { id: null, host: false, data: null };
+export function cloudSave(json, logo) { return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
+export async function cloudLoad(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return v || null; }
+export async function cloudLogo(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}/logo`))).val(); return v || null; }
 export async function findRanked(exceptId) {
   const v = (await get(ref(db, 'rooms'))).val() || {}, now = Date.now(), out = [];
   for (const [id, r] of Object.entries(v)) {

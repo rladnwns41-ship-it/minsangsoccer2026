@@ -106,7 +106,7 @@ if (!C) C = blank();
 C.cards.forEach((c) => USED.add(String(c.name || '').replace(/ [신심]민성$/, '')));
 C.cards.forEach((c) => { if (!c.me && !c.special && !isReal(c.name)) { const r = realFor(c.pos); c.name = r[0]; c.nat = r[1]; } giveMeta(c); });
 const hooks = {}; const emit = (ev, d) => (hooks[ev] || []).forEach(f => { try { f(d); } catch (e) { console.warn(e); } });
-function save() { try { localStorage.setItem(KEY, JSON.stringify(C)); } catch (e) { console.warn('career save', e); alert('저장 공간이 부족해요. 사진이나 로고를 더 작은 파일로 바꿔 주세요.'); } }
+function save() { try { localStorage.setItem(KEY, JSON.stringify(C)); emit('save'); } catch (e) { console.warn('career save', e); alert('저장 공간이 부족해요. 사진이나 로고를 더 작은 파일로 바꿔 주세요.'); } }
 save();
 
 export const SHEET_TIERS = [['bronze', '브론즈', 0], ['gold', '골드', 3], ['totw', 'TOTW', 5], ['special', '스페셜', 7], ['tots', 'TOTS', 8], ['toty', 'TOTY', 10]];
@@ -215,6 +215,14 @@ export function oppLogo(diff) {
   const o = OPP_CLUBS[diff] || OPP_CLUBS[1];
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 120"><path d="M50 4 L94 18 V60 C94 88 72 106 50 116 C28 106 6 88 6 60 V18 Z" fill="${o.c1}" stroke="${o.c2}" stroke-width="5"/><path d="M50 18 L80 28 V58 C80 78 66 92 50 100 Z" fill="${o.c2}" opacity=".18"/><text x="50" y="70" text-anchor="middle" font-family="Oswald,Arial" font-weight="700" font-size="28" fill="${o.c2}">${o.code}</text></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+let smallLogo = { src: null, url: null };
+export function myLogoSmall() {
+  if (!C.club.logo) return null;
+  if (smallLogo.src === C.club.logo) return smallLogo.url;
+  smallLogo.src = C.club.logo; smallLogo.url = null;
+  const im = new Image(); im.onload = () => { const cv = document.createElement('canvas'); cv.width = cv.height = 96; cv.getContext('2d').drawImage(im, 0, 0, 96, 96); let u = cv.toDataURL('image/webp', 0.82); if (!u.startsWith('data:image/webp')) u = cv.toDataURL('image/png'); if (smallLogo.src === C.club.logo) smallLogo.url = u; }; im.src = C.club.logo;
+  return null;
 }
 export function myLogo() {
   if (C.club.logo) return C.club.logo;

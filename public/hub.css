@@ -1374,3 +1374,10 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .rvr-btns{display:flex;gap:12px}
 .rvr-btns button{height:48px;min-width:170px;padding:0 26px;border:1px solid #3a3e46;background:#16191f;color:#fff;font:800 15px 'Noto Sans KR';border-radius:2px;cursor:pointer}
 .rvr-btns button:first-child{background:#d4ff00;border-color:#d4ff00;color:#0b1220}.rvr-btns button:hover{filter:brightness(1.1)}
+
+.tm-cl{margin:0 0 10px;font:500 12.5px 'Noto Sans KR';color:#8b919a}
+.tm-code{display:flex;align-items:center;gap:10px;margin-top:8px}
+.tm-code span{font:600 12.5px 'Noto Sans KR';color:#9aa0a8;min-width:84px}
+.tm-code b{flex:1;font:700 15px 'JetBrains Mono',monospace;letter-spacing:.08em;color:#d4ff00}
+.tm-code input{flex:1;height:36px;padding:0 12px;background:#14171c;border:1px solid #30343b;color:#fff;font:600 13px 'Noto Sans KR';border-radius:2px}
+.tm-code button{height:36px;padding:0 16px;border:1px solid #3a3e46;background:#1e2128;color:#fff;font:700 13px 'Noto Sans KR';border-radius:2px;cursor:pointer}.tm-code button:hover{background:#2a2e36}

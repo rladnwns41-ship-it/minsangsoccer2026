@@ -22,14 +22,15 @@ export async function loadCharacterAssets(onProgress) {
   base.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
   clips = {};
   for (const c of gltf.animations) clips[c.name] = c;
-  if (clips.jog && clips.idle) clips.walk = derivedClip('walk', clips.jog, clips.idle, 0.6, 1.45);
-  if (clips.jogBack && clips.idle) clips.walkBack = derivedClip('walkBack', clips.jogBack, clips.idle, 0.62, 1.4);
-  if (clips.strafeL && clips.idle) clips.walkL = derivedClip('walkL', clips.strafeL, clips.idle, 0.65, 1.35);
-  if (clips.strafeR && clips.idle) clips.walkR = derivedClip('walkR', clips.strafeR, clips.idle, 0.65, 1.35);
+  const hasWalk = !!clips.walk;
+  if (!hasWalk && clips.jog && clips.idle) clips.walk = derivedClip('walk', clips.jog, clips.idle, 0.6, 1.45);
+  if (!clips.walkBack && clips.jogBack && clips.idle) clips.walkBack = derivedClip('walkBack', clips.jogBack, clips.idle, 0.62, 1.4);
+  if (!clips.walkL && clips.strafeL && clips.idle) clips.walkL = derivedClip('walkL', clips.strafeL, clips.idle, 0.65, 1.35);
+  if (!clips.walkR && clips.strafeR && clips.idle) clips.walkR = derivedClip('walkR', clips.strafeR, clips.idle, 0.65, 1.35);
   if (clips.gkSide) clips.gkSideR = reversedClip('gkSideR', clips.gkSide);
   try {
     const ex = await (await fetch('assets/anim_extra.json')).json();
-    for (const j of ex) { const c = THREE.AnimationClip.parse(j); if (c.name === 'walk') { clips.walk = c; clips.walkBack = reversedClip('walkBack', c); } else clips[c.name] = c; }
+    for (const j of ex) { const c = THREE.AnimationClip.parse(j); if (c.name === 'walk') { if (hasWalk) continue; clips.walk = c; clips.walkBack = reversedClip('walkBack', c); } else clips[c.name] = c; }
   } catch (e) { console.warn('추가 동작을 못 불러옴 (기존 걷기 사용)', e); }
   base.traverse(o => {
     if (o.isMesh && o.geometry.getAttribute('color')) { o.geometry.setAttribute('aPart', o.geometry.getAttribute('color')); o.geometry.deleteAttribute('color'); }
