@@ -604,6 +604,7 @@ export function initHub(opts) {
   for (const id of ['clubNameIn', 'clubCodeIn', 'tmMgr']) $(id).addEventListener('input', () => { tfSync(); const sv = $('tmSaved'); sv.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => sv.classList.remove('on'), 1400); });
   document.querySelectorAll('.tf-x[data-clear]').forEach(b => b.addEventListener('click', () => { const inp = $(b.dataset.clear); inp.value = ''; inp.dispatchEvent(new Event('input')); inp.focus(); }));
   tfSync();
+  $('clubLogo').addEventListener('click', () => $('logoIn').click());
   $('logoIn').addEventListener('change', async (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; try { career.setClub({ logo: await loadLogo(f) }); render(); O.changed && O.changed(); } catch (err) { console.warn(err); } e.target.value = ''; });
   $('poDone').addEventListener('click', () => { poTimers.forEach(clearTimeout); poTimers = []; $('packOpen').classList.remove('on'); render(); });
   setInterval(() => {

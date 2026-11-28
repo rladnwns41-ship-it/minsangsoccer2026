@@ -359,7 +359,7 @@ export function cardHTML(card, opts = {}) {
   const s = card.stats, lv = card.level || 0, hasSheet = card.sheet && card.sheet.length;
   let art = '';
   if (hasSheet) { const f0 = card.sheet[0], d = (hashStr(card.id || card.name) % 26) / 10; art = `<img class="fc-art" src="${f0}" alt=""><i class="fc-shine" style="--m:url('${f0}');--d:-${d}s"></i>`; }
-  const face = hasSheet ? '' : card.face ? `<img class="fc-face" src="${card.face}" alt="">` : `<div class="fc-face fc-noface"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c1.2-4.6 4.6-7 8.5-7s7.3 2.4 8.5 7"/></svg></div>`;
+  const face = hasSheet ? '' : card.face ? `<img class="fc-face" src="${card.face}" alt="">` : (card.me || card.id === 'me') ? `<div class="fc-face fc-crest"><img src="${myLogo()}" alt=""></div>` : `<div class="fc-face fc-noface"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 21c1.2-4.6 4.6-7 8.5-7s7.3 2.4 8.5 7"/></svg></div>`;
   return `<div class="fcard t-${t}${hasSheet ? ' has-art art-' + (card.sheetGroup || 'gold') : ''}${opts.small ? ' sm' : ''}${opts.xs ? ' xs' : ''}"${hasSheet && card.ar ? ` style="aspect-ratio:${card.ar}"` : ''}${opts.attr || ''}>
     <div class="fc-bg"></div>${art}
     <div class="fc-top"><div class="fc-ovr">${card.ovr}</div><div class="fc-pos">${esc(card.pos)}</div>${lv ? `<div class="fc-lv">+${lv}</div>` : ''}${!hasSheet && card.nat ? metaHTML(card) : ''}</div>
