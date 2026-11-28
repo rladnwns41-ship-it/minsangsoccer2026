@@ -293,6 +293,7 @@ export function createCharacter(opts) {
 }
 
 export const fpCam = { value: new THREE.Vector3(0, -100, 0) };
+export const fpRad = { value: 0.24 };
 export const kitTime = { value: 0 };
 function fpMaterial(m) {
   const c = m.clone();
@@ -301,9 +302,9 @@ function fpMaterial(m) {
   c.customProgramCacheKey = () => 'fpcut' + prevKey;
   c.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
-    sh.uniforms.uFpCam = fpCam;
+    sh.uniforms.uFpCam = fpCam; sh.uniforms.uFpR = fpRad;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFpW;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvFpW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFpW; uniform vec3 uFpCam;').replace('void main() {', 'void main() {\n  if (vBind.y > uRect.y + uRect.w * 1.2 || distance(vFpW, uFpCam) < 0.24) discard;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vFpW; uniform vec3 uFpCam; uniform float uFpR;').replace('void main() {', 'void main() {\n  if (vBind.y > uRect.y + uRect.w * 1.2 || distance(vFpW, uFpCam) < uFpR) discard;');
   };
   return c;
 }

@@ -11,7 +11,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick, SMALL, FIELD_ORDER } from './sim.js';
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
-import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, kitTime } from './characters.js';
+import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, fpRad, kitTime } from './characters.js';
 import { Audio } from './audio.js';
 import { myLogoSmall } from './career.js';
 import { career, crestSVG, cardHTML, loadLogo, SHEET_TIERS, ovrOf, STAT_KEYS, STAT_LABEL, STAT_KO, MAX_LV, LV_BONUS, SLOT_POS, ME_SLOT, OPP_CLUBS, DIFF_NAMES, oppSquad, oppLogo, myLogo, tierOf } from './career.js';
@@ -579,16 +579,18 @@ function rivEntry() {
   const nm = SMS(settings.name), d = UT.divOf(UT.rivals().rp);
   return { ...myEntry(), div: d.div, ovr: career.teamOvr(nm), sq: career.squadCards(nm).map(c => ({ name: c.name, pos: c.pos, stats: c.stats, ovr: c.ovr })) };
 }
-const rivSide = (club, logo, div, ovr, who) => `<img src="${logo}" alt=""><b>${String(club || '클럽').replace(/</g, '')}</b><span class="sub">${String(who || '').replace(/</g, '')}</span><div class="chips"><span>디비전<em>${div === 0 ? 'E' : div}</em></span><span>팀 OVR<em>${ovr}</em></span></div>`;
+const rivSide = (club, logo, div, ovr, who) => `<img src="${logo}" alt=""><b>${String(club || '클럽').replace(/</g, '')}</b><span class="sub">${String(who || '').replace(/</g, '')}</span><div class="st"><div><small>디비전</small><em>${div === 0 ? 'E' : div}</em></div><div><small>팀 OVR</small><em>${ovr}</em></div></div>`;
+const rivGhost = '<div class="ghost"></div><div class="bar"></div><div class="bar s"></div><span class="sub">상대 찾는 중</span>';
 function rivReset(msg) {
-  riv.opp = null; riv.starting = false; $('rivRing').classList.remove('vs'); $('rivOp').classList.remove('found');
-  $('rivOp').innerHTML = '<div class="riv-q">?</div><b>상대 검색 중</b>'; $('rivMsg').textContent = msg || '비슷한 디비전의 상대를 찾는 중';
+  riv.opp = null; riv.starting = false; $('rivRing').classList.remove('vs'); $('rivOp').classList.remove('found'); $('rivOp').classList.add('search'); $('rivOp').dataset.tag = 'AWAY';
+  $('rivOp').innerHTML = rivGhost; $('rivMsg').textContent = msg || '비슷한 디비전의 상대를 찾는 중';
 }
 async function openRivals() {
   if (riv.on) return; riv.on = true; riv.ai = false; ov('rivView', true); warmServer();
   const rv = UT.rivals(), d = UT.divOf(rv.rp), nm = SMS(settings.name);
-  $('rivMe').innerHTML = rivSide(clubName(), myLogo(), d.div, career.teamOvr(nm), `감독 ${nm}`);
-  $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>디비전 ${d.name}<b>${d.stage}/${d.of} 포인트</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
+  $('rivMe').innerHTML = rivSide(clubName(), myLogo(), d.div, career.teamOvr(nm), `감독 ${nm}`); $('rivMe').dataset.tag = 'HOME';
+  $('rivHex').innerHTML = d.elite ? '<em>E</em>엘리트' : `<em>${d.div}</em>DIV`; $('rivSub').textContent = `디비전 ${d.name} · ${d.stage}/${d.of} 포인트 · 승 +3 · 무 +1 · 패 −1`;
+  $('rivRules').innerHTML = `<span>경기 시간<b>하프 4분</b></span><span>방식<b>1 : 1 · 11 VS 11</b></span><span>스쿼드<b>내 클럽 그대로</b></span><span>이번 주<b>${Math.min(3, rv.wm)}/3 경기</b></span>`;
   rivReset(); riv.t0 = Date.now(); $('rivAI').classList.remove('on');
   clearInterval(riv.tick); riv.tick = setInterval(() => {
     if (riv.opp) return; const s = Math.floor((Date.now() - riv.t0) / 1000); $('rivT').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -622,7 +624,7 @@ function rivEnter(N) {
     if (opp && !riv.opp && r.state === 'wait') {
       riv.opp = opp; clearInterval(riv.scan); const o = opp[1]; riv.oppInfo = { name: (o.club && o.club.name) || '상대 클럽', logo: (typeof o.logo === 'string' && o.logo.startsWith('data:image/')) ? o.logo : crestSVG('#2a4bb0', '#fff', String((o.club && o.club.code) || 'FC').slice(0, 3)) };
       $('rivOp').innerHTML = rivSide(o.club && o.club.name, riv.oppInfo.logo, o.div ?? '-', o.ovr || '-', `감독 ${SMS(o.name)}`);
-      $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
+      $('rivOp').classList.remove('search'); $('rivOp').classList.add('found'); $('rivRing').classList.add('vs'); $('rivT').textContent = 'VS'; $('rivAI').classList.remove('on');
       $('rivMsg').textContent = '상대를 찾았어요! 곧 경기가 시작돼요'; audio.whistle && audio.whistle();
       if (N.room.host && !riv.starting) { riv.starting = true; setTimeout(() => rivStart(N), 3800); }
     } else if (!opp && riv.opp && r.state === 'wait') { rivReset('상대가 나갔어요 · 다시 찾는 중'); riv.t0 = Date.now(); }
@@ -861,7 +863,8 @@ function lineupForView(lu) {
   L.teams.forEach((t, i) => {
     const oi = OPP_CLUBS.findIndex(o => o.code === t.code && o.name === t.name);
     const hp = Object.values(((NET && NET.room.data) || {}).players || {}).find(p => (p.team ? 1 : 0) === i && p.club && p.club.code === t.code && p.club.name === t.name && typeof p.logo === 'string' && p.logo.startsWith('data:image/'));
-    t.logo = t.code === career.data.club.code && t.name === clubName() ? myLogo() : hp ? hp.logo : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
+    const mineT = NET && NET.uid ? t.cards.some(c => c && c.uid === NET.uid) : i === 0;
+    t.logo = mineT ? myLogo() : hp ? hp.logo : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
     t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(SMS(settings.name)), pos: c.pos } : c);
   });
   return L;
@@ -1959,7 +1962,7 @@ function updateCamera(dt) {
       const spd = mode === 'online' && me ? Math.hypot(me.vx, me.vz) : Math.hypot(pl.vx, pl.vz);
       bobPhase += spd * dt * 1.5;
       const bob = Math.min(1, spd / 8) * 0.018;
-      const fwd = 0.12;
+      const down = Math.max(0, Math.min(1, (-input.pitch - 0.15) / 0.9)), fwd = 0.12 + down * 0.26; fpRad.value = 0.24 + down * 0.2;
       me2.root.updateMatrixWorld(true); me2.bones.Head.getWorldPosition(headPos);
       headPos.x -= me2.root.position.x; headPos.z -= me2.root.position.z;
       const anim = lying || (me2.one && !me2.one.upper && me2.one.a.getEffectiveWeight() > 0.3);
