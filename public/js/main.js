@@ -876,7 +876,7 @@ function releaseCharge(type) {
   if (!charge || charge.type !== type) return;
   const power = Math.min(1, 0.25 + charge.t / 0.9);
   const curve = input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0;
-  if (type === 'finesse') { const fp = finessePower(power); queueKick({ a: 'kick', type: 'shot', power: fp, curve: finesseCurve(fp) }); charge = null; return; }
+  if (type === 'finesse') { if (myIdx >= 0 && chars[myIdx]) chars[myIdx].curlAt = performance.now(); const fp = finessePower(power); queueKick({ a: 'kick', type: 'shot', power: fp, curve: finesseCurve(fp) }); charge = null; return; }
   if (spAim()) { queueKick({ a: 'kick', type, power, curve: type === 'pass' ? spCurve * 0.4 : spCurve }); charge = null; return; }
   queueKick({ a: 'kick', type, power, curve: type === 'pass' ? curve * 0.4 : curve });
   charge = null;
@@ -998,26 +998,15 @@ function act(a) { if (mode === 'solo') sim.humanAction(myId, Object.assign(a, { 
 
 const tagsEl = $('tags'); const tagEls = sim.players.map(p => { const d = document.createElement('div'); d.textContent = `${p.num} ${p.name}`; d.style.color = p.team === 0 ? '#ff6b7d' : '#ffffff'; tagsEl.appendChild(d); return d; });
 let msgT = 0, promptT = 0;
-const MSG_IC = {
-  flag: '<path d="M6 21V3"/><path d="M6 4h11l-3 4 3 4H6"/>',
-  goal: '<path d="M3 19V6h18v13"/><path d="M3 10h18M3 14h18M8 6v13M13 6v13M18 6v13" opacity=".45"/>',
-  ball: '<circle cx="12" cy="12" r="9"/><path d="m12 7 4 3-1.5 4.5h-5L8 10z"/><path d="m12 7V3M16 10l4-1M14.5 14.5 17 18M9.5 14.5 7 18M8 10 4 9" opacity=".7"/>',
-  throw: '<circle cx="12" cy="5" r="3"/><path d="M7 21v-6l-2-4 5-2h4l5 2-2 4v6"/>',
-  spot: '<circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M3 20h18M5 4h14v8H5z" opacity=".6"/>',
-  whistle: '<circle cx="9" cy="14" r="5"/><path d="M13 11l8-4v4l-6 2"/><path d="M6 5l1 2M10 4v2" opacity=".7"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  glove: '<path d="M7 21v-8l-2-3V6a1.5 1.5 0 0 1 3 0v3V4a1.5 1.5 0 0 1 3 0v5V3.5a1.5 1.5 0 0 1 3 0V9V5a1.5 1.5 0 0 1 3 0v9l-2 7z"/>',
-  card: '<rect x="7" y="3" width="10" height="16" rx="1.5" transform="rotate(-10 12 11)" fill="currentColor" stroke="none"/>',
-  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
-};
-const TAG_IC = { 'KICK OFF': 'whistle', REFEREE: 'whistle', 'HALF TIME': 'clock', 'FULL TIME': 'clock', SAVE: 'glove', MISS: 'ball', GOAL: 'ball', PENALTY: 'spot', 'SET PIECE': 'ball', MATCH: 'info' };
+const MSG_IC = {"flag": "<path d=\"M5 14h14l-4.5 -4.5l4.5 -4.5h-14v16\" />", "goal": "<path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /> <path d=\"M3 9h3v6h-3l0 -6\" /> <path d=\"M18 9h3v6h-3l0 -6\" /> <path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\" /> <path d=\"M12 5l0 14\" />", "ball": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M12 7l4.76 3.45l-1.76 5.55h-6l-1.76 -5.55l4.76 -3.45\" /> <path d=\"M12 7v-4m3 13l2.5 3m-.74 -8.55l3.74 -1.45m-11.44 7.05l-2.56 2.95m.74 -8.55l-3.74 -1.45\" />", "throw": "<path d=\"M8 11v-3.5a1.5 1.5 0 0 1 3 0v2.5\" /> <path d=\"M11 9.5v-3a1.5 1.5 0 0 1 3 0v3.5\" /> <path d=\"M14 7.5a1.5 1.5 0 0 1 3 0v2.5\" /> <path d=\"M17 9.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7l-.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47\" />", "spot": "<path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M12 7a5 5 0 1 0 5 5\" /> <path d=\"M13 3.055a9 9 0 1 0 7.941 7.945\" /> <path d=\"M15 6v3h3l3 -3h-3v-3l-3 3\" /> <path d=\"M15 9l-3 3\" />", "whistle": "<path d=\"M3 17l5 1l.75 -1.5\" /> <path d=\"M14 21v-4l-4 -3l1 -6\" /> <path d=\"M6 12v-3l5 -1l3 3l3 1\" /> <path d=\"M18.007 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0\" /> <path d=\"M10.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" />", "foul": "<path d=\"M12 9v4\" /> <path d=\"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0\" /> <path d=\"M12 16h.01\" />", "clock": "<path d=\"M5 13a7 7 0 1 0 14 0a7 7 0 0 0 -14 0\" /> <path d=\"M14.5 10.5l-2.5 2.5\" /> <path d=\"M17 8l1 -1\" /> <path d=\"M14 3h-4\" />", "glove": "<path d=\"M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5\" /> <path d=\"M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5\" /> <path d=\"M14 5.5a1.5 1.5 0 0 1 3 0v6.5\" /> <path d=\"M17 7.5a1.5 1.5 0 0 1 3 0v8.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7a69.74 69.74 0 0 1 -.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47\" />", "miss": "<path d=\"M20.041 16.046a9 9 0 0 0 -12.084 -12.09m-2.323 1.683a9 9 0 0 0 12.726 12.73\" /> <path d=\"M12 7l4.755 3.455l-.566 1.743l-.98 3.014l-.209 .788h-6l-1.755 -5.545l1.86 -1.351l2.313 -1.681l.582 -.423\" /> <path d=\"M12 7v-4\" /> <path d=\"M15 16l2.5 3\" /> <path d=\"M16.755 10.455l3.745 -1.455\" /> <path d=\"M9.061 16.045l-2.561 2.955\" /> <path d=\"M7.245 10.455l-3.745 -1.455\" /> <path d=\"M3 3l18 18\" />", "card": "<path fill=\"currentColor\" stroke=\"none\" d=\"M17 2h-10a3 3 0 0 0 -3 3v14a3 3 0 0 0 3 3h10a3 3 0 0 0 3 -3v-14a3 3 0 0 0 -3 -3z\" />", "info": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M12 7l4.76 3.45l-1.76 5.55h-6l-1.76 -5.55l4.76 -3.45\" /> <path d=\"M12 7v-4m3 13l2.5 3m-.74 -8.55l3.74 -1.45m-11.44 7.05l-2.56 2.95m.74 -8.55l-3.74 -1.45\" />"};
+const TAG_IC = { 'KICK OFF': 'whistle', REFEREE: 'foul', 'HALF TIME': 'clock', 'FULL TIME': 'clock', SAVE: 'glove', MISS: 'ball', GOAL: 'ball', PENALTY: 'spot', 'SET PIECE': 'ball', MATCH: 'info' };
 function teamInfo(i) { const n = (document.getElementById('tn' + i) || {}).textContent || (i ? 'RIVERSIDE' : 'FC SEOUL'); const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); const c = (e && getComputedStyle(e).getPropertyValue('--c').trim()) || (i ? '#f4f4f4' : '#c8102e'); return { n, c }; }
 function showMsg(html, cls = '', t = 2.5, o = {}) {
   const m = $('msg'), k = html.indexOf('<small>');
   const title = k < 0 ? html : html.slice(0, k), sub = k < 0 ? '' : html.slice(k + 7).replace('</small>', '');
   const tag = o.tag || (cls === 'goal' ? 'GOAL' : 'MATCH'), ic = MSG_IC[o.icon || TAG_IC[tag] || 'info'];
   const tm = o.team >= 0 ? teamInfo(o.team) : null;
-  m.innerHTML = `<div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div><div class="bd"><em>${tag}</em><b>${title}</b>${tm ? `<small><i></i>${tm.n}${sub ? ' · ' + sub : ''}</small>` : sub ? `<small>${sub}</small>` : ''}</div><div class="ln"></div>`;
+  m.innerHTML = `<div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></div><div class="bd"><em>${tag}</em><b>${title}</b>${tm ? `<small><i></i>${tm.n}${sub ? ' · ' + sub : ''}</small>` : sub ? `<small>${sub}</small>` : ''}</div><div class="ln"></div>`;
   m.style.setProperty('--mc', o.col || '#2fd36b');
   m.style.setProperty('--tc2', tm ? tm.c : '#fff'); m.style.setProperty('--md', Math.min(t, 30) + 's');
   m.className = cls === 'goal' ? 'big' : ''; void m.offsetWidth; m.classList.add('show'); msgT = t;
@@ -1036,6 +1025,7 @@ function handleEvent(e) {
     case 'whistle': audio.whistle(e.n, e.strong); break;
     case 'kick': {
       const pw = Math.min(1, e.power || 0.5);
+      if (e.k === 'shot' && Math.abs(e.c || 0) > 0.45 && chars[e.p]) chars[e.p].curlAt = performance.now();
       if (e.k === 'shot' || e.k === 'header') { audio.strike(pw, dAt(e.x, e.z)); audio.excite(0.55); lastShot = { p: e.p, t: performance.now() };
         if (e.p === myIdx && myIdx >= 0) { fx.shake = Math.max(fx.shake, 0.35 + pw * 0.7); fx.fov = Math.max(fx.fov, 2 + pw * 5); if (mode === 'solo' && pw > 0.55) fx.stop = 0.03 + pw * 0.05; } }
       else { audio.kick(e.power, dAt(e.x, e.z)); if (e.p === myIdx && myIdx >= 0) fx.shake = Math.max(fx.shake, 0.15); }
@@ -1068,8 +1058,8 @@ function handleEvent(e) {
     case 'card': {
       const p = view.players[e.p];
       const col = e.color === 'red' ? '#e00000' : '#ffd400';
-      if (mode === 'menu' || replay.cam) showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5, { tag: 'REFEREE', icon: 'card', col });
-      audio.boo(); startCardShow(e); break;
+      showMsg(`<span class="card" style="background:${col}"></span>${e.second ? '경고 누적 퇴장' : e.color === 'red' ? '레드카드' : '옐로카드'}<small>${p.num} ${p.name}</small>`, '', 3.5, { tag: 'REFEREE', icon: 'card', col });
+      audio.boo(); audio.stinger(e.color === 'red'); break;
     }
     case 'foul': { audio.boo(); const o = view.players[e.off]; showMsg(`파울${o ? `<small>${o.num} ${o.name}</small>` : ''}`, '', 1.8, { tag: 'REFEREE', col: '#ff9f0a' }); break; }
     case 'trainRes': {
@@ -1628,18 +1618,12 @@ const gfx = (() => {
 })();
 window.__gfx = gfx;
 function startGoalShow(e) {
-  if (mode === 'menu' || replay.on || replay.cam) return;
-  const gi = view.m.goalInfo || {};
+  if (mode === 'menu') return;
+  const gi = view.m.goalInfo || {}, pl = e.p >= 0 ? view.players[e.p] : null;
   history.length = 0;
-  const pl = e.p >= 0 ? view.players[e.p] : null;
-  gfx.lt.classList.remove('cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL';
-  gfx.lt.style.setProperty('--tc', (pl ? pl.team : gi.team) === 0 ? '#c8102e' : '#2a4bb0');
-  gfx.lt.querySelector('.num').textContent = gi.num || (pl && pl.num) || '';
-  gfx.lt.querySelector('.n').textContent = (gi.name || (pl && pl.name) || '').toUpperCase();
-  gfx.lt.querySelector('.s').textContent = `${gi.minute || ''}'  ·  ${gi.own ? '자책골' : (gi.team === 0 ? 'FC SEOUL' : 'RIVERSIDE')}  ${view.m.score[0]} - ${view.m.score[1]}`;
-  clearTimeout(gfx.lt._t); clearTimeout(gfx.lt._t2);
-  gfx.lt._t = setTimeout(() => gfx.lt.classList.add('on'), 250);
-  gfx.lt._t2 = setTimeout(() => { if (!replay.cam) gfx.lt.classList.remove('on'); }, 5200);
+  const nm = gi.name || (pl && pl.name) || '', num = gi.num || (pl && pl.num) || '';
+  const sub = [gi.minute ? gi.minute + "'" : '', gi.own ? '자책골' : '', `${view.m.score[0]} - ${view.m.score[1]}`].filter(Boolean).join(' · ');
+  showMsg(`${nm ? (num ? num + ' ' : '') + nm : 'GOAL'}<small>${sub}</small>`, 'goal', 5, { tag: 'GOAL', icon: 'ball', team: gi.team ?? (pl ? pl.team : -1), col: '#d4ff00' });
 }
 const cardFx = (() => {
   const st = document.createElement('style');
@@ -1665,58 +1649,7 @@ const cardFx = (() => {
       slam.classList.remove('go'); flash.classList.remove('go'); void slam.offsetWidth; slam.classList.add('go'); flash.classList.add('go'); vig.classList.add('on'); },
     off() { slam.classList.remove('go'); vig.classList.remove('on'); } };
 })();
-function startCardShow(e) {
-  if (mode === 'menu' || replay.on || replay.cam || !(e.p >= 0)) return;
-  const pl = view.players[e.p], red = e.color === 'red';
-  replay.cam = 'card'; replay.cardP = e.p; replay.t2 = 0; replay.camInit = false; replay.shot = 0; replay.red = red; replay.hit = false; replay.shake = 0; replay.protK = 0; replay.dejected = false;
-  replay.cardTitle = e.second ? 'SENT OFF' : red ? 'RED CARD' : 'YELLOW CARD';
-  replay.cardCol = red ? '#ff1a1a' : '#ffd400';
-  gfx.lt.style.setProperty('--tc', red ? '#e00000' : '#ffd400');
-  gfx.lt.classList.add('cardv'); gfx.lt.classList.toggle('red', red);
-  gfx.lt.querySelector('.k').textContent = e.second ? 'SECOND YELLOW · SENT OFF' : red ? 'RED CARD' : 'YELLOW CARD';
-  gfx.lt.querySelector('.num').textContent = pl.num || '';
-  gfx.lt.querySelector('.n').textContent = (pl.name || '').toUpperCase();
-  gfx.lt.querySelector('.s').textContent = `${fmtClock(view.m.clock)}  ·  ${pl.team === 0 ? 'FC SEOUL' : 'RIVERSIDE'}${red ? '  ·  퇴장' : '  ·  경고'}`;
-  cutFade(); gfx.box(true);
-}
 const _rh = new THREE.Vector3(), _fh = new THREE.Vector3();
-function cardCam(dt) {
-  replay.t2 += dt;
-  const T = replay.t2;
-  if (T > 7.2) { gfx.doWipe(); replay.cam = 'wipe'; cardFx.off(); setTimeout(endGoalShow, 330); return; }
-  const rs = smooth.ref, os = smooth.players[replay.cardP] || rs, och = chars[replay.cardP];
-  if (!replay.hit && T > 0.35) { replay.hit = true; replay.shake = 1; cardFx.hit(replay.cardCol, replay.cardTitle, (view.players[replay.cardP].name || '').toUpperCase()); audio.stinger(replay.red); }
-  refCh.root.updateMatrixWorld(true);
-  if (refCh.bones && refCh.bones.Head) refCh.bones.Head.getWorldPosition(_rh); else _rh.set(rs.x, 1.68, rs.z);
-  let dx = os.x - rs.x, dz = os.z - rs.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-  const px = -dz, pz = dx;
-  const shot = T < 2.6 ? 0 : T < 4.9 ? 1 : 2;
-  if (shot !== replay.shot) { replay.shot = shot; replay.camInit = false; gfx.doWipe(); if (shot === 1) gfx.lt.classList.add('on'); if (shot === 2) replay.dejected = replay.red; }
-  let fov, roll = 0;
-  if (shot === 0) {
-    const k = Math.min(1, T / 2.6), e = k * k * (3 - 2 * k), back = 2.4 + e * 4.2;
-    _bc.set(os.x + dx * back + px * (0.9 + e * 0.5), 1.55, os.z + dz * back + pz * (0.9 + e * 0.5));
-    _bl.set(_rh.x, _rh.y + 0.12, _rh.z);
-    const dist = Math.hypot(_bc.x - _rh.x, _bc.z - _rh.z); fov = Math.max(8, Math.min(40, 2 * Math.atan(1.15 / Math.max(1, dist)) * 57.3));
-  } else if (shot === 1) {
-    const u = T - 2.6, ang = Math.atan2(dx, dz) + 0.7 - u * 0.38, R = 4.2 - u * 0.34;
-    _bc.set(rs.x + Math.sin(ang) * R, 0.7, rs.z + Math.cos(ang) * R);
-    _bl.set(_rh.x, _rh.y - 0.3, _rh.z); fov = 30; roll = -0.05;
-  } else {
-    const u = T - 4.9;
-    if (och) { och.root.updateMatrixWorld(true); och.bones.Head.getWorldPosition(_fh); _fh.y += 0.04; } else _fh.set(os.x, 1.65, os.z);
-    const fy = (och ? och.root.rotation.y : 0) + 0.45, R = 2.3 - u * 0.22;
-    _bc.set(_fh.x + Math.sin(fy) * R, _fh.y + (replay.dejected ? -0.15 : 0.02), _fh.z + Math.cos(fy) * R);
-    _bl.set(_fh.x, _fh.y - 0.1, _fh.z); fov = 26; roll = 0.16;
-  }
-  if (!replay.camInit) { camera.position.copy(_bc); replay.look = _bl.clone(); replay.camInit = true; }
-  camera.position.lerp(_bc, 1 - Math.exp(-dt * 7)); replay.look.lerp(_bl, 1 - Math.exp(-dt * (shot === 2 ? 4 : 9)));
-  if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  camera.lookAt(replay.look);
-  if (roll) camera.rotateZ(roll);
-  if (replay.shake > 0.01) { const a = replay.shake * replay.shake * 0.035, tt = T * 47; camera.rotateX(Math.sin(tt) * a); camera.rotateY(Math.sin(tt * 1.31 + 1) * a); camera.rotateZ(Math.sin(tt * 0.77 + 2) * a * 0.6); replay.shake *= Math.exp(-dt * 4.5); }
-  replay.protK += ((replay.dejected ? 0 : 1) - replay.protK) * (1 - Math.exp(-dt * 6));
-}
 function endGoalShow() {
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
   gfx.replayOn(false); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
@@ -1763,7 +1696,6 @@ function broadcastCam(dt) {
     camera.lookAt(_bl.x, _bl.y - 0.22, _bl.z);
     return true;
   }
-  if (replay.cam === 'card') { cardCam(dt); return true; }
   if (replay.cam === 'wipe') return true;
   if (!replay.on) return false;
   const b = smooth.ball;

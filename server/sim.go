@@ -1183,7 +1183,7 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 	}
 	p.kickType = kickTypeNum(typ)
 	p.holdT = 0
-	s.emit(Ev{"type": "kick", "k": typ, "power": speed / 34, "x": b.x, "y": b.y, "z": b.z, "p": p.i})
+	s.emit(Ev{"type": "kick", "k": typ, "power": speed / 34, "x": b.x, "y": b.y, "z": b.z, "p": p.i, "c": curve})
 	if inSet {
 		m.phase, m.phaseT, m.msg = "play", 0, ""
 		s.lastTaker = p.i
@@ -2190,7 +2190,7 @@ func (s *Sim) stepFoul() {
 	}
 	done := m.phaseT > 1.8
 	if f.card != 0 {
-		done = m.phaseT > 7.4
+		done = m.phaseT > 4.2
 	}
 	if done {
 		r.card, r.cardT, r.cardTarget = 0, 0, -1

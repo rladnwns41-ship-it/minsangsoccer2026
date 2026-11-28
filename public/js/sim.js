@@ -373,7 +373,7 @@ export class Sim {
     if (b.y < BALL_R) b.y = BALL_R;
     b.ctrl = -1; b.lastTouch = p.i; b.lastTeam = p.team;
     p.noCtrl = 0.32; p.kickT = late ? KICK_LEAD : 0; p.kickType = { pass: 1, shot: 2, lob: 3, header: 4, throw: 5 }[type] || 1; p.holdT = 0;
-    this.emit({ type: 'kick', k: type, power: speed / 34, x: b.x, y: b.y, z: b.z, p: p.i });
+    this.emit({ type: 'kick', k: type, power: speed / 34, x: b.x, y: b.y, z: b.z, p: p.i, c: curve || 0 });
     if (inSet) { m.phase = 'play'; m.phaseT = 0; m.msg = ''; this.lastTaker = p.i; this.doubleTouchT = 0.8; }
     return true;
   }
@@ -814,7 +814,7 @@ export class Sim {
       m.msg = r.card === 2 ? (f.card === 3 ? '경고 누적 퇴장!' : '레드카드!') : '옐로카드';
       if (r.card === 2) { o.pendingOff = true; }
     }
-    const done = f.card ? m.phaseT > 7.4 : m.phaseT > 1.8;
+    const done = f.card ? m.phaseT > 4.2 : m.phaseT > 1.8;
     if (done) {
       r.card = 0; r.cardT = 0; r.cardTarget = -1;
       const o = this.players[f.off];

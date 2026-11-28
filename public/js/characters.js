@@ -375,22 +375,25 @@ export function updateCharacter(ch, st, dt, far) {
     if (ch.isGK && (kt === 5 || kt === 3) && !st.wasThrowIn) name = kt === 5 ? pick('gkThrow', 'gkRoll') : 'gkKick';
     else if (kt === 2 && st.penalty && clips.penalty) name = 'penalty';
     else if (kt === 2 && (st.ballH || 0) > 1.45 && clips.bicycle && Math.random() < 0.35) name = 'bicycle';
+    else if (kt === 2 && (st.ballH || 0) < 0.6 && clips.penalty && performance.now() - (ch.curlAt || -9e9) < 700) name = 'curl';
     else if (kt === 2 && (st.ballH || 0) > 0.6) name = 'shot';
     else if (kt === 2) name = moving ? 'shotRun' : pick('shot', 'shot2', 'shot3');
     else if (kt === 3) name = moving ? 'shotRun' : 'pass';
     else if (kt === 4) name = moving ? 'headerIP' : pick('header', 'header2');
     else if (kt === 5) name = 'throwIn';
     else if (kt === 1) name = moving ? 'passKick' : pick('pass', 'pass2');
-    const i = info[name] || { contact: 0 };
-    playOnce(ch, name, { start: i.contact - 0.1 - st.kickT, speed: name === 'shotRun' ? 1.1 : 1 });
+    if (name === 'curl') { const i = info.penalty || { contact: 0.8 }; playOnce(ch, 'penalty', { start: Math.max(0, i.contact - 0.32 - st.kickT), speed: 1.2, full: true }); ch.one.left = Math.min(ch.one.left, 1.0); }
+    else { const i = info[name] || { contact: 0 };
+    playOnce(ch, name, { start: i.contact - 0.1 - st.kickT, speed: name === 'shotRun' ? 1.1 : 1 }); }
   }
   if (st.recvT !== undefined && st.recvT < 0.12 && !(L.recvT < 0.12) && !ch.one && st.speed < 3.2 && !ch.isGK) {
     const h = st.ballH || 0, n = h > 1.05 ? pick('recvChest', 'recvChest2') : h > 0.4 && clips.recvKnee ? pick('recvKnee', 'recvKnee2') : 'receive';
     const i = info[n] || { contact: 0.4 }; playOnce(ch, n, { start: Math.max(0, i.contact - 0.22 - st.recvT), speed: n === 'receive' ? 1.15 : 1.25 });
   }
   if (st.tackT !== undefined && st.tackT < 0.12 && !(L.tackT < 0.12)) {
-    const lunge = st.slideT > 0, n = clips.pass ? 'pass' : 'shot3', i = info[n] || { contact: 0.3 };
-    playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.26 : 0.2), (i.dur || 0.6) - 0.6)), speed: lunge ? 1.15 : 1.45, mirror: (st.ballSide || 1) < 0, full: true }); ch.one.left = Math.min(ch.one.left, lunge ? 0.85 : 0.6); ch.lungeK = lunge ? 1 : 0.45;
+    const lunge = st.slideT > 0, n = lunge && clips.tackle2 ? 'tackle2' : clips.pass ? 'pass' : 'shot3', i = info[n] || { contact: 0.3 };
+    if (n === 'tackle2') { playOnce(ch, 'tackle2', { start: 0.08, speed: 1.35, full: true, mirror: (st.ballSide || 1) < 0, fade: 0.1 }); ch.lungeK = 0; } else {
+    playOnce(ch, n, { start: Math.max(0, Math.min(i.contact - (lunge ? 0.26 : 0.2), (i.dur || 0.6) - 0.6)), speed: lunge ? 1.15 : 1.45, mirror: (st.ballSide || 1) < 0, full: true }); ch.one.left = Math.min(ch.one.left, lunge ? 0.85 : 0.6); ch.lungeK = lunge ? 1 : 0.45; }
   }
   if (st.downT > 0 && !(L.downT > 0)) playOnce(ch, 'trip', { start: 0.15 });
   if (st.downT > 0 && ch.one && ch.one.name === 'trip' && ch.one.left < 0.3 && st.downT > 1.2) playOnce(ch, 'fallen', { loop: true, fade: 0.25 });
@@ -432,6 +435,7 @@ export function updateCharacter(ch, st, dt, far) {
   if (ch.one && ch.one.pre > 0) { ch.one.pre -= adt; if (st.holding) ch.one.pre = 0; else if (ch.one.pre <= 0 || st.dive > 0) stopOnce(ch, 0.3); }
   if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5) && !(ch.one.pre > 0)) stopOnce(ch);
   if (ch.one && ch.one.name === 'slide' && !(st.slideT > 0) && st.speed > 3 && ch.one.left > 0.4) stopOnce(ch, 0.25);
+  if (ch.one && ch.one.name === 'tackle2' && !(st.slideT > 0) && st.speed > 3.2 && ch.one.a.time > 1.0) stopOnce(ch, 0.3);
   if (ch.one && (ch.one.name === 'fallen' || ch.one.name === 'trip' || ch.one.name === 'standUp') && !(st.downT > 0) && st.speed > 2) stopOnce(ch, 0.25);
   Object.assign(L, { placing: st.placing, recvT: st.recvT, tackT: st.tackT, kickT: st.kickT, slideT: st.slideT, downT: st.downT, dive: st.dive, holding: st.holding, celebrate: st.celebrate, throwing: st.throwing });
 
