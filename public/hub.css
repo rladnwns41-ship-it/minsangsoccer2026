@@ -1356,7 +1356,7 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 @keyframes rivSpin{to{transform:rotate(360deg)}}
 .riv-ring b{position:relative;font:700 40px Oswald;letter-spacing:.04em}
 .riv-ring em{position:absolute;font:italic 900 64px Oswald;font-style:italic;color:#d4ff00;opacity:0;transform:scale(2)}
-.riv-ring.vs .hr{animation:none;stroke-dasharray:none}.riv-ring.vs b{opacity:0}.riv-ring.vs em{opacity:1;transform:none;transition:all .45s cubic-bezier(.2,1.6,.4,1)}.riv-ring.vs .hb{stroke:#d4ff00;fill:rgba(212,255,0,.06)}
+.riv-ring.vs .hr{animation:none;stroke-dasharray:none}.riv-ring.vs b{opacity:0}.riv-ring.vs em{opacity:1;transform:translate(-0.12em,-0.07em);transition:all .45s cubic-bezier(.2,1.6,.4,1)}.riv-ring.vs .hb{stroke:#d4ff00;fill:rgba(212,255,0,.06)}
 .riv-mid p{font:600 14px 'Noto Sans KR';color:#c7ccd3;text-align:center;min-height:40px;max-width:300px}
 .riv-mid button{height:46px;padding:0 22px;border:0;border-radius:2px;background:#d4ff00;color:#0b1220;font:800 14px 'Noto Sans KR';cursor:pointer;opacity:0;pointer-events:none;transform:translateY(6px);transition:opacity .3s,transform .3s}.riv-mid button.on{opacity:1;pointer-events:auto;transform:none}
 .riv-f{position:relative;display:flex;justify-content:center;gap:10px;padding:0 0 30px;flex-wrap:wrap}
