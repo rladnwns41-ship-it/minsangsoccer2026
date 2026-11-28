@@ -1052,7 +1052,7 @@ function syncRemoteHumans(r) {
 }
 let startTeams = null;
 function hostPauseTick() {
-  if (!startTeams || sim.m.phase === 'fulltime' || !NET) { if (pz.on) setPause(false); return; }
+  if (!startTeams || sim.m.phase === 'fulltime' || !NET || bcast.on) { if (pz.on) setPause(false); pz.away = {}; pz.selfAt = 0; return; }
   const now = performance.now(); let w = null;
   if (navigator.onLine === false || (!NET.fb.on && !NET.fastLink())) {
     if (!pz.selfAt) pz.selfAt = now;
@@ -1063,7 +1063,8 @@ function hostPauseTick() {
   if (pz.selfAt) { pz.selfAt = 0; for (const u in pz.away) pz.away[u] = now; for (const u in pz.guest) pz.guest[u] = now; }
   for (const pl of sim.players) {
     const u = pl.human; if (!u || u === myId) continue;
-    const seen = pz.guest[u] || pz.t0 + 6000;
+    if (!pz.guest[u] && now - pz.t0 < 30000) continue;
+    const seen = pz.guest[u] || pz.t0 + 30000;
     if (now - seen <= PZ_STALE) { delete pz.away[u]; continue; }
     if (!pz.away[u]) pz.away[u] = now;
     const left = PZ_MS - (now - pz.away[u]);
@@ -1079,7 +1080,8 @@ function hostPauseTick() {
 }
 function guestStallTick() {
   if (view.m.phase === 'fulltime' || pz.done) { if (pz.on) setPause(false); return; }
-  const now = performance.now(), gap = now - (lastSnapAt || pz.t0 + 6000);
+  if (!lastSnapAt && performance.now() - pz.t0 < 30000) return;
+  const now = performance.now(), gap = now - (lastSnapAt || pz.t0 + 30000);
   if (gap < PZ_STALE) return;
   if (!pz.on || !pz.self) { pz.kick = 0; setPause(true, PZ_MS - (gap - PZ_STALE), '', true); }
   else setPause(true, pz.end - now, '', true);
