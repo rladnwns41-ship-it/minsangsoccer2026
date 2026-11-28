@@ -276,10 +276,11 @@ export class Sim {
   removeHuman(id) { for (const p of this.players) if (p.human === id) { p.human = null; setStats(p, p.cardStats || null); } }
   humanIndex(id) { const p = this.players.find(q => q.human === id); return p ? p.i : -1; }
   setHumanState(id, s) {
-    const p = this.players[this.humanIndex(id)]; if (!p || p.downT > 0 || p.off || p.slideT > 0) return; // 슬라이딩 중엔 서버가 몸을 움직임 (클라 옛 위치로 끌려가 '롤백'되던 문제)
+    const p = this.players[this.humanIndex(id)]; if (!p || p.off || p.slideT > 0) return; // 넘어진 동안도 받음 (클라가 미끄러지는 위치를 그림 → 일어날 때 예전 자리로 튀지 않게) // 슬라이딩 중엔 서버가 몸을 움직임 (클라 옛 위치로 끌려가 '롤백'되던 문제)
     if (!isFinite(s.x) || !isFinite(s.z)) return;
     if (s.tp !== undefined && s.tp !== p.tp) return;
     p.x = clamp(s.x, -PITCH.HL - 6, PITCH.HL + 6); p.z = clamp(s.z, -PITCH.HW - 5, PITCH.HW + 5);
+    p.remote = true; p.inT = this.time; // 원격 사람: 다음 입력이 올 때까지 이 속도로 이어서 움직임 (Firebase 지연 동안 멈췄다 튀는 것 방지)
     p.vx = clamp(s.vx || 0, -10, 10); p.vz = clamp(s.vz || 0, -10, 10); p.yaw = s.yaw || 0; p.pitch = clamp(s.pitch || 0, -1.4, 1.4); p.sprint = !!s.sprint;
   }
   humanAction(id, a) {
@@ -530,6 +531,7 @@ export class Sim {
       }
       if (!p.human && p.downT <= 0) this.ai(p, dt);
       if (!p.human) { p.x += p.vx * dt; p.z += p.vz * dt; }
+      else if (p.remote && p.downT <= 0 && this.time - (p.inT || 0) < 0.25) { p.x += p.vx * dt; p.z += p.vz * dt; }
       // 스태미나
       const spd = len2(p.vx, p.vz);
       p.stamina = clamp(p.stamina + (spd > 7 ? -0.05 : 0.04) * dt, 0, 1);
@@ -643,7 +645,7 @@ export class Sim {
       if (this.doubleTouchT > 0 && p.i === this.lastTaker) continue;
       const d = len2(b.x - p.x, b.z - p.z);
       const rel = len2(b.vx - p.vx, b.vz - p.vz);
-      if (d < (p.i === b.ctrl ? 1.1 : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : aiBrain(p).ctrlR) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? -0.25 : 0); if (score < bd) { bd = score; best = p; } }
+      if (d < (p.i === b.ctrl ? (p.remote ? 1.9 : 1.1) : p.human ? 0.95 + (p.stats ? statMods(p.stats).ctrl : 0) : aiBrain(p).ctrlR) && rel < (p.human ? 16 : 11)) { const score = d + (p.i === b.ctrl ? -0.25 : 0); if (score < bd) { bd = score; best = p; } }
     }
     if (!best) { b.ctrl = -1; return; }
     if (b.ctrl !== best.i) {
@@ -659,7 +661,13 @@ export class Sim {
     const rx = b.x - best.x, rz = b.z - best.z;
     const ahead = rx * fx + rz * fz, lat = rx * -fz + rz * fx;
     const bAlong = b.vx * fx + b.vz * fz;
-    if (sp > 1.8) {
+    if (best.remote) {
+      // 원격(온라인) 사람: 위치가 지연돼 띄엄띄엄 오므로 '툭 치기' 대신 발 앞 일정 거리에 부드럽게 붙여 끌고 감
+      // (예전: 위치가 튈 때마다 공과 거리가 벌어져 공을 놓치고 발에서 그냥 나가 버림)
+      const lead = 0.55 + Math.min(sp, 9) * 0.07, tx = best.x + fx * lead, tz = best.z + fz * lead, k = Math.min(1, dt * 14);
+      b.vx += ((tx - b.x) * 9 + best.vx - b.vx) * k; b.vz += ((tz - b.z) * 9 + best.vz - b.vz) * k;
+      if (sp > 1.8 && this.time - (best.lastTouchT || 0) > 0.35) { best.lastTouchT = this.time; this.emit({ type: 'dribble', p: best.i }); }
+    } else if (sp > 1.8) {
       // 달리면서 드리블: 공이 발 앞으로 다시 들어오면 앞으로 툭 침
       if (ahead < 0.5 && bAlong < sp * 1.15 && this.time - (best.lastTouchT || 0) > 0.18) {
         const push = best.human ? sp * 1.1 + 0.5 + (best.sprint ? 0.9 : 0) : sp * 1.18 + 0.7 + (best.sprint ? 1.0 : 0);

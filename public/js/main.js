@@ -790,7 +790,7 @@ function startOnline(tp) {
       myIdx = view.humanIndex(myId);
       if (myIdx >= 0) {
         const sp = view.players[myIdx];
-        if (!me || me.tp !== sp.tp || me.idx !== myIdx || ((sp.downT > 0 || (sp.slideT > 0 && !(localSlide.t > 0))) && Math.hypot(me.x - sp.x, me.z - sp.z) > 1.5) || (localSlide.t > 0 && Math.hypot(me.x - sp.x, me.z - sp.z) > 3)) {
+        if (!me || me.tp !== sp.tp || me.idx !== myIdx || (sp.slideT > 0 && !(localSlide.t > 0) && Math.hypot(me.x - sp.x, me.z - sp.z) > 3) || Math.hypot(me.x - sp.x, me.z - sp.z) > 6) { // 내 위치는 내가 정함 — 서버 위치(지연됨)로 되돌리는 건 순간이동·크게 어긋날 때만
           if (!me || me.idx !== myIdx) input.yaw = sp.yaw;
           me = { idx: myIdx, x: sp.x, z: sp.z, vx: 0, vz: 0, yaw: input.yaw, pitch: input.pitch, stamina: sp.stamina, tp: sp.tp };
         }
@@ -1301,6 +1301,7 @@ function frame(now) {
     else if (localDive.t > 0) diveMove(me, dt);
     else if (localSlide.t > 0 && !(sp && sp.slideT <= 0 && localSlide.age > 0.35)) slideMove(me, dt); // 서버에서 태클이 (부딪혀) 먼저 끝나면 같이 멈춤
     else if (sp && sp.downT <= 0 && sp.slideT <= 0 && !sp.off) { localSlide.t = 0; stepHumanMove(me, input, dt, myStats); pushOut(me, me.idx); }
+    else if (sp && sp.downT > 0) { const k = Math.exp(-dt * 3.2); me.vx *= k; me.vz *= k; me.x += me.vx * dt; me.z += me.vz * dt; } // 넘어짐: 내 화면에서 미끄러지다 멈춤 (서버 옛 위치로 롤백 안 함)
     tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
@@ -1753,8 +1754,7 @@ function broadcastCam(dt) {
     replay.t2 = replay.t2;
     const ch = replay.scorer >= 0 ? chars[replay.scorer] : null;
     if (!ch || (performance.now() - replay.start) / 1000 > 3.4) {
-      if (replay.frames && replay.frames.length > 4 && replay.frames[replay.frames.length - 1].t - replay.frames[0].t > 1.2) { gfx.doWipe('REPLAY', replay.tcol); replay.cam = 'wipe'; replay.t2 = 0; setTimeout(() => { replay.on = true; replay.paused = mode === 'solo' && !hosting; replay.cam = 'wide'; replay.total = 0; replay.tdx = undefined; replay.tdz = undefined; replay.px = undefined; replay.pz = undefined; { const F = replay.frames, gk = F.findIndex(f => Math.abs(f.b.x) > PITCH.HL + 0.2 && Math.abs(f.b.z) < PITCH.GOAL_HW + 0.3); replay.tg = gk > 0 ? F[gk].t - F[0].t : F[F.length - 1].t - F[0].t - 1.5; replay.endAt = replay.tg + 1.9; } planReplay(); replay.t2 = 0; replay.slow = false; replay.camInit = false; gfx.lt.classList.remove('on'); gfx.replayOn(true, view.m); }, 330); }
-      else endGoalShow();
+      { gfx.doWipe(); replay.cam = 'wipe'; setTimeout(endGoalShow, 330); } // 리플레이 없음: 득점자 얼굴 연출 후 바로 경기로
       return true;
     }
     ch.root.updateMatrixWorld(true); ch.bones.Head.getWorldPosition(_hp);
