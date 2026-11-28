@@ -534,10 +534,12 @@ export class Sim {
       const a = ps[i]; if (!this.active(a) || a.slideT > 0) continue;
       for (let j = i + 1; j < ps.length; j++) {
         const c = ps[j]; if (!this.active(c) || c.slideT > 0) continue;
-        const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = PLAYER_R * 2;
+        const ad = a.downT > 0, cd = c.downT > 0;
+        const dx = c.x - a.x, dz = c.z - a.z, d = Math.hypot(dx, dz), min = (ad ? 0.75 : PLAYER_R) + (cd ? 0.75 : PLAYER_R);
         if (d < min && d > 1e-4) {
           const push = (min - d) * 0.6, nx = dx / d, nz = dz / d;
-          const wa = a.human ? 0 : c.human ? 1 : 0.5, wc = c.human ? 0 : a.human ? 1 : 0.5;
+          let wa = a.human ? 0 : c.human ? 1 : 0.5, wc = c.human ? 0 : a.human ? 1 : 0.5;
+          if (ad !== cd) { wa = ad ? 0 : 1; wc = cd ? 0 : 1; } else if (wa === 0 && wc === 0) { wa = 0.5; wc = 0.5; }
           a.x -= nx * push * wa; a.z -= nz * push * wa; c.x += nx * push * wc; c.z += nz * push * wc;
           const rv = (c.vx - a.vx) * nx + (c.vz - a.vz) * nz;
           if (rv < 0) { if (wa) { a.vx += nx * rv * wa; a.vz += nz * rv * wa; } if (wc) { c.vx -= nx * rv * wc; c.vz -= nz * rv * wc; } }

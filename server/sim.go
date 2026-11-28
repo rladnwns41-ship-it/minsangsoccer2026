@@ -1553,9 +1553,17 @@ func (s *Sim) separate() {
 			if !s.active(c) || c.slideT > 0 {
 				continue
 			}
+			ad, cd := a.downT > 0, c.downT > 0
 			dx, dz := c.x-a.x, c.z-a.z
 			d := hyp(dx, dz)
-			min := PLAYER_R * 2
+			ra, rc := PLAYER_R, PLAYER_R
+			if ad {
+				ra = 0.75
+			}
+			if cd {
+				rc = 0.75
+			}
+			min := ra + rc
 			if d < min && d > 1e-4 {
 				push, nx, nz := (min-d)*0.6, dx/d, dz/d
 				wa, wc := 0.5, 0.5
@@ -1568,6 +1576,17 @@ func (s *Sim) separate() {
 					wc = 0
 				} else if a.human != "" {
 					wc = 1
+				}
+				if ad != cd {
+					wa, wc = 1, 1
+					if ad {
+						wa = 0
+					}
+					if cd {
+						wc = 0
+					}
+				} else if wa == 0 && wc == 0 {
+					wa, wc = 0.5, 0.5
 				}
 				a.x -= nx * push * wa
 				a.z -= nz * push * wa

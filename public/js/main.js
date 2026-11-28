@@ -855,8 +855,8 @@ document.addEventListener('pointerlockchange', () => {
 
 function pushOut(p, idx) {
   const R = 0.7;
-  const push = (ox, oz) => { const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz); if (d < R && d > 1e-4) { const k = (R - d) / d * 0.85; p.x += dx * k; p.z += dz * k; const vn = (p.vx * dx + p.vz * dz) / d; if (vn < 0) { p.vx -= vn * dx / d; p.vz -= vn * dz / d; } } };
-  view.players.forEach((q, i) => { if (i !== idx && !q.gone) push(smooth.players[i].x, smooth.players[i].z); });
+  const push = (ox, oz, r = R) => { const dx = p.x - ox, dz = p.z - oz, d = Math.hypot(dx, dz); if (d < r && d > 1e-4) { const k = (r - d) / d * 0.85; p.x += dx * k; p.z += dz * k; const vn = (p.vx * dx + p.vz * dz) / d; if (vn < 0) { p.vx -= vn * dx / d; p.vz -= vn * dz / d; } } };
+  view.players.forEach((q, i) => { if (i !== idx && !q.gone && !q.off) push(smooth.players[i].x, smooth.players[i].z, q.downT > 0 ? 1.15 : R); });
   push(smooth.ref.x, smooth.ref.z);
   smooth.lines.forEach(l => push(l.x, l.z));
 }
