@@ -1772,7 +1772,10 @@ function updateCamera(dt) {
   if (fx.hit > 0) { fx.hit = Math.max(0, fx.hit - dt * 2.5); hitEl.style.opacity = (fx.hit * 0.55).toFixed(3); }
   { const hb = mode !== 'menu' && myIdx >= 0 && !replay.cam && (view.ball.ctrl === myIdx || view.ball.held === myIdx);
     if (hb && !hadBall && lostT > 0.7) fx.get = 1; if (hb) lostT = 0; else lostT += dt; hadBall = hb;
-    if (fx.get > 0) { fx.get = Math.max(0, fx.get - dt * 2.2); getEl.style.opacity = (Math.sin(Math.min(1, (1 - fx.get) * 5) * Math.PI / 2) * fx.get * 0.8).toFixed(3); } }
+    fx.hold = (fx.hold || 0) + ((hb ? 0.42 : 0) - (fx.hold || 0)) * (1 - Math.exp(-dt * (hb ? 6 : 4)));
+    if (fx.get > 0) fx.get = Math.max(0, fx.get - dt * 2.2);
+    const go = Math.max(fx.hold, Math.sin(Math.min(1, (1 - fx.get) * 5) * Math.PI / 2) * fx.get * 0.8);
+    if (go > 0.003 || getEl.style.opacity !== '0') getEl.style.opacity = go > 0.003 ? go.toFixed(3) : '0'; }
   if (replay.cam && broadcastCam(dt)) return;
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   const me2 = myIdx >= 0 && mode !== 'menu' ? chars[myIdx] : null;
