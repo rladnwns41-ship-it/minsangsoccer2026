@@ -536,6 +536,7 @@ function startLocalTest(kind = '11', oppSq) {
   sim = new Sim({ halfSeconds: riv.ai ? 240 : settings.half, seed: riv.ai || compCur ? (Math.random() * 1e9) | 0 : 7, mode: kind, squads: [career.simSquad(settings.name), oppSq || oppSquad(1)], knockout: !!(compCur && compCur.ko), forms: [career.data.form, kind === '11' && oppSq ? aiF : '4-3-3'], tacs: [career.data.tac, {}] });
   if (kind !== 'train') applyWeather(settings.weather);
   turfDmg.reset(); view = sim; mode = 'solo'; myId = 'local'; soloKind = kind; MS.reset(); mgrClose();
+  { const oc = compCur ? OPP_CLUBS[compCur.opp] : riv.ai && riv.oppInfo ? { name: riv.oppInfo.name, code: riv.oppInfo.code } : OPP_CLUBS[1]; setHudTeams([clubName(), oc.name], [career.data.club.code, oc.code]); }
   myIdx = sim.addHuman(myId, 0, SMS(settings.name), career.stats()); rebuildNames();
   const p = sim.players[myIdx]; input.yaw = p.yaw; input.pitch = -0.12; $('menu').style.display = 'none';
 }
@@ -726,7 +727,7 @@ $('rivAI').addEventListener('click', async () => {
   if (riv.size === 2 && NET && NET.room.host) { $('rivAI').classList.remove('on'); riv.solo = true; clearInterval(riv.scan); riv.starting = true; $('rivMsg').textContent = 'AI 라이벌과 경기를 준비하는 중'; await rivStart(NET, true); return; }
   rivClose(true); riv.ai = true; riv.rp0 = UT.rivals().rp; UT.setMode('rivals');
   const d = UT.divOf(riv.rp0), lv = d.elite ? 12 : Math.round((10 - d.div) * 2 - 8), oi = Math.max(0, Math.min(OPP_CLUBS.length - 1, Math.floor((10 - (d.elite ? 0 : d.div)) / 3)));
-  riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) };
+  riv.oppInfo = { name: OPP_CLUBS[oi].name, code: OPP_CLUBS[oi].code, logo: oppLogo(oi) };
   startLocalTest('11', oppSquad(oi).map(c => aiBoost(c, lv)));
   myGoals = 0; rewarded = false; audio.start(); hideMenu();
 });
@@ -1037,7 +1038,7 @@ function startHostMatch(r) {
   const sq = (t) => { const c = L.teams[t].cards, ks = kindSlots(kind); return kind === '11' ? c : SLOT_POS.map((_, i) => ks.includes(i) ? c[ks.indexOf(i)] : null); };
   sim = new Sim({ halfSeconds: r.half || settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })], knockout: !!roomOpts(r).ko, forms: [L.teams[0].form, L.teams[1].form], tacs: [L.teams[0].tac, L.teams[1].tac] });
   applyWeather(roomOpts(r).wx);
-  turfDmg.reset(); soloKind = kind; MS.reset(); setState('match');
+  turfDmg.reset(); soloKind = kind; MS.reset(); setState('match'); setHudTeams([L.teams[0].name, L.teams[1].name], [L.teams[0].code, L.teams[1].code]);
   view = sim; mode = 'solo'; myId = NET.uid; hosting = true; hostEvents = []; pubAcc = 0;
   const ps = r.players || {};
   for (const [u, p] of Object.entries(ps).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK'))) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos);
@@ -1379,7 +1380,7 @@ function startClientMatch(r) {
 function startOnline(tp) {
   ws = tp; netConnected = true;
   mode = 'online'; view = new Sim({ halfSeconds: settings.half }); myIdx = -1; me = null; myGoals = 0; rewarded = false; pzReset(); MS.reset();
-  if (NET && NET.room.data) { applyWeather(roomOpts(NET.room.data).wx); if (!spect.on) setState('match'); }
+  if (NET && NET.room.data) { applyWeather(roomOpts(NET.room.data).wx); if (!spect.on) setState('match'); try { const L = JSON.parse(NET.room.data.lineup || '{}'); if (L.teams) setHudTeams([L.teams[0].name, L.teams[1].name], [L.teams[0].code, L.teams[1].code]); } catch {} }
   ws.onmessage = (e) => {
     const d = JSON.parse(e.data);
     if (d.t === 'welcome') { myId = d.id; myIdx = d.idx; }
@@ -1636,7 +1637,9 @@ const tagsEl = $('tags'); const tagEls = sim.players.map(p => { const d = docume
 let msgT = 0, promptT = 0;
 const MSG_IC = {"flag": "<path d=\"M5 14h14l-4.5 -4.5l4.5 -4.5h-14v16\" />", "goal": "<path d=\"M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0\" /> <path d=\"M3 9h3v6h-3l0 -6\" /> <path d=\"M18 9h3v6h-3l0 -6\" /> <path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\" /> <path d=\"M12 5l0 14\" />", "ball": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M12 7l4.76 3.45l-1.76 5.55h-6l-1.76 -5.55l4.76 -3.45\" /> <path d=\"M12 7v-4m3 13l2.5 3m-.74 -8.55l3.74 -1.45m-11.44 7.05l-2.56 2.95m.74 -8.55l-3.74 -1.45\" />", "throw": "<path d=\"M8 11v-3.5a1.5 1.5 0 0 1 3 0v2.5\" /> <path d=\"M11 9.5v-3a1.5 1.5 0 0 1 3 0v3.5\" /> <path d=\"M14 7.5a1.5 1.5 0 0 1 3 0v2.5\" /> <path d=\"M17 9.5a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7l-.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47\" />", "spot": "<path d=\"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0\" /> <path d=\"M12 7a5 5 0 1 0 5 5\" /> <path d=\"M13 3.055a9 9 0 1 0 7.941 7.945\" /> <path d=\"M15 6v3h3l3 -3h-3v-3l-3 3\" /> <path d=\"M15 9l-3 3\" />", "whistle": "<path d=\"M3 17l5 1l.75 -1.5\" /> <path d=\"M14 21v-4l-4 -3l1 -6\" /> <path d=\"M6 12v-3l5 -1l3 3l3 1\" /> <path d=\"M18.007 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0\" /> <path d=\"M10.007 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\" />", "foul": "<path d=\"M12 9v4\" /> <path d=\"M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0\" /> <path d=\"M12 16h.01\" />", "clock": "<path d=\"M5 13a7 7 0 1 0 14 0a7 7 0 0 0 -14 0\" /> <path d=\"M14.5 10.5l-2.5 2.5\" /> <path d=\"M17 8l1 -1\" /> <path d=\"M14 3h-4\" />", "glove": "<path d=\"M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5\" /> <path d=\"M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5\" /> <path d=\"M14 5.5a1.5 1.5 0 0 1 3 0v6.5\" /> <path d=\"M17 7.5a1.5 1.5 0 0 1 3 0v8.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7a69.74 69.74 0 0 1 -.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47\" />", "miss": "<path d=\"M20.041 16.046a9 9 0 0 0 -12.084 -12.09m-2.323 1.683a9 9 0 0 0 12.726 12.73\" /> <path d=\"M12 7l4.755 3.455l-.566 1.743l-.98 3.014l-.209 .788h-6l-1.755 -5.545l1.86 -1.351l2.313 -1.681l.582 -.423\" /> <path d=\"M12 7v-4\" /> <path d=\"M15 16l2.5 3\" /> <path d=\"M16.755 10.455l3.745 -1.455\" /> <path d=\"M9.061 16.045l-2.561 2.955\" /> <path d=\"M7.245 10.455l-3.745 -1.455\" /> <path d=\"M3 3l18 18\" />", "card": "<path fill=\"currentColor\" stroke=\"none\" d=\"M17 2h-10a3 3 0 0 0 -3 3v14a3 3 0 0 0 3 3h10a3 3 0 0 0 3 -3v-14a3 3 0 0 0 -3 -3z\" />", "info": "<path d=\"M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0\" /> <path d=\"M12 7l4.76 3.45l-1.76 5.55h-6l-1.76 -5.55l4.76 -3.45\" /> <path d=\"M12 7v-4m3 13l2.5 3m-.74 -8.55l3.74 -1.45m-11.44 7.05l-2.56 2.95m.74 -8.55l-3.74 -1.45\" />"};
 const TAG_IC = { 'KICK OFF': 'whistle', REFEREE: 'foul', 'HALF TIME': 'clock', 'FULL TIME': 'clock', SAVE: 'glove', MISS: 'ball', GOAL: 'ball', PENALTY: 'spot', 'SET PIECE': 'ball', MATCH: 'info' };
-function teamInfo(i) { const n = (document.getElementById('tn' + i) || {}).textContent || (i ? 'RIVERSIDE' : 'FC SEOUL'); const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); const c = (e && getComputedStyle(e).getPropertyValue('--c').trim()) || (i ? '#f4f4f4' : '#c8102e'); return { n, c }; }
+const hudN = ['HOME', 'AWAY'];
+function setHudTeams(names, codes) { for (let i = 0; i < 2; i++) { hudN[i] = String(names[i] || hudN[i]); const e = $('tn' + i); if (e) e.textContent = String(codes[i] || names[i] || '').slice(0, 4).toUpperCase(); } }
+function teamInfo(i) { const n = hudN[i] || (document.getElementById('tn' + i) || {}).textContent; const e = document.querySelector('#score .tm.' + (i ? 'away' : 'home')); const c = (e && getComputedStyle(e).getPropertyValue('--c').trim()) || (i ? '#f4f4f4' : '#c8102e'); return { n, c }; }
 function showMsg(html, cls = '', t = 2.5, o = {}) {
   const m = $('msg'), k = html.indexOf('<small>');
   const title = k < 0 ? html : html.slice(0, k), sub = k < 0 ? '' : html.slice(k + 7).replace('</small>', '');
@@ -1804,8 +1807,8 @@ function drawWide(s, m) {
     g.fillStyle = 'rgba(0,0,0,0.28)'; g.fillRect(scx - 110, 22, 220, 240);
     g.fillStyle = '#fff'; g.font = '900 210px Oswald, "Arial Black", Arial'; g.fillText(String(score), scx, 148);
   };
-  panel(0, 505, 'FC SEOUL', m.score[0], homeC, false);
-  panel(1031, 505, 'RIVERSIDE', m.score[1], awayC, true);
+  panel(0, 505, hudN[0], m.score[0], homeC, false);
+  panel(1031, 505, hudN[1], m.score[1], awayC, true);
   g.fillStyle = '#05080d'; g.fillRect(505, 0, 10, H); g.fillRect(1021, 0, 10, H);
   g.fillStyle = 'rgba(6,10,18,0.82)'; g.fillRect(530, 16, 196, 52);
   g.fillStyle = '#d4ff00'; g.fillRect(530, 16, 8, 52);
@@ -1831,7 +1834,7 @@ function drawScreens(dt) {
     } else {
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillStyle = '#c8102e'; g.fillRect(20, 40, 200, 70); g.fillStyle = '#eeeeee'; g.fillRect(292, 40, 200, 70);
-      g.font = 'bold 44px Oswald, Arial'; g.fillStyle = '#fff'; g.fillText('FC SEOUL', 120, 76); g.fillStyle = '#14213d'; g.fillText('RIVERSIDE', 392, 76);
+      g.font = 'bold 44px Oswald, Arial'; g.fillStyle = '#fff'; g.fillText(hudN[0].slice(0, 10), 120, 76); g.fillStyle = '#14213d'; g.fillText(hudN[1].slice(0, 10), 392, 76);
       g.fillStyle = '#fff'; g.font = 'bold 90px Oswald, Arial'; g.fillText(`${m.score[0]}  -  ${m.score[1]}`, W / 2, 170);
       g.font = 'bold 34px Oswald, Arial'; g.fillStyle = '#d4ff00'; g.fillText(fmtClock(m.clock), W / 2, 230);
       if (view.ref.card && view.ref.cardT > 0) { g.fillStyle = view.ref.card === 2 ? '#e00000' : '#ffd400'; g.fillRect(W / 2 - 30, 20, 60, 86); }

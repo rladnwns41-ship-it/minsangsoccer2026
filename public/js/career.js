@@ -50,24 +50,24 @@ export const NATIONS = {
   BEL: { n: '벨기에', f: 'linear-gradient(90deg,#111 33%,#fdda24 33% 66%,#ef3340 66%)' },
 };
 export const LEAGUES = {
-  ksl: { n: 'K-스타 리그', s: 'KSL', c: '#00a3e0' },
-  enl: { n: '노던 프리미어', s: 'ENP', c: '#7b2cbf' },
-  lgo: { n: '리가 오로', s: 'LGO', c: '#ff6b00' },
-  atl: { n: '아틀라스 리그', s: 'ATL', c: '#d4ff00' },
+  ksl: { n: 'K리그1', s: 'K1', c: '#00a3e0' },
+  enl: { n: '프리미어리그', s: 'EPL', c: '#7b2cbf' },
+  lgo: { n: '라리가', s: 'LAL', c: '#ff6b00' },
+  atl: { n: '세리에 A', s: 'SEA', c: '#1f6fde' },
 };
 export const CLUBS = {
-  bsm: { n: '부산 마린스', s: 'BSM', lg: 'ksl', c1: '#0b4ea2', c2: '#fff' },
-  sbw: { n: '서울 블루윙', s: 'SBW', lg: 'ksl', c1: '#1d3f8f', c2: '#ffd400' },
-  ics: { n: '인천 스톰', s: 'ICS', lg: 'ksl', c1: '#111', c2: '#4fc3f7' },
-  nbf: { n: 'Northbridge FC', s: 'NBF', lg: 'enl', c1: '#5b1d8f', c2: '#f2c14e' },
-  kpt: { n: 'Kingsport Town', s: 'KPT', lg: 'enl', c1: '#b00020', c2: '#fff' },
-  afr: { n: 'Ashford Rovers', s: 'AFR', lg: 'enl', c1: '#0f6b3a', c2: '#fff' },
-  rco: { n: 'Real Costa', s: 'RCO', lg: 'lgo', c1: '#fff', c2: '#c8102e' },
-  svc: { n: 'Sevara CF', s: 'SVC', lg: 'lgo', c1: '#e30613', c2: '#fff' },
-  amr: { n: 'Atlético Mareno', s: 'AMR', lg: 'lgo', c1: '#1b3a8c', c2: '#e8112d' },
-  atu: { n: 'Atlas United', s: 'ATU', lg: 'atl', c1: '#111', c2: '#d4ff00' },
-  rhb: { n: 'Rheinburg 04', s: 'RHB', lg: 'atl', c1: '#d71920', c2: '#111' },
-  mln: { n: 'Milano Nera', s: 'MLN', lg: 'atl', c1: '#0a0a0a', c2: '#2f6fde' },
+  bsm: { n: '울산 HD', s: 'ULS', lg: 'ksl', c1: '#1a3f8f', c2: '#f2c14e' },
+  sbw: { n: '전북 현대', s: 'JBH', lg: 'ksl', c1: '#00843d', c2: '#f2b53a' },
+  ics: { n: 'FC 서울', s: 'FCS', lg: 'ksl', c1: '#b0122b', c2: '#111' },
+  nbf: { n: '맨체스터 시티', s: 'MCI', lg: 'enl', c1: '#6cabdd', c2: '#fff' },
+  kpt: { n: '리버풀', s: 'LIV', lg: 'enl', c1: '#c8102e', c2: '#fff' },
+  afr: { n: '토트넘 홋스퍼', s: 'TOT', lg: 'enl', c1: '#fff', c2: '#132257' },
+  rco: { n: '레알 마드리드', s: 'RMA', lg: 'lgo', c1: '#fff', c2: '#febe10' },
+  svc: { n: 'FC 바르셀로나', s: 'BAR', lg: 'lgo', c1: '#a50044', c2: '#004d98' },
+  amr: { n: '아틀레티코 마드리드', s: 'ATM', lg: 'lgo', c1: '#cb3524', c2: '#1b3a8c' },
+  atu: { n: '유벤투스', s: 'JUV', lg: 'atl', c1: '#111', c2: '#fff' },
+  rhb: { n: 'AC 밀란', s: 'ACM', lg: 'atl', c1: '#d71920', c2: '#111' },
+  mln: { n: '인테르', s: 'INT', lg: 'atl', c1: '#0a0a0a', c2: '#2f6fde' },
 };
 const NAT_KEYS = Object.keys(NATIONS), CLUB_KEYS = Object.keys(CLUBS);
 function giveMeta(c) { if (!c.nat) c.nat = pick(NAT_KEYS); if (!c.club || !CLUBS[c.club]) c.club = pick(CLUB_KEYS); c.lg = CLUBS[c.club].lg; return c; }
@@ -232,14 +232,14 @@ export const career = {
 };
 
 export const OPP_CLUBS = [
-  { name: '부산 마린스', code: 'BSM', c1: '#0b4ea2', c2: '#ffffff', ovr: 60 },
-  { name: 'Northbridge FC', code: 'NBF', c1: '#5b1d8f', c2: '#f2c14e', ovr: 70 },
-  { name: 'Real Costa', code: 'RCO', c1: '#ffffff', c2: '#c8102e', ovr: 79 },
-  { name: 'Atlas United', code: 'ATU', c1: '#111111', c2: '#d4ff00', ovr: 87 },
-  { name: '한강 시티', code: 'HGC', c1: '#00a3e0', c2: '#ffffff', ovr: 64 },
-  { name: 'Viento CF', code: 'VCF', c1: '#e35205', c2: '#1d2a5c', ovr: 67 },
-  { name: 'Lakeside Athletic', code: 'LKA', c1: '#00843d', c2: '#f2b53a', ovr: 74 },
-  { name: 'Imperial Torino', code: 'IMT', c1: '#6a1b9a', c2: '#ffffff', ovr: 83 },
+  { name: '인천 유나이티드', code: 'INU', c1: '#0a2a6c', c2: '#ffffff', ovr: 60 },
+  { name: '울산 HD', code: 'ULS', c1: '#1a3f8f', c2: '#f2c14e', ovr: 70 },
+  { name: '토트넘 홋스퍼', code: 'TOT', c1: '#ffffff', c2: '#132257', ovr: 79 },
+  { name: '레알 마드리드', code: 'RMA', c1: '#ffffff', c2: '#febe10', ovr: 87 },
+  { name: '수원 삼성', code: 'SSB', c1: '#0b4ea2', c2: '#ffffff', ovr: 64 },
+  { name: '전북 현대', code: 'JBH', c1: '#00843d', c2: '#f2b53a', ovr: 67 },
+  { name: '아스톤 빌라', code: 'AVL', c1: '#670e36', c2: '#95bfe5', ovr: 74 },
+  { name: '맨체스터 시티', code: 'MCI', c1: '#6cabdd', c2: '#ffffff', ovr: 83 },
 ];
 export const DIFF_NAMES = ['쉬움', '보통', '어려움', '월드클래스'];
 export function oppSquad(diff) {
