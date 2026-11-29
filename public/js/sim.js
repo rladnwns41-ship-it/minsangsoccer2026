@@ -201,7 +201,7 @@ export class Sim {
   constructor(opts = {}) {
     this.rand = createRng(opts.seed || 12345);
     this.halfSeconds = opts.halfSeconds || 240;
-    this.teamNames = opts.teamNames || ['FC 서울 유나이티드', 'Atlético Riverside'];
+    this.teamNames = opts.teamNames || ['HOME', 'AWAY'];
     this.events = [];
     this.time = 0;
     this.players = [];
