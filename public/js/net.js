@@ -206,15 +206,16 @@ function allP2P() {
 }
 export function fastLink() { return room.host ? allP2P() : link.p2p; }
 
-let evSeq = 0; const evLog = [];
+let evSeq = 0; const evLog = []; let specN = 0, specRoom = null;
 let snapSeq = Date.now(), lastFbAt = 0;
 export function hostPublish(snapshot, events, list, pz) {
+  if (room.id && specRoom !== room.id) { specRoom = room.id; specN = 0; off(onValue(ref(db, `rooms/${room.id}/spec`), (s) => { specN = s.size || 0; })); }
   for (const e of events) { evLog.push({ n: ++evSeq, e }); if (evLog.length > 30) evLog.shift(); }
   const msg = { t: 's', q: ++snapSeq, s: JSON.stringify(snapshot), ev: JSON.stringify(evLog), list: JSON.stringify(list), pz: pz || null };
   let str = null;
   for (const P of Object.values(peers)) if (open(P.u) && P.u.bufferedAmount < 256 * 1024) { str = str || JSON.stringify(msg); try { P.u.send(str); } catch {} }
   const now = Date.now();
-  if (!allP2P() || now - lastFbAt > (pz ? 250 : 3000)) { lastFbAt = now; return set(ref(db, `rooms/${room.id}/snap`), { q: msg.q, s: msg.s, ev: msg.ev, list: msg.list, t: now, pz: pz || null }); }
+  if (!allP2P() || now - lastFbAt > (pz ? 250 : specN ? 100 : 3000)) { lastFbAt = now; return set(ref(db, `rooms/${room.id}/snap`), { q: msg.q, s: msg.s, ev: msg.ev, list: msg.list, t: now, pz: pz || null }); }
 }
 const lastInQ = {};
 function inFrom(u, d) {
@@ -230,6 +231,19 @@ export function hostListen(onInput, onAction) {
 let lastEv = 0;
 let lastQ = 0;
 export function ping(c) { if (hostPeer && open(hostPeer.u)) try { hostPeer.u.send(JSON.stringify({ t: 'ping', c })); } catch {} }
+export async function peekRoom(id) { const s = await get(ref(db, `rooms/${id}`)); return s.exists() ? s.val() : null; }
+export function spectate(id, onSnap) {
+  const me = ref(db, `rooms/${id}/spec/${uid}`); set(me, true).catch(() => {}); onDisconnect(me).remove();
+  let le = 0, lq = 0;
+  const un = onValue(ref(db, `rooms/${id}/snap`), (v) => {
+    const d = v.val(); if (!d || !d.s) return; if (d.q) { if (d.q <= lq) return; lq = d.q; }
+    let log = []; try { log = JSON.parse(d.ev || '[]'); } catch {}
+    let ev = []; if (le === 0) le = log.length ? log[log.length - 1].n : -1; else { ev = log.filter(x => x.n > le); if (ev.length) le = ev[ev.length - 1].n; }
+    let snap = null, list = []; try { snap = JSON.parse(d.s); list = JSON.parse(d.list || '[]'); } catch { return; }
+    onSnap(snap, ev.map(x => x.e), list, d.pz || null);
+  });
+  return () => { un(); remove(me).catch(() => {}); onDisconnect(me).cancel().catch(() => {}); };
+}
 export function clientListen(onSnap, onPong) {
   lastEv = 0; lastQ = 0; onPongCb = onPong || null;
   const handle = (d) => {

@@ -61,10 +61,14 @@ type specJSON struct {
 	TeamNames []string          `json:"teamNames"`
 	Squads    [][]*cardJSON     `json:"squads"`
 	Humans    []json.RawMessage `json:"humans"`
+	Ko        bool              `json:"ko"`
+	Forms     []string          `json:"forms"`
+	Tacs      []Tac             `json:"tacs"`
 }
 
 type inMsg struct {
 	T      string          `json:"t"`
+	Watch  bool            `json:"watch"`
 	Room   string          `json:"room"`
 	Start  any             `json:"start"`
 	UID    string          `json:"uid"`
@@ -80,6 +84,7 @@ type inMsg struct {
 	Yaw    *float64        `json:"yaw"`
 	Pitch  *float64        `json:"pitch"`
 	Sprint bool            `json:"sprint"`
+	Jk     bool            `json:"jk"`
 	Tp     *int            `json:"tp"`
 	C      any             `json:"c"`
 	A      json.RawMessage `json:"a"`
@@ -93,6 +98,7 @@ type actJSON struct {
 	Yaw   *float64 `json:"yaw"`
 	Pitch *float64 `json:"pitch"`
 	Side  float64  `json:"side"`
+	K     int      `json:"k"`
 }
 
 func cut(s string, n int) string {
@@ -131,7 +137,15 @@ func makeRoom(key string, sp *specJSON) *Room {
 	default:
 		kind = "11"
 	}
-	o := SimOpts{Seed: int64(clampF(sp.Seed, 1, 4294967295, 7)), HalfSeconds: clampF(sp.Half, 30, 1200, 240), Mode: kind}
+	o := SimOpts{Seed: int64(clampF(sp.Seed, 1, 4294967295, 7)), HalfSeconds: clampF(sp.Half, 30, 1200, 240), Mode: kind, Knockout: sp.Ko}
+	for t := 0; t < 2; t++ {
+		if t < len(sp.Forms) {
+			o.Forms[t] = sp.Forms[t]
+		}
+		if t < len(sp.Tacs) {
+			o.Tacs[t] = sp.Tacs[t]
+		}
+	}
 	for t := 0; t < 2 && t < len(sp.Squads); t++ {
 		for i, c := range sp.Squads[t] {
 			if i >= 11 {
@@ -210,7 +224,9 @@ func handle(ws *WSConn) {
 		mu.Lock()
 		if room != nil && uid != "" && room.conns[uid] == ws {
 			delete(room.conns, uid)
-			room.gone[uid] = time.Now().UnixMilli()
+			if !strings.HasPrefix(uid, "w:") {
+				room.gone[uid] = time.Now().UnixMilli()
+			}
 			if len(room.conns) == 0 {
 				room.emptyAt = time.Now().UnixMilli()
 			}
@@ -240,6 +256,19 @@ func handle(ws *WSConn) {
 			key := cut(d.Room, 80) + ":" + cut(fmt.Sprint(d.Start), 20)
 			mu.Lock()
 			room = rooms[key]
+			if d.Watch {
+				if room == nil {
+					mu.Unlock()
+					return
+				}
+				uid = "w:" + uid
+				if old := room.conns[uid]; old != nil && old != ws {
+					old.Close()
+				}
+				room.conns[uid] = ws
+				mu.Unlock()
+				continue
+			}
 			if room == nil {
 				if len(rooms) >= maxRooms || d.Spec == nil {
 					mu.Unlock()
@@ -283,7 +312,7 @@ func handle(ws *WSConn) {
 				continue
 			}
 			mu.Lock()
-			room.sim.SetHumanState(uid, HumanState{X: d.X, Z: d.Z, Vx: d.Vx, Vz: d.Vz, Yaw: d.Yaw, Pitch: d.Pitch, Sprint: d.Sprint, Tp: d.Tp})
+			room.sim.SetHumanState(uid, HumanState{X: d.X, Z: d.Z, Vx: d.Vx, Vz: d.Vz, Yaw: d.Yaw, Pitch: d.Pitch, Sprint: d.Sprint, Tp: d.Tp, Jk: d.Jk})
 			mu.Unlock()
 		case "act":
 			if room == nil || len(d.A) == 0 {
@@ -294,7 +323,7 @@ func handle(ws *WSConn) {
 				continue
 			}
 			mu.Lock()
-			room.sim.HumanAction(uid, Action{A: a.A, Type: a.Type, Power: a.Power, Curve: a.Curve, Yaw: a.Yaw, Pitch: a.Pitch, Side: a.Side})
+			room.sim.HumanAction(uid, Action{A: a.A, Type: a.Type, Power: a.Power, Curve: a.Curve, Yaw: a.Yaw, Pitch: a.Pitch, Side: a.Side, K: a.K})
 			mu.Unlock()
 		case "ping":
 			b, _ := json.Marshal(map[string]any{"t": "pong", "c": d.C})

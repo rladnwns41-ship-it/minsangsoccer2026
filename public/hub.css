@@ -1419,3 +1419,4 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .riv-q2{display:flex;gap:6px}.riv-q2 span{padding:6px 12px;border:1px solid rgba(255,255,255,.12);font:700 12px 'Noto Sans KR';color:#8b919a;border-radius:2px}.riv-q2 span.on{border-color:#d4ff00;color:#d4ff00;background:rgba(212,255,0,.06)}
 .fr-empty{margin:6px 0 14px;font:500 12.5px 'Noto Sans KR';color:#6b717a}
 #wtNet{margin-left:12px;font:600 12px 'Noto Sans KR';color:#ffb020}#wtNet.ok{color:#2fd36b}
+.fmb{display:flex;gap:6px}.fmb button{font:600 12px "Noto Sans KR",sans-serif;padding:5px 10px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}.fmb button:hover{border-color:#d4ff00}.unv{font-style:normal;font-size:10px;margin-left:6px;padding:1px 5px;border-radius:4px;background:#ff5a5a;color:#fff}

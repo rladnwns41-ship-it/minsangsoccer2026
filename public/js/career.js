@@ -103,6 +103,7 @@ try {
   else if (s && s.v === 1) { C = blank(); for (const k of ['coins', 'level', 'face', 'matches', 'goals', 'wins']) if (s[k] !== undefined) C[k] = s[k]; C.train = Object.assign(C.train, s.train || {}); }
 } catch {}
 if (!C) C = blank();
+C.form = C.form || '4-3-3'; C.tac = C.tac || { att: 0, press: 0 }; C.inj = C.inj || {}; C.ban = C.ban || {}; C.yc = C.yc || {};
 C.cards.forEach((c) => USED.add(String(c.name || '').replace(/ [신심]민성$/, '')));
 C.cards.forEach((c) => { if (!c.me && !c.special && !isReal(c.name)) { const r = realFor(c.pos); c.name = r[0]; c.nat = r[1]; } giveMeta(c); });
 const hooks = {}; const emit = (ev, d) => (hooks[ev] || []).forEach(f => { try { f(d); } catch (e) { console.warn(e); } });
@@ -169,7 +170,38 @@ export const career = {
   bench() { return C.cards.filter(c => !C.squad.includes(c.id)).sort((a, b) => b.ovr - a.ovr); },
   sellValue(c) { return Math.round(c.ovr * c.ovr / 12 / 10) * 10; },
   sell(id) { if (C.squad.includes(id)) return 0; const c = this.card(id); if (!c) return 0; const v = this.sellValue(c); C.cards = C.cards.filter(x => x.id !== id); C.coins += v; save(); return v; },
-  simSquad(myName) { const ch = this.chem(myName).per; return this.squadCards(myName).map((c, i) => { const st = {}; for (const k of STAT_KEYS) st[k] = Math.min(99, c.stats[k] + (c.me ? 0 : ch[i])); return { name: c.name, stats: st }; }); },
+  setForm(f) { C.form = f; save(); },
+  setTac(t) { C.tac = Object.assign({}, C.tac, t); save(); },
+  touch() { save(); },
+  unavail(id) { return (C.inj[id] || 0) > 0 ? 'inj' : (C.ban[id] || 0) > 0 ? 'ban' : ''; },
+  matchSquad(myName) {
+    const sq = this.squadCards(myName), ids = C.squad.slice(), used = new Set(C.squad), out = [];
+    const bench = this.bench().filter(c => !this.unavail(c.id));
+    sq.forEach((c, i) => {
+      if (c.me || !this.unavail(c.id)) return; const pos = SLOT_POS[i];
+      const r = bench.find(b => !used.has(b.id) && posGroup(b.pos) === posGroup(pos)) || bench.find(b => !used.has(b.id) && (pos === 'GK') === (b.pos === 'GK')) || bench.find(b => !used.has(b.id));
+      if (r) { used.add(r.id); sq[i] = r; ids[i] = r.id; out.push([c, r, this.unavail(c.id)]); }
+    });
+    this._ids = ids; this._used = used; return { sq, ids, out };
+  },
+  subIn(slot, id) { if (!this._ids) this._ids = C.squad.slice(); if (!this._used) this._used = new Set(C.squad); this._ids[slot] = id; this._used.add(id); },
+  subBench() { const u = this._used || new Set(C.squad); return this.bench().filter(c => !u.has(c.id) && !this.unavail(c.id)); },
+  afterMatch({ cards = {}, played = [] } = {}) {
+    const ids = this._ids || C.squad, rep = [];
+    for (const id of Object.keys(C.inj)) if (--C.inj[id] <= 0) delete C.inj[id];
+    for (const id of Object.keys(C.ban)) if (--C.ban[id] <= 0) delete C.ban[id];
+    for (const [k, col] of Object.entries(cards)) {
+      const id = ids[+k]; const c = id && id !== 'me' ? this.card(id) : null; if (!c) continue;
+      if (col === 'red') { C.ban[id] = 1; C.yc[id] = 0; rep.push(`${c.name} · 퇴장 → 다음 경기 출장정지`); }
+      else { C.yc[id] = (C.yc[id] || 0) + 1; if (C.yc[id] >= 2) { C.yc[id] = 0; C.ban[id] = 1; rep.push(`${c.name} · 경고 누적 → 다음 경기 출장정지`); } }
+    }
+    for (const k of played) {
+      const id = ids[k]; if (!id || id === 'me' || C.ban[id]) continue;
+      if (Math.random() < 0.035) { const n = 1 + Math.floor(Math.random() * 3); C.inj[id] = n; const c = this.card(id); if (c) rep.push(`${c.name} · 부상 ${n}경기 결장`); }
+    }
+    this._ids = null; this._used = null; save(); return rep;
+  },
+  simSquad(myName) { const ch = this.chem(myName).per, ms = this.matchSquad(myName); return ms.sq.map((c, i) => { const st = {}; for (const k of STAT_KEYS) st[k] = Math.min(99, c.stats[k] + (c.me ? 0 : ch[i])); return { name: c.name, stats: st }; }); },
   packs: [
     { id: 'bronze', name: '브론즈 팩', price: 600, n: 3, lo: 55, hi: 64, rare: 0 },
     { id: 'silver', name: '실버 팩', price: 1800, n: 3, lo: 65, hi: 74, rare: 0.03 },
@@ -204,6 +236,10 @@ export const OPP_CLUBS = [
   { name: 'Northbridge FC', code: 'NBF', c1: '#5b1d8f', c2: '#f2c14e', ovr: 70 },
   { name: 'Real Costa', code: 'RCO', c1: '#ffffff', c2: '#c8102e', ovr: 79 },
   { name: 'Atlas United', code: 'ATU', c1: '#111111', c2: '#d4ff00', ovr: 87 },
+  { name: '한강 시티', code: 'HGC', c1: '#00a3e0', c2: '#ffffff', ovr: 64 },
+  { name: 'Viento CF', code: 'VCF', c1: '#e35205', c2: '#1d2a5c', ovr: 67 },
+  { name: 'Lakeside Athletic', code: 'LKA', c1: '#00843d', c2: '#f2b53a', ovr: 74 },
+  { name: 'Imperial Torino', code: 'IMT', c1: '#6a1b9a', c2: '#ffffff', ovr: 83 },
 ];
 export const DIFF_NAMES = ['쉬움', '보통', '어려움', '월드클래스'];
 export function oppSquad(diff) {

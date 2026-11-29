@@ -42,6 +42,48 @@ var formation = []formSlot{
 	{"FW", -8, -20, 7}, {"FW", -4, 0, 9}, {"FW", -8, 20, 11},
 }
 
+type fslot struct {
+	x, z float64
+	role string
+}
+
+var forms = map[string][]fslot{
+	"4-4-2":   {{-50, 0, "GK"}, {-35, -21, "DF"}, {-38, -7, "DF"}, {-38, 7, "DF"}, {-35, 21, "DF"}, {-24, -7, "MF"}, {-24, 7, "MF"}, {-21, 22, "MF"}, {-21, -22, "MF"}, {-5, -5, "FW"}, {-6, 6, "FW"}},
+	"4-2-3-1": {{-50, 0, "GK"}, {-35, -21, "DF"}, {-38, -7, "DF"}, {-38, 7, "DF"}, {-35, 21, "DF"}, {-27, -7, "MF"}, {-27, 7, "MF"}, {-14, 0, "MF"}, {-12, -20, "FW"}, {-4, 0, "FW"}, {-12, 20, "FW"}},
+	"3-5-2":   {{-50, 0, "GK"}, {-26, -26, "MF"}, {-38, -10, "DF"}, {-38, 10, "DF"}, {-26, 26, "MF"}, {-24, -10, "MF"}, {-40, 0, "DF"}, {-24, 10, "MF"}, {-14, 0, "MF"}, {-5, -6, "FW"}, {-5, 6, "FW"}},
+	"5-3-2":   {{-50, 0, "GK"}, {-32, -25, "DF"}, {-39, -10, "DF"}, {-39, 10, "DF"}, {-32, 25, "DF"}, {-24, -12, "MF"}, {-40, 0, "DF"}, {-24, 12, "MF"}, {-22, 0, "MF"}, {-6, -6, "FW"}, {-6, 6, "FW"}},
+}
+
+type Tac struct {
+	Att   int `json:"att"`
+	Press int `json:"press"`
+}
+
+func cleanTac(t Tac) Tac {
+	c := func(v int) int {
+		if v < -1 {
+			return -1
+		}
+		if v > 1 {
+			return 1
+		}
+		return v
+	}
+	return Tac{c(t.Att), c(t.Press)}
+}
+
+type Offs struct {
+	team int
+	fl   []int
+	t    float64
+}
+
+type SO struct {
+	g, n [2]int
+	turn int
+	t    float64
+}
+
 var small = map[string]int{"3v3": 3, "5v5": 5, "7v7": 7}
 var fieldOrder = []int{9, 6, 2, 3, 5, 7, 8, 10, 1, 4}
 
@@ -104,6 +146,9 @@ type Player struct {
 	pendingOff               bool
 	br                       *Brain
 	brS                      *Stats
+	fat, runT, runX, runZ    float64
+	skillT, fooled, pressT   float64
+	jk                       bool
 }
 
 type Ball struct {
@@ -162,6 +207,7 @@ type Match struct {
 	goalInfo *GoalInfo
 	foul     *Foul
 	forfeit  int
+	so       *SO
 }
 
 type Sim struct {
@@ -180,6 +226,11 @@ type Sim struct {
 	chaseKey     [2]int
 	chaseSet     [2]bool
 	chase        [2]*Player
+	ko, offsOn   bool
+	offs         *Offs
+	subs         [2]int
+	fatK         float64
+	tac          [2]Tac
 }
 
 type Card struct {
@@ -192,6 +243,9 @@ type SimOpts struct {
 	HalfSeconds float64
 	Mode        string
 	Squads      [2][]*Card
+	Knockout    bool
+	Forms       [2]string
+	Tacs        [2]Tac
 }
 
 func clamp(v, a, b float64) float64 {
@@ -406,6 +460,11 @@ func arriveSpeed(dd, speed, brake float64) float64 {
 type pt struct{ x, z float64 }
 
 func kickAim(players []*Player, b *Ball, p *Player, typ string, power float64, target *pt) (float64, float64, float64) {
+	y, e, sp, _, _ := kickAim2(players, b, p, typ, power, target)
+	return y, e, sp
+}
+
+func kickAim2(players []*Player, b *Ball, p *Player, typ string, power float64, target *pt) (float64, float64, float64, int, *pt) {
 	var mates []*Player
 	for _, q := range players {
 		if q.team == p.team && !q.off && !q.gone && q != p {
@@ -413,7 +472,8 @@ func kickAim(players []*Player, b *Ball, p *Player, typ string, power float64, t
 		}
 	}
 	yaw, el, speed, tgt := p.yaw, 0.0, 10.0, target
-	if (typ == "pass" || typ == "lob") && tgt == nil {
+	rcv := -1
+	if (typ == "pass" || typ == "lob" || typ == "through") && tgt == nil {
 		var best *Player
 		bs := 1e9
 		for _, q := range mates {
@@ -432,10 +492,25 @@ func kickAim(players []*Player, b *Ball, p *Player, typ string, power float64, t
 			}
 		}
 		if best != nil {
-			tgt = &pt{best.x + best.vx*0.6, best.z + best.vz*0.6}
+			rcv = best.i
+			if typ == "through" {
+				L := 5 + power*8
+				tgt = &pt{clamp(best.x+math.Sin(yaw)*L, -HL+2, HL-2), clamp(best.z+math.Cos(yaw)*L, -HW+2, HW-2)}
+			} else {
+				tgt = &pt{best.x + best.vx*0.6, best.z + best.vz*0.6}
+			}
 		}
 	}
 	switch typ {
+	case "through":
+		if tgt != nil {
+			yaw = atan2(tgt.x-b.x, tgt.z-b.z)
+			d := hyp(tgt.x-b.x, tgt.z-b.z)
+			speed = clamp(7+d*0.66, 9, 27) * (0.85 + power*0.3)
+		} else {
+			speed = 10 + 14*power
+		}
+		el = 0.03
 	case "pass":
 		if tgt != nil {
 			yaw = atan2(tgt.x-b.x, tgt.z-b.z)
@@ -486,7 +561,7 @@ func kickAim(players []*Player, b *Ball, p *Player, typ string, power float64, t
 		speed = 8 + 7*power
 		el = 0.32 + p.pitch*0.3
 	}
-	return yaw, el, speed
+	return yaw, el, speed, rcv, tgt
 }
 
 type capsule struct {
@@ -557,7 +632,7 @@ func assistReach(p *Player, b *Ball, header bool) bool {
 
 func kickTypeNum(t string) int {
 	switch t {
-	case "pass":
+	case "pass", "through":
 		return 1
 	case "shot":
 		return 2
@@ -642,6 +717,23 @@ func NewSim(o SimOpts) *Sim {
 			}
 		}
 	}
+	s.ko, s.offsOn = o.Knockout, s.mode == "11"
+	s.fatK = 0.018 / s.halfSeconds
+	for t := 0; t < 2; t++ {
+		s.tac[t] = cleanTac(o.Tacs[t])
+		F, ok := forms[o.Forms[t]]
+		if !ok || s.mode != "11" {
+			continue
+		}
+		k := 0
+		for _, p := range s.players {
+			if p.team != t {
+				continue
+			}
+			p.fx, p.fz, p.role = F[k].x, F[k].z, F[k].role
+			k++
+		}
+	}
 	s.ball = &Ball{y: BALL_R, held: -1, ctrl: -1, lastTouch: -1}
 	s.ref = &Ref{x: -6, z: -10, cardTarget: -1}
 	s.lines = []*Line{{x: 0, z: HW + 1.2}, {x: 0, z: -HW - 1.2}}
@@ -655,12 +747,227 @@ func (s *Sim) dir(team int) float64 {
 	if team != 0 {
 		d = -1
 	}
-	if s.m.half != 1 {
+	if s.m.half%2 == 0 {
 		d = -d
 	}
 	return d
 }
-func (s *Sim) emit(e Ev)                         { s.events = append(s.events, e) }
+func (s *Sim) emit(e Ev) { s.events = append(s.events, e) }
+
+func (s *Sim) offLine(team int) float64 {
+	d := s.dir(team)
+	xs := []float64{}
+	for _, q := range s.players {
+		if q.team != team && s.active(q) {
+			xs = append(xs, q.x*d)
+		}
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(xs)))
+	v := 0.0
+	if len(xs) > 1 {
+		v = xs[1]
+	}
+	return math.Max(v, 0)
+}
+
+func (s *Sim) markOffside(p *Player) {
+	if !s.offsOn {
+		return
+	}
+	d := s.dir(p.team)
+	line := math.Max(s.offLine(p.team), s.ball.x*d)
+	fl := []int{}
+	for _, q := range s.players {
+		if q.team == p.team && q != p && s.active(q) && q.x*d > line+0.2 {
+			fl = append(fl, q.i)
+		}
+	}
+	if len(fl) > 0 {
+		s.offs = &Offs{p.team, fl, s.time}
+	} else {
+		s.offs = nil
+	}
+}
+
+func (s *Sim) offTouch(p *Player) bool {
+	o := s.offs
+	if o == nil {
+		return false
+	}
+	s.offs = nil
+	in := false
+	for _, i := range o.fl {
+		if i == p.i {
+			in = true
+		}
+	}
+	if p.team != o.team || !in || s.time-o.t > 7 || s.m.phase != "play" {
+		return false
+	}
+	s.emit(Ev{"type": "whistle", "n": 1})
+	s.emit(Ev{"type": "offside", "p": p.i, "team": p.team})
+	s.setPiece("freekick", 1-p.team, clamp(p.x, -HL+1, HL-1), clamp(p.z, -HW+1, HW-1))
+	s.m.msg = "오프사이드"
+	li := 1
+	if p.x > 0 {
+		li = 0
+	}
+	s.lines[li].flag = 2.5
+	return true
+}
+
+func (s *Sim) skill(p *Player, k int, side float64) bool {
+	b := s.ball
+	if s.m.phase != "play" || b.ctrl != p.i || p.skillT > 0 || p.downT > 0 {
+		return false
+	}
+	fx, fz := s.face(p)
+	rx, rz := -math.Cos(p.yaw)*side, math.Sin(p.yaw)*side
+	p.skillT = 0.55
+	switch k {
+	case 2:
+		b.vx, b.vz = -fx*3.2+p.vx*0.2, -fz*3.2+p.vz*0.2
+	case 3:
+		b.vx, b.vz = rx*3.4+fx*1.4, rz*3.4+fz*1.4
+	case 4:
+		b.vx, b.vz = fx*6.5+p.vx*0.3, fz*6.5+p.vz*0.3
+	}
+	for _, q := range s.players {
+		if q.team != p.team && s.active(q) && q.human == "" && hyp(q.x-p.x, q.z-p.z) < 4.5 {
+			if k == 1 {
+				q.fooled = 0.75
+			} else {
+				q.fooled = 0.45
+			}
+		}
+	}
+	s.emit(Ev{"type": "skill", "p": p.i, "k": k})
+	return true
+}
+
+func (s *Sim) helper(team int) *Player {
+	on := false
+	for _, q := range s.players {
+		if q.team == team && q.human != "" && q.pressT > 0 {
+			on = true
+		}
+	}
+	if !on {
+		return nil
+	}
+	b, c := s.ball, s.chaserOf(team)
+	var best *Player
+	bd := 1e9
+	for _, q := range s.players {
+		if q.team != team || !s.active(q) || q.human != "" || q.role == "GK" || q == c || q.downT > 0 {
+			continue
+		}
+		d := hyp(b.x-q.x, b.z-q.z)
+		if d < bd {
+			bd, best = d, q
+		}
+	}
+	return best
+}
+
+func (s *Sim) soDecided() bool {
+	so := s.m.so
+	g0, g1, n0, n1 := so.g[0], so.g[1], so.n[0], so.n[1]
+	if !(n0 >= 5 && n1 >= 5) {
+		return g0 > g1+(5-n1) || g1 > g0+(5-n0)
+	}
+	return n0 == n1 && g0 != g1
+}
+
+func (s *Sim) startShootout() {
+	s.m.so = &SO{}
+	s.emit(Ev{"type": "whistle", "n": 2})
+	s.emit(Ev{"type": "shootout"})
+	s.soNext()
+}
+
+func (s *Sim) soNext() {
+	m, so := s.m, s.m.so
+	if s.soDecided() {
+		m.phase, m.phaseT = "fulltime", 0
+		m.msg = "승부차기 " + strconv.Itoa(so.g[0]) + " : " + strconv.Itoa(so.g[1])
+		s.emit(Ev{"type": "whistle", "n": 3})
+		s.emit(Ev{"type": "fulltime", "pens": []int{so.g[0], so.g[1]}})
+		return
+	}
+	team := so.turn
+	d := s.dir(team)
+	x := d * (HL - PEN)
+	list := s.teamPlayers(team)
+	order := []*Player{}
+	for _, p := range list {
+		if p.human != "" {
+			order = append(order, p)
+		}
+	}
+	if len(order) == 0 {
+		for _, k := range []int{9, 10, 8, 7, 5, 6, 1, 4, 2, 3, 0} {
+			for _, p := range list {
+				if p.k == k {
+					order = append(order, p)
+					break
+				}
+			}
+		}
+	}
+	taker := order[so.n[team]%len(order)]
+	s.setPiece("penalty", team, x, 0)
+	m.msg = "승부차기"
+	m.sp.taker = taker.i
+	m.sp.timeout = 14
+	if taker.human != "" {
+		m.sp.timeout = 25
+	}
+	so.t = 0
+	for _, p := range s.players {
+		if !s.active(p) {
+			continue
+		}
+		if p == taker {
+			p.x, p.z, p.vx, p.vz = x-d*1.3, 0, 0, 0
+			if d > 0 {
+				p.yaw = math.Pi / 2
+			} else {
+				p.yaw = -math.Pi / 2
+			}
+			p.tp++
+			continue
+		}
+		if p.role == "GK" && p.team != team {
+			continue
+		}
+		zs := -1.0
+		if p.team != 0 {
+			zs = 1
+		}
+		cx, cz := (float64(p.k%6)-2.5)*1.6, zs*(2+math.Floor(float64(p.k)/6)*1.6)
+		p.x, p.z, p.tx, p.tz, p.vx, p.vz = cx, cz, cx, cz, 0, 0
+		p.tp++
+	}
+}
+
+func (s *Sim) soResult(goal bool) {
+	m, so := s.m, s.m.so
+	t := so.turn
+	if goal {
+		so.g[t]++
+	}
+	so.n[t]++
+	so.turn = 1 - t
+	so.t = 0
+	m.phase, m.phaseT = "goal", 0
+	m.msg = "실축"
+	if goal {
+		m.msg = "성공!"
+	}
+	s.ball.ctrl = -1
+	s.emit(Ev{"type": "pen", "team": t, "goal": goal, "g": []int{so.g[0], so.g[1]}, "n": []int{so.n[0], so.n[1]}})
+}
 func (s *Sim) active(p *Player) bool             { return !p.off && !p.gone }
 func (s *Sim) face(p *Player) (float64, float64) { return math.Sin(p.yaw), math.Cos(p.yaw) }
 func (s *Sim) teamPlayers(t int) []*Player {
@@ -732,6 +1039,7 @@ type HumanState struct {
 	X, Z, Vx, Vz, Yaw, Pitch *float64
 	Sprint                   bool
 	Tp                       *int
+	Jk                       bool
 }
 
 func finite(f *float64) bool { return f != nil && !math.IsNaN(*f) && !math.IsInf(*f, 0) }
@@ -772,6 +1080,7 @@ func (s *Sim) SetHumanState(id string, st HumanState) {
 	p.yaw = fv(st.Yaw)
 	p.pitch = clamp(fv(st.Pitch), -1.4, 1.4)
 	p.sprint = st.Sprint
+	p.jk = st.Jk
 }
 
 type Action struct {
@@ -782,6 +1091,7 @@ type Action struct {
 	Yaw   *float64
 	Pitch *float64
 	Side  float64
+	K     int
 }
 
 func (s *Sim) HumanAction(id string, a Action) bool {
@@ -845,12 +1155,22 @@ func (s *Sim) HumanAction(id string, a Action) bool {
 	case "call":
 		p.callT = 0
 		return true
+	case "press":
+		p.pressT = 0.6
+		return true
+	case "skill":
+		sd := 1.0
+		if a.Side < 0 {
+			sd = -1
+		}
+		return s.skill(p, a.K, sd)
 	}
 	return false
 }
 
 func (s *Sim) setupKickoff(team int, teleport bool) {
 	s.m.phase, s.m.phaseT, s.m.kickTeam = "kickoff", 0, team
+	s.offs = nil
 	b := s.ball
 	b.x, b.y, b.z, b.vx, b.vy, b.vz, b.wx, b.wy, b.wz = 0, BALL_R, 0, 0, 0, 0, 0, 0, 0
 	b.held, b.ctrl, b.inGoal = -1, -1, false
@@ -945,6 +1265,7 @@ func nearestTo(list []*Player, x, z float64) *Player {
 func (s *Sim) setPiece(typ string, team int, x, z float64) {
 	b := s.ball
 	s.m.phase, s.m.phaseT = "setpiece", 0
+	s.offs = nil
 	y := BALL_R
 	if typ == "throw" {
 		y = 2.0
@@ -1103,6 +1424,9 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 	if !s.canReach(p, header) && !(inSet && hyp(b.x-p.x, b.z-p.z) < 2.2) && !lateOK {
 		return false
 	}
+	if !inSet && s.offTouch(p) {
+		return false
+	}
 	if p.human != "" && !inSet && b.held != p.i && !contactReach(p, b, header) {
 		fx0, fz0 := math.Sin(p.yaw), math.Cos(p.yaw)
 		if header {
@@ -1118,7 +1442,12 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 	if p.sprint {
 		sprintErr = 1.6
 	}
-	yaw, el, speed := kickAim(s.players, b, p, typ, power, target)
+	yaw, el, speed, rcv, tgt := kickAim2(s.players, b, p, typ, power, target)
+	if typ == "through" && rcv >= 0 && tgt != nil {
+		if q := s.players[rcv]; q.human == "" {
+			q.runT, q.runX, q.runZ = 2.6, tgt.x, tgt.z
+		}
+	}
 	if typ == "throw" {
 		b.y = 2.0
 	}
@@ -1190,10 +1519,17 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 	p.kickType = kickTypeNum(typ)
 	p.holdT = 0
 	s.emit(Ev{"type": "kick", "k": typ, "power": speed / 34, "x": b.x, "y": b.y, "z": b.z, "p": p.i, "c": curve})
+	spType := ""
 	if inSet {
+		spType = sp.typ
 		m.phase, m.phaseT, m.msg = "play", 0, ""
 		s.lastTaker = p.i
 		s.doubleTouchT = 0.8
+	}
+	if typ != "throw" && spType != "corner" && spType != "goalkick" && spType != "throw" && m.so == nil {
+		s.markOffside(p)
+	} else {
+		s.offs = nil
 	}
 	return true
 }
@@ -1346,18 +1682,28 @@ func (s *Sim) Step(dt float64) {
 	if s.doubleTouchT > 0 {
 		s.doubleTouchT -= dt
 	}
-	if m.phase == "play" || m.phase == "setpiece" || m.phase == "foul" {
+	if m.so == nil && (m.phase == "play" || m.phase == "setpiece" || m.phase == "foul") {
 		m.clock += dt * (45 * 60 / s.halfSeconds)
-		end := 45.0 * 60
-		if m.half != 1 {
-			end = 90 * 60
+		end := 7200.0
+		if m.half >= 1 && m.half <= 4 {
+			end = []float64{0, 2700, 5400, 6300, 7200}[m.half]
 		}
 		if m.clock >= end && m.phase != "foul" {
 			m.clock = end
-			if m.half == 1 {
+			tie := m.score[0] == m.score[1]
+			if m.half == 1 || m.half == 3 {
 				m.phase, m.phaseT, m.msg = "halftime", 0, "하프타임"
+				if m.half == 3 {
+					m.msg = "연장 전반 종료"
+				}
 				s.emit(Ev{"type": "whistle", "n": 2})
 				s.emit(Ev{"type": "halftime"})
+			} else if m.half == 2 && s.ko && tie {
+				m.phase, m.phaseT, m.msg = "halftime", 0, "연장전"
+				s.emit(Ev{"type": "whistle", "n": 2})
+				s.emit(Ev{"type": "extratime"})
+			} else if m.half == 4 && tie {
+				s.startShootout()
 			} else {
 				m.phase, m.phaseT, m.msg = "fulltime", 0, "경기 종료"
 				s.emit(Ev{"type": "whistle", "n": 3})
@@ -1366,12 +1712,25 @@ func (s *Sim) Step(dt float64) {
 		}
 	}
 	if m.phase == "halftime" && m.phaseT > 6 {
-		m.half = 2
-		m.msg = "후반전"
-		s.setupKickoff(1, true)
+		m.half++
+		m.msg = ""
+		if m.half >= 2 && m.half <= 4 {
+			m.msg = []string{"", "", "후반전", "연장 전반", "연장 후반"}[m.half]
+		}
+		s.setupKickoff((m.half+1)%2, true)
 		s.emit(Ev{"type": "whistle", "n": 1})
 	}
-	if m.phase == "goal" && m.phaseT > 6 {
+	if m.so != nil {
+		if m.phase == "goal" && m.phaseT > 2.2 {
+			s.soNext()
+		} else if m.phase == "play" {
+			m.so.t += dt
+			b := s.ball
+			if b.held >= 0 || m.so.t > 5 || (m.so.t > 0.8 && hyp(b.vx, b.vz) < 1.2) {
+				s.soResult(false)
+			}
+		}
+	} else if m.phase == "goal" && m.phaseT > 6 {
 		t := 0
 		if m.lastGoal == 0 {
 			t = 1
@@ -1401,6 +1760,18 @@ func (s *Sim) Step(dt float64) {
 					s.kick(p, k.typ, k.power, k.curve, nil, true)
 				}
 			}
+		}
+		if p.runT > 0 {
+			p.runT -= dt
+		}
+		if p.skillT > 0 {
+			p.skillT -= dt
+		}
+		if p.fooled > 0 {
+			p.fooled -= dt
+		}
+		if p.pressT > 0 {
+			p.pressT -= dt
 		}
 		p.kickT += dt
 		p.noCtrl -= dt
@@ -1462,6 +1833,9 @@ func (s *Sim) Step(dt float64) {
 			p.stamina = clamp(p.stamina-0.05*dt, 0, 1)
 		} else {
 			p.stamina = clamp(p.stamina+0.04*dt, 0, 1)
+		}
+		if m.phase == "play" {
+			p.fat = math.Min(0.22, p.fat+math.Sqrt(p.vx*p.vx+p.vz*p.vz)*dt*s.fatK)
 		}
 	}
 	s.separate()
@@ -1688,6 +2062,10 @@ func (s *Sim) updateControl(dt float64) {
 	if s.gkCatch() {
 		return
 	}
+	if s.m.so != nil {
+		b.ctrl = -1
+		return
+	}
 	var hum *Player
 	for _, p := range s.players {
 		if p.human != "" && s.active(p) && p.noCtrl <= 0 && p.downT <= 0 && p.slideT <= 0 && hyp(b.x-p.x, b.z-p.z) < 0.9 {
@@ -1720,7 +2098,15 @@ func (s *Sim) updateControl(dt float64) {
 			continue
 		}
 		d := hyp(b.x-p.x, b.z-p.z)
-		if holder != nil && p != holder && p.team != holder.team && holder.downT <= 0 && (d > 0.62 || d > holdD-0.3) {
+		jr := 0.62
+		if p.jk {
+			jr = 0.82
+		}
+		if holder != nil && p != holder && p.team != holder.team && holder.downT <= 0 && (holder.skillT > 0 || d > jr || d > holdD-0.3) {
+			continue
+		}
+		if holder != nil && p == holder && holder.skillT > 0 && d < 2.6 {
+			best, bd = p, -9
 			continue
 		}
 		rel := hyp(b.vx-p.vx, b.vz-p.vz)
@@ -1760,6 +2146,9 @@ func (s *Sim) updateControl(dt float64) {
 		return
 	}
 	if b.ctrl != best.i {
+		if s.offTouch(best) {
+			return
+		}
 		b.lastTouch, b.lastTeam = best.i, best.team
 		s.emit(Ev{"type": "touch", "p": best.i})
 		if hyp(b.vx, b.vz) > 3.5 && best.recvT > 1 {
@@ -1782,6 +2171,9 @@ func (s *Sim) updateControl(dt float64) {
 		b.wz *= 0.3
 	}
 	b.ctrl = best.i
+	if best.skillT > 0 {
+		return
+	}
 	sp := hyp(best.vx, best.vz)
 	var fx, fz float64
 	if sp > 0.6 {
@@ -2253,6 +2645,13 @@ func (s *Sim) checkOut() {
 	if math.Abs(b.x) > HL+BALL_R {
 		side := sign(b.x)
 		if math.Abs(b.z) < GOAL_HW && b.y < GOAL_H {
+			if m.so != nil {
+				if !b.inGoal && m.phase == "play" {
+					b.inGoal = true
+					s.soResult(true)
+				}
+				return
+			}
 			if !b.inGoal {
 				b.inGoal = true
 				scorer := 1
@@ -2282,6 +2681,12 @@ func (s *Sim) checkOut() {
 			}
 			return
 		}
+		if m.so != nil {
+			if m.phase == "play" {
+				s.soResult(false)
+			}
+			return
+		}
 		s.emit(Ev{"type": "out"})
 		attacking := s.dir(b.lastTeam) == side
 		zs := -1.0
@@ -2300,6 +2705,12 @@ func (s *Sim) checkOut() {
 		return
 	}
 	if math.Abs(b.z) > HW+BALL_R {
+		if m.so != nil {
+			if m.phase == "play" {
+				s.soResult(false)
+			}
+			return
+		}
 		s.emit(Ev{"type": "out"})
 		s.setPiece("throw", 1-b.lastTeam, clamp(b.x, -HL+1, HL-1), sign(b.z)*(HW+0.25))
 	}
@@ -2492,6 +2903,18 @@ func (s *Sim) ai(p *Player, dt float64) {
 	d := s.dir(p.team)
 	tx, tz, speed, faceBall := p.x, p.z, 0.0, true
 	p.think -= dt
+	if m.so != nil && m.phase == "play" {
+		if p.role == "GK" && p.team != m.so.turn {
+			s.aiGK(p, dt)
+			return
+		}
+		s.moveTo(p, p.x, p.z, 0, dt, true)
+		return
+	}
+	if p.fooled > 0 && m.phase == "play" && b.ctrl != p.i {
+		s.moveTo(p, p.x, p.z, 0, dt, true)
+		return
+	}
 	switch {
 	case m.phase == "goal":
 		if p.celebrate > 0 {
@@ -2533,7 +2956,16 @@ func (s *Sim) ai(p *Player, dt float64) {
 			ctrlP = s.players[b.ctrl]
 		}
 		chaser := s.chaserOf(p.team)
-		if chaser == p {
+		tk := s.tac[p.team]
+		if p.runT > 0 && chaser != p {
+			tx, tz, speed = p.runX, p.runZ, 8.2
+		} else if ctrlP != nil && ctrlP.team != p.team && chaser != p && s.helper(p.team) == p {
+			tx, tz, speed = ctrlP.x, ctrlP.z, 7.6
+			if hyp(ctrlP.x-p.x, ctrlP.z-p.z) < 1.6 && p.think <= 0 {
+				p.think = aiBrain(p).tackleCd + s.rand()*0.5
+				s.standTackle(p)
+			}
+		} else if chaser == p {
 			br := aiBrain(p)
 			p.seeT -= dt
 			if p.see == nil || p.seeT <= 0 {
@@ -2548,6 +2980,7 @@ func (s *Sim) ai(p *Player, dt float64) {
 			if hyp(b.x-p.x, b.z-p.z) > 22 {
 				speed *= 0.85
 			}
+			speed *= 1 + float64(tk.Press)*0.1
 			if ctrlP != nil && ctrlP.team != p.team {
 				dd := hyp(ctrlP.x-p.x, ctrlP.z-p.z)
 				if dd < 1.6 && p.think <= 0 {
@@ -2569,6 +3002,12 @@ func (s *Sim) ai(p *Player, dt float64) {
 					tx += d * 5
 				} else {
 					tx += d * 2
+				}
+			}
+			if s.offsOn && m.phase == "play" {
+				ol, bx := s.offLine(p.team), b.x*d
+				if tx*d > ol-0.8 && tx*d > bx {
+					tx = math.Max(ol-0.8, bx) * d
 				}
 			}
 			dd := hyp(tx-p.x, tz-p.z)
@@ -2601,7 +3040,7 @@ func (s *Sim) moveTo(p *Player, tx, tz, speed, dt float64, faceBall bool) {
 		if p.stamina < 0.2 {
 			st = 0.75
 		}
-		sp := arriveSpeed(dd, speed*st*orf(p.spdK, 1), moveAI.brake)
+		sp := arriveSpeed(dd, speed*st*orf(p.spdK, 1)*(1-p.fat), moveAI.brake)
 		tvx, tvz = dx/dd*sp, dz/dd*sp
 	}
 	mp := moveAI
@@ -2687,6 +3126,7 @@ func (s *Sim) formationSpot(p *Player) (float64, float64) {
 	} else {
 		fx -= 4
 	}
+	fx += float64(s.tac[p.team].Att) * 5
 	fzk := 0.8
 	if poss {
 		fzk = 1.05
@@ -2708,7 +3148,7 @@ func (s *Sim) formationSpot(p *Player) (float64, float64) {
 func (s *Sim) setPieceSpot(p *Player) (float64, float64) {
 	m := s.m
 	sp := m.sp
-	if m.phase == "kickoff" || sp == nil || sp.typ == "penalty" {
+	if m.phase == "kickoff" || sp == nil || sp.typ == "penalty" || m.so != nil {
 		return p.tx, p.tz
 	}
 	if sp.typ == "corner" {
@@ -2916,8 +3356,12 @@ func (s *Sim) bestPassTarget(p *Player, onlyForward bool) *Player {
 	d := s.dir(p.team)
 	var best *Player
 	bs := -1e9
+	offX := 1e9
+	if s.offsOn {
+		offX = math.Max(s.offLine(p.team), b.x*d) + 0.2
+	}
 	for _, q := range s.teamPlayers(p.team) {
-		if q == p || q.role == "GK" || q.downT > 0 {
+		if q == p || q.role == "GK" || q.downT > 0 || q.x*d > offX {
 			continue
 		}
 		dx, dz := q.x-b.x, q.z-b.z
@@ -3183,7 +3627,7 @@ func (s *Sim) Snapshot() map[string]any {
 		}
 		ps[i] = []any{r2(p.x), r2(p.z), r2(p.vx), r2(p.vz), r2(p.yaw), r2(p.pitch), r2(p.slideT), r2(p.downT), r2(math.Min(p.kickT, 9)), p.kickType,
 			r2(math.Max(0, p.celebrate)), r2(math.Max(0, p.dive)), p.diveSide, fl, p.yellow, nilStr(p.human), p.name, r2(p.stamina), r2(math.Min(p.callT, 9)), p.tp,
-			r2(math.Min(p.recvT, 9)), r2(math.Min(p.tackT, 9))}
+			r2(math.Min(p.recvT, 9)), r2(math.Min(p.tackT, 9)), r2(p.fat), p.role}
 	}
 	b := s.ball
 	ls := make([]any, len(s.lines))
@@ -3198,12 +3642,16 @@ func (s *Sim) Snapshot() map[string]any {
 	if s.m.goalInfo != nil {
 		gi = s.m.goalInfo
 	}
+	var so any
+	if s.m.so != nil {
+		so = map[string]any{"g": []int{s.m.so.g[0], s.m.so.g[1]}, "n": []int{s.m.so.n[0], s.m.so.n[1]}, "turn": s.m.so.turn}
+	}
 	return map[string]any{
 		"p": ps,
 		"b": []any{r2(b.x), r2(b.y), r2(b.z), r2(b.vx), r2(b.vy), r2(b.vz), r2(b.wx), r2(b.wy), r2(b.wz), b.held, b.ctrl, b.lastTouch},
 		"r": []any{r2(s.ref.x), r2(s.ref.z), r2(s.ref.vx), r2(s.ref.vz), r2(s.ref.yaw), s.ref.card, r2(s.ref.cardT), s.ref.point},
 		"l": ls,
-		"m": map[string]any{"phase": s.m.phase, "phaseT": r2(s.m.phaseT), "score": []int{s.m.score[0], s.m.score[1]}, "clock": math.Floor(s.m.clock), "half": s.m.half, "msg": s.m.msg, "sp": sp, "goalInfo": gi},
+		"m": map[string]any{"phase": s.m.phase, "phaseT": r2(s.m.phaseT), "score": []int{s.m.score[0], s.m.score[1]}, "clock": math.Floor(s.m.clock), "half": s.m.half, "msg": s.m.msg, "sp": sp, "goalInfo": gi, "so": so},
 		"t": s.time,
 	}
 }

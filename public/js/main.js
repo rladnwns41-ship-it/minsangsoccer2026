@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
-import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick, SMALL, FIELD_ORDER } from './sim.js';
+import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistReach, predictKick, SMALL, FIELD_ORDER, FORMS, FORM_POS } from './sim.js';
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, fpRad, kitTime } from './characters.js';
 import { Audio } from './audio.js';
@@ -427,7 +427,7 @@ function seg(id, key, cast = (v) => v) {
   sync();
 }
 settings.team = 0;
-seg('quality', 'quality'); seg('fpscap', 'fpsCap', Number); seg('timeofday', 'time'); seg('halflen', 'half', Number);
+seg('quality', 'quality'); seg('fpscap', 'fpsCap', Number); seg('timeofday', 'time'); seg('halflen', 'half', Number); if (!settings.weather) settings.weather = 'clear'; seg('weather', 'weather');
 $('name').value = settings.name; $('name').addEventListener('input', () => { settings.name = $('name').value; saveSettings(); renderCareer(); });
 
 let myStats = career.stats();
@@ -454,7 +454,7 @@ hub = initHub({
   name: () => settings.name || '선수',
   live: () => inMatch(),
   resume: () => { audio.start(); hideMenu(); },
-  play: (m) => { audio.start(); if (inMatch()) { hideMenu(); return; } if (m === 'rivals') openRivals(); else openRooms(); },
+  play: (m) => { audio.start(); if (inMatch()) { hideMenu(); return; } if (m === 'season' || m === 'cup') openComp(m); else if (m === 'rivals') openRivals(); else openRooms(); },
   train: () => { audio.start(); startLocalTest('train'); requestLock(); },
   onPlayer: () => renderCareer(),
   changed: () => renderCareer(),
@@ -532,8 +532,10 @@ function showMenu() {
 function requestLock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
 
 function startLocalTest(kind = '11', oppSq) {
-  sim = new Sim({ halfSeconds: riv.ai ? 240 : settings.half, seed: riv.ai ? (Math.random() * 1e9) | 0 : 7, mode: kind, squads: [career.simSquad(settings.name), oppSq || oppSquad(1)] });
-  turfDmg.reset(); view = sim; mode = 'solo'; myId = 'local'; soloKind = kind;
+  const aiF = Object.keys(FORMS)[((compCur && compCur.opp) || 0) % 5];
+  sim = new Sim({ halfSeconds: riv.ai ? 240 : settings.half, seed: riv.ai || compCur ? (Math.random() * 1e9) | 0 : 7, mode: kind, squads: [career.simSquad(settings.name), oppSq || oppSquad(1)], knockout: !!(compCur && compCur.ko), forms: [career.data.form, kind === '11' && oppSq ? aiF : '4-3-3'], tacs: [career.data.tac, {}] });
+  if (kind !== 'train') applyWeather(settings.weather);
+  turfDmg.reset(); view = sim; mode = 'solo'; myId = 'local'; soloKind = kind; MS.reset(); mgrClose();
   myIdx = sim.addHuman(myId, 0, SMS(settings.name), career.stats()); rebuildNames();
   const p = sim.players[myIdx]; input.yaw = p.yaw; input.pitch = -0.12; $('menu').style.display = 'none';
 }
@@ -565,7 +567,7 @@ function serverSpec(r) {
   const L = JSON.parse(r.lineup || '{}'), kind = r.kind;
   const sq = (t) => { const c = L.teams[t].cards, ks = kindSlots(kind); return kind === '11' ? c : SLOT_POS.map((_, i) => ks.includes(i) ? c[ks.indexOf(i)] : null); };
   const humans = Object.entries(r.players || {}).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK')).map(([u, p]) => [u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos || null]);
-  return { kind, half: r.half || settings.half, seed: r.seed || 7, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })], humans };
+  return { kind, half: r.half || settings.half, seed: r.seed || 7, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })], humans, ko: !!roomOpts(r).ko, forms: [L.teams[0].form || '', L.teams[1].form || ''], tacs: [L.teams[0].tac || {}, L.teams[1].tac || {}] };
 }
 function startServerMatch(r) {
   serverMode = true; soloKind = r.kind; turfDmg.reset();
@@ -586,7 +588,7 @@ function startServerMatch(r) {
   startOnline(tp); myId = NET.uid; NET.matchHold(); connect();
   startBroadcast(lineupForView(r.lineup));
 }
-function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, ...(lg ? { logo: lg } : {}) }; }
+function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
   { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(clubName()).replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
@@ -728,11 +730,11 @@ $('rivAI').addEventListener('click', async () => {
   startLocalTest('11', oppSquad(oi).map(c => aiBoost(c, lv)));
   myGoals = 0; rewarded = false; audio.start(); hideMenu();
 });
-function rivResult(sc, my) {
-  const win = sc[my] > sc[1 - my], draw = sc[my] === sc[1 - my], rv = UT.rivals(), rp1 = rv.rp, d0 = UT.divOf(riv.rp0), d1 = UT.divOf(rp1), gain = rp1 - riv.rp0;
+function rivResult(sc, my, pens) {
+  const tie = sc[my] === sc[1 - my], win = sc[my] > sc[1 - my] || (tie && !!pens && pens[my] > pens[1 - my]), draw = tie && !pens, rv = UT.rivals(), rp1 = rv.rp, d0 = UT.divOf(riv.rp0), d1 = UT.divOf(rp1), gain = rp1 - riv.rp0;
   const el = $('rivRes'); el.classList.remove('w', 'l', 'd'); el.classList.add(win ? 'w' : draw ? 'd' : 'l');
   $('rvrH').textContent = win ? 'VICTORY' : draw ? 'DRAW' : 'DEFEAT';
-  $('rvrSc').textContent = `${sc[my]} - ${sc[1 - my]}`;
+  $('rvrSc').textContent = `${sc[my]} - ${sc[1 - my]}${pens ? ` (PK ${pens[my]}-${pens[1 - my]})` : ''}`;
   const o = riv.oppInfo || { name: '상대 클럽', logo: crestSVG('#2a4bb0', '#fff', 'FC') };
   $('rvrMe').innerHTML = `<img src="${myLogo()}" alt=""><b>${String(clubName()).replace(/</g, '')}</b>`;
   $('rvrOp').innerHTML = `<img src="${o.logo}" alt=""><b>${String(o.name).replace(/</g, '')}</b>`;
@@ -767,7 +769,7 @@ $('tmLoad').addEventListener('click', async () => {
 const soc = { N: null, inbox: {}, pres: {}, unsub: {}, party: null, pUnsub: null, state: 'lobby' };
 const esc2 = (v) => String(v == null ? '' : v).replace(/[<&"']/g, '');
 const friends = () => (career.data.friends = career.data.friends || []);
-function presInfo() { return { name: SMS(settings.name), club: clubName(), state: soc.state, div: UT.divOf(UT.rivals().rp).div, party: soc.party ? 1 : 0 }; }
+function presInfo() { return { name: SMS(settings.name), club: clubName(), state: soc.state, div: UT.divOf(UT.rivals().rp).div, party: soc.party ? 1 : 0, room: soc.state === 'match' && NET && NET.room.id && !spect.on ? NET.room.id : null }; }
 function setState(st) { soc.state = st; if (soc.N) soc.N.setPresence(presInfo()).catch(() => {}); }
 function meParty() { return { name: SMS(settings.name), club: clubName(), code: career.data.club.code || 'MYC' }; }
 async function socInit() {
@@ -800,7 +802,7 @@ function drawFriends() {
   const on = fl.filter(f => soc.pres[f.code]).length, pm = soc.party && soc.party.data ? soc.party.data.members || {} : {};
   $('frCnt').textContent = `${on}/${fl.length}`; $('frOn').textContent = on; $('frDot').classList.toggle('on', reqs.length > 0);
   $('frList').innerHTML = fl.length ? fl.map(f => { const v = soc.pres[f.code], [t, c] = stTxt(v), inP = !!pm[f.code], full = Object.keys(pm).length >= 2;
-    return `<div class="fr-it"><div class="av"><img src="${crestSVG(v ? '#1d3a8a' : '#2a2d34', '#fff', esc2(String(f.name || '?')).slice(0, 2))}" alt=""><i class="${c}"></i></div><div class="nm"><b>${esc2(f.name)}</b><small>${t}${v && v.club ? ' · ' + esc2(v.club) : ''}${v && v.div ? ' · 디비전 ' + v.div : ''}</small></div>${inP ? '<button disabled>파티 중</button>' : `<button data-fa="inv" data-c="${f.code}" ${v && v.state === 'lobby' && !full && (!soc.party || soc.party.leader) ? '' : 'disabled'}>파티 초대</button>`}<button class="x" data-fa="del" data-c="${f.code}" title="친구 삭제">✕</button></div>`; }).join('') : '<p class="fr-empty">친구 코드를 넣어 친구를 추가해 보세요</p>';
+    return `<div class="fr-it"><div class="av"><img src="${crestSVG(v ? '#1d3a8a' : '#2a2d34', '#fff', esc2(String(f.name || '?')).slice(0, 2))}" alt=""><i class="${c}"></i></div><div class="nm"><b>${esc2(f.name)}</b><small>${t}${v && v.club ? ' · ' + esc2(v.club) : ''}${v && v.div ? ' · 디비전 ' + v.div : ''}</small></div>${inP ? '<button disabled>파티 중</button>' : `<button data-fa="inv" data-c="${f.code}" ${v && v.state === 'lobby' && !full && (!soc.party || soc.party.leader) ? '' : 'disabled'}>파티 초대</button>`}${v && v.state === 'match' && v.room ? `<button data-fa="watch" data-r="${esc2(v.room)}">관전</button>` : ''}<button class="x" data-fa="del" data-c="${f.code}" title="친구 삭제">✕</button></div>`; }).join('') : '<p class="fr-empty">친구 코드를 넣어 친구를 추가해 보세요</p>';
 }
 function drawParty() {
   const pd = soc.party && soc.party.data, ms = pd ? Object.entries(pd.members || {}) : [];
@@ -838,6 +840,7 @@ $('frPanel').addEventListener('click', async (e) => {
   if (a === 'inv') { const code = b.dataset.c; if (!soc.party) { const id = await soc.N.createParty(meParty()); bindParty(id, true); } await soc.N.sendInbox(code, { type: 'party', pid: soc.party.id, name: SMS(settings.name) }); b.disabled = true; b.textContent = '초대함'; hub && hub.toast('파티 초대를 보냈어요', 'ok'); return; }
   if (a === 'del') { const code = b.dataset.c; if (!confirm('친구에서 삭제할까요?')) return; career.data.friends = friends().filter(f => f.code !== code); career.persist(); if (soc.unsub[code]) { soc.unsub[code](); delete soc.unsub[code]; } drawFriends(); return; }
   if (a === 'leave') { await leaveParty(); return; }
+  if (a === 'watch') { if (inMatch()) { hub && hub.toast('경기 중에는 관전할 수 없어요', 'bad'); return; } spectStart(b.dataset.r); return; }
   if (a === 'duo') { $('frPanel').classList.remove('on'); hub.playMode('rivals'); }
 });
 async function leaveParty() { if (!soc.party) return; const p = soc.party; soc.party = null; if (soc.pUnsub) { soc.pUnsub(); soc.pUnsub = null; } await soc.N.leaveParty(p.id, p.leader).catch(() => {}); drawParty(); drawFriends(); setState(soc.state); }
@@ -925,7 +928,8 @@ function drawOpts(r) {
   $('wtOptWho').textContent = host ? '방장만 바꿀 수 있어요 · 모두에게 바로 적용' : '방장이 정한 설정이에요';
   $('wtOptBody').innerHTML = row('경기 시간', '하프당 실제 시간', seg('half', HALF_LV)) +
     row('홈 팀 스쿼드', 'AI가 채우는 자리의 선수', seg('sqH', clubs)) + row('홈 AI 수준', 'AI 선수 능력치', seg('aiH', AI_LV)) +
-    row('원정 팀 스쿼드', 'AI가 채우는 자리의 선수', seg('sqA', clubs)) + row('원정 AI 수준', 'AI 선수 능력치', seg('aiA', AI_LV));
+    row('원정 팀 스쿼드', 'AI가 채우는 자리의 선수', seg('sqA', clubs)) + row('원정 AI 수준', 'AI 선수 능력치', seg('aiA', AI_LV)) +
+    row('연장 · 승부차기', '비기면 연장전 뒤 승부차기', seg('ko', [[0, '없음'], [1, '사용']])) + row('날씨', '경기장 날씨', seg('wx', [[0, '맑음'], [1, '비'], [2, '눈']]));
   const nm = (v) => v === 'my' ? '방장 클럽' : v === 'auto' ? '기본' : (OPP_CLUBS[+v] || {}).name, lv = (d) => (AI_LV.find(a => a[0] === d) || AI_LV[2])[1];
   $('wtOptSum').innerHTML = `<span>경기 시간<b>하프 ${(HALF_LV.find(h => h[0] === O.half) || [0, Math.round(O.half / 60) + '분'])[1]}</b></span><span>홈<b>${nm(O.sqH)} · ${lv(O.aiH)}</b></span><span>원정<b>${nm(O.sqA)} · ${lv(O.aiA)}</b></span>`;
 }
@@ -972,6 +976,8 @@ $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
 function leaveToWait() { pzReset(); if (NET) NET.matchRelease(); hosting = false; serverMode = false; endBroadcast(); if (ws && ws.close) try { ws.close(); } catch {} ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; try { document.exitPointerLock(); } catch {} $('menu').style.display = 'grid'; renderCareer(); ov('waitView', true); }
 async function leaveMatch(msg) {
+  if (spect.on) { spectStop(); return; }
+  mgrClose();
   const wasIn = inMatch(); pzReset(); if (typeof setState === 'function') setState('lobby');
   hosting = false; if (roomUnsub) { roomUnsub(); roomUnsub = null; }
   try { if (NET) await NET.leaveRoom(); } catch {}
@@ -986,7 +992,7 @@ const AI_LV = [[-12, '아마추어'], [-6, '세미프로'], [0, '프로'], [6, '
 const HALF_LV = [[120, '2분'], [180, '3분'], [240, '4분'], [360, '6분'], [480, '8분'], [600, '10분']];
 function roomOpts(r) {
   const o = (r && r.opts) || {}, ht = (((r && r.players) || {})[r && r.host] || {}).team ? 1 : 0;
-  return { half: +o.half || settings.half, sqH: o.sqH ?? (ht === 0 ? 'my' : 'auto'), sqA: o.sqA ?? (ht === 1 ? 'my' : 'auto'), aiH: +o.aiH || 0, aiA: +o.aiA || 0 };
+  return { half: +o.half || settings.half, sqH: o.sqH ?? (ht === 0 ? 'my' : 'auto'), sqA: o.sqA ?? (ht === 1 ? 'my' : 'auto'), aiH: +o.aiH || 0, aiA: +o.aiA || 0, ko: +o.ko || 0, wx: +o.wx || 0 };
 }
 const squadPick = (v, r) => typeof v === 'string' && v.startsWith('p:') ? ((((r && r.players) || {})[v.slice(2)] || {}).sq || oppSquad(1)) : v === 'my' ? career.squadCards(settings.name) : oppSquad(v === 'auto' || v === undefined ? 1 : +v);
 function aiBoost(c, d) { if (!d || !c || c.uid) return c; const st = {}; for (const k in c.stats) st[k] = Math.max(20, Math.min(99, Math.round(c.stats[k] + d))); return { ...c, stats: st, ovr: ovrOf(st, c.pos) }; }
@@ -1005,7 +1011,8 @@ function buildLineup(r) {
     for (let k = 0; k < cards.length; k++) cards[k] = aiBoost(cards[k], t ? O.aiA : O.aiH);
     const pk = pickT[t], pp = typeof pk === 'string' && pk.startsWith('p:') ? (r.players || {})[pk.slice(2)] : null, oc = !pp && pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
     const club = pp ? { name: dispClub(pp.club && pp.club.name, pp.name), code: (pp.club && pp.club.code) || (t ? 'AWY' : 'HOM') } : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : (() => { const h = (humans[t][0] || [])[1]; return h && h.club ? { name: dispClub(h.club.name, h.name), code: h.club.code || (t ? 'AWY' : 'HOM') } : { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }; })();
-    return { name: club.name, code: club.code, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
+    const ft = pp ? { form: pp.form, tac: pp.tac } : pk === 'my' ? { form: career.data.form, tac: career.data.tac } : oc ? { form: Object.keys(FORMS)[(+pk) % 5], tac: {} } : (() => { const h = (humans[t][0] || [])[1]; return h ? { form: h.form, tac: h.tac } : { form: '4-3-3', tac: {} }; })();
+    return { name: club.name, code: club.code, form: ft.form || '4-3-3', tac: ft.tac || {}, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });
   void awayCap;
   return JSON.stringify({ kind, teams });
@@ -1028,8 +1035,9 @@ function shieldLogo(code, c1, c2) {
 function startHostMatch(r) {
   const L = JSON.parse(r.lineup || '{}'); const kind = r.kind;
   const sq = (t) => { const c = L.teams[t].cards, ks = kindSlots(kind); return kind === '11' ? c : SLOT_POS.map((_, i) => ks.includes(i) ? c[ks.indexOf(i)] : null); };
-  sim = new Sim({ halfSeconds: r.half || settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })] });
-  turfDmg.reset(); soloKind = kind;
+  sim = new Sim({ halfSeconds: r.half || settings.half, seed: (Math.random() * 1e9) | 0, mode: kind, teamNames: [L.teams[0].name, L.teams[1].name], squads: [sq(0).map(c => c && { name: c.name, stats: c.stats }), sq(1).map(c => c && { name: c.name, stats: c.stats })], knockout: !!roomOpts(r).ko, forms: [L.teams[0].form, L.teams[1].form], tacs: [L.teams[0].tac, L.teams[1].tac] });
+  applyWeather(roomOpts(r).wx);
+  turfDmg.reset(); soloKind = kind; MS.reset(); setState('match');
   view = sim; mode = 'solo'; myId = NET.uid; hosting = true; hostEvents = []; pubAcc = 0;
   const ps = r.players || {};
   for (const [u, p] of Object.entries(ps).sort((a, b) => (b[1].pos === 'GK') - (a[1].pos === 'GK'))) sim.addHuman(u, p.team ? 1 : 0, SMS(p.name), p.stats, p.pos);
@@ -1051,6 +1059,265 @@ function syncRemoteHumans(r) {
   }
 }
 let startTeams = null;
+const _tv = new THREE.Vector3();
+let hlRec = null, hlQ = [], hlPlaying = false, pressAcc = 0;
+function ctlTick(dt) {
+  if (myIdx < 0 || !view.players[myIdx] || (mode !== 'solo' && mode !== 'online')) { input.jk = false; return; }
+  const b = view.ball, h = b.held >= 0 ? b.held : b.ctrl, hp = h >= 0 ? view.players[h] : null;
+  input.jk = !!input.walk && !!hp && hp.team !== view.players[myIdx].team && view.m.phase === 'play';
+  if (mode === 'solo' && sim.players[myIdx]) sim.players[myIdx].jk = input.jk;
+  pressAcc += dt;
+  if (input.press && pressAcc > 0.3 && hp && hp.team !== view.players[myIdx].team) { pressAcc = 0; act({ a: 'press' }); if (!input._pr) showPrompt('<b style="color:#5ac8fa">협력 압박</b>', 0.6); }
+  input._pr = !!input.press;
+}
+const MS = {
+  P: [], T: [], pend: null, shot: null, lastPass: null, poss: [0, 0], hl: [], last: null,
+  reset() { this.P = []; this.T = [0, 1].map(() => ({ sh: 0, on: 0, pass: 0, ok: 0, tk: 0, fl: 0, off: 0 })); this.pend = this.shot = this.lastPass = null; this.poss = [0, 0]; this.hl = []; hlRec = null; this.last = null; },
+  ensure() { const n = view.players.length; if (this.P.length !== n) { this.P = Array.from({ length: n }, () => ({ pass: 0, ok: 0, sh: 0, on: 0, g: 0, a: 0, tk: 0, sv: 0, fl: 0, yc: 0, rc: 0 })); if (!this.T.length) this.reset(); } },
+  ev(e) {
+    if (mode === 'menu') return; this.ensure();
+    const P = this.P, T = this.T, pl = (i) => view.players[i];
+    switch (e.type) {
+      case 'kickoff': break;
+      case 'kick': { const p = pl(e.p); if (!p || !P[e.p]) break; this.pend = null;
+        if (e.k === 'shot' || e.k === 'header') { P[e.p].sh++; T[p.team].sh++; this.shot = { p: e.p, t: p.team }; }
+        else if (e.k !== 'throw') { P[e.p].pass++; T[p.team].pass++; this.pend = { p: e.p, t: p.team }; }
+        break; }
+      case 'touch': { const p = pl(e.p); if (!p) break;
+        if (this.pend) { if (p.team === this.pend.t && e.p !== this.pend.p) { P[this.pend.p].ok++; T[this.pend.t].ok++; this.lastPass = { p: this.pend.p, t: this.pend.t, at: performance.now() }; } this.pend = null; }
+        if (this.shot && p.team !== this.shot.t) this.shot = null;
+        break; }
+      case 'save': if (this.shot) { P[this.shot.p].on++; T[this.shot.t].on++; this.shot = null; } if (P[e.p]) P[e.p].sv++; break;
+      case 'tackle': if (P[e.p] && pl(e.p)) { P[e.p].tk++; T[pl(e.p).team].tk++; } break;
+      case 'foul': if (P[e.off] && pl(e.off)) { P[e.off].fl++; T[pl(e.off).team].fl++; } break;
+      case 'card': if (P[e.p]) { if (e.color === 'red') P[e.p].rc++; else P[e.p].yc++; } break;
+      case 'offside': T[e.team].off++; this.pend = null; break;
+      case 'goal': { if (!e.own && P[e.p]) { P[e.p].g++; P[e.p].on++; T[e.team].on++; } this.shot = null;
+        const lp = this.lastPass; if (!e.own && lp && lp.t === e.team && lp.p !== e.p && performance.now() - lp.at < 12000 && P[lp.p]) P[lp.p].a++; this.lastPass = null; break; }
+    }
+  },
+  tick(dt) { if (mode === 'menu' || view.m.phase !== 'play') return; const b = view.ball, h = b.held >= 0 ? b.held : b.ctrl; if (h >= 0 && view.players[h]) this.poss[view.players[h].team] += dt; },
+  rate(i, sc) {
+    const s = this.P[i], p = view.players[i]; if (!s || !p) return 6; const ga = sc[1 - p.team], gf = sc[p.team];
+    let r = 6.2 + s.g * 1.1 + s.a * 0.7 + s.on * 0.2 + (s.sh - s.on) * 0.04 + s.ok * 0.035 - (s.pass - s.ok) * 0.07 + s.tk * 0.18 + s.sv * 0.4 - s.fl * 0.12 - s.yc * 0.4 - s.rc * 1.6 + (gf > ga ? 0.3 : gf < ga ? -0.3 : 0);
+    if (p.role === 'GK' || p.role === 'DF') r += ga === 0 ? 0.6 : -0.25 * ga;
+    return Math.max(3, Math.min(10, r));
+  },
+  cardReport(my) {
+    this.ensure(); const cards = {}, played = [];
+    view.players.forEach((p, i) => { if (p.team !== my || p.gone) return; played.push(p.k); const s = this.P[i]; if (s.rc) cards[p.k] = 'red'; else if (s.yc) cards[p.k] = 'yellow'; });
+    return { cards, played };
+  },
+  show(o) {
+    this.ensure(); this.last = o; const sc = o.sc, my = o.my;
+    if (!$('mst')) { const st = document.createElement('style'); st.textContent = `#mst{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(4,7,12,.72);backdrop-filter:blur(8px);color:#fff;font-family:"Noto Sans KR",sans-serif}#mst.on{display:flex}
+#mst .mc{width:min(980px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(160deg,#141b28,#0b0f17);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:22px 26px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+#mst h2{margin:0;font:italic 700 15px Oswald,sans-serif;letter-spacing:.4em;color:#d4ff00}#mst .sb{display:flex;align-items:center;justify-content:center;gap:26px;margin:10px 0 4px}#mst .sb b{font:italic 700 54px/1 Oswald,sans-serif}#mst .sb span{font:700 18px Oswald,sans-serif;letter-spacing:.08em;min-width:170px}#mst .sb span:first-child{text-align:right}
+#mst .mpk{text-align:center;color:#d4ff00;font:700 14px Oswald,sans-serif;letter-spacing:.2em;min-height:18px}#mst .gr{display:grid;grid-template-columns:1fr 1.15fr;gap:22px;margin-top:14px}
+#mst .row{display:grid;grid-template-columns:42px 1fr 42px;align-items:center;gap:10px;margin:7px 0;font-size:13px}#mst .row b{font:700 16px Oswald,sans-serif}#mst .row b:last-child{text-align:right}#mst .row div{position:relative;text-align:center;color:rgba(255,255,255,.75)}
+#mst .bar{display:flex;height:5px;border-radius:3px;overflow:hidden;margin-top:4px;background:rgba(255,255,255,.1)}#mst .bar i{background:var(--c0)}#mst .bar s{background:var(--c1);margin-left:auto}
+#mst .pls{max-height:260px;overflow:auto}#mst .pl{display:grid;grid-template-columns:34px 1fr auto 46px;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;font-size:13px}#mst .pl:nth-child(odd){background:rgba(255,255,255,.03)}#mst .pl em{font-style:normal;color:rgba(255,255,255,.5);font-size:11px}#mst .pl .rt{font:700 16px Oswald,sans-serif;text-align:center;border-radius:6px;padding:2px 0}
+#mst .motm{display:flex;align-items:center;gap:14px;margin-top:14px;padding:12px 16px;border-radius:12px;background:linear-gradient(90deg,rgba(212,255,0,.16),rgba(212,255,0,.02));border:1px solid rgba(212,255,0,.3)}#mst .motm small{display:block;font:700 11px Oswald,sans-serif;letter-spacing:.35em;color:#d4ff00}#mst .motm b{font-size:20px}#mst .motm .rt{margin-left:auto;font:italic 700 34px Oswald,sans-serif;color:#d4ff00}
+#mst .rep{margin-top:12px;font-size:13px;color:#ffb35a}#mst .rep div{margin:3px 0}#mst .cmp{margin-top:10px;font-size:14px;color:#9fe8ff}#mst .ft{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}#mst button{font:700 14px "Noto Sans KR",sans-serif;padding:11px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}#mst button.acc{background:#d4ff00;color:#0b1220;border-color:#d4ff00}#mst button:disabled{opacity:.35;cursor:default}
+#mst .tb{display:flex;gap:6px;margin-bottom:8px}#mst .tb button{padding:6px 12px;font-size:12px}#mst .tb button.on{background:rgba(212,255,0,.15);border-color:#d4ff00}`;
+      document.head.appendChild(st); const d = document.createElement('div'); d.id = 'mst'; document.body.appendChild(d);
+      d.addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (!b) return; const a = b.dataset.m;
+        if (a === 'ok') { d.classList.remove('on'); const n = this.last && this.last.next; if (this.last) this.last.next = null; if (n) n(); }
+        else if (a === 'hl') { d.classList.remove('on'); hlStart(); }
+        else if (a === 'tm') { this.tab = +b.dataset.t; this.render(); } }); }
+    this.tab = my; this.render(); $('mst').classList.add('on'); try { document.exitPointerLock(); } catch {}
+  },
+  reopen() { if (this.last) { this.render(); $('mst').classList.add('on'); } },
+  render() {
+    const o = this.last, sc = o.sc, T = this.T, P = this.P, t0 = teamInfo(0), t1 = teamInfo(1), tot = (this.poss[0] + this.poss[1]) || 0; if (!tot) this.poss = [1, 1];
+    const pct = (a, b) => (a + b) ? Math.round(a / (a + b) * 100) : 50;
+    const rows = [['점유율', Math.round(this.poss[0] / (tot || 2) * 100) + '%', Math.round(this.poss[1] / (tot || 2) * 100) + '%', this.poss[0] / (tot || 2)],
+      ['슈팅', T[0].sh, T[1].sh], ['유효 슈팅', T[0].on, T[1].on], ['패스', T[0].pass, T[1].pass],
+      ['패스 성공률', (T[0].pass ? Math.round(T[0].ok / T[0].pass * 100) : 0) + '%', (T[1].pass ? Math.round(T[1].ok / T[1].pass * 100) : 0) + '%', (T[0].pass ? T[0].ok / T[0].pass : 0) / (((T[0].pass ? T[0].ok / T[0].pass : 0) + (T[1].pass ? T[1].ok / T[1].pass : 0)) || 1)],
+      ['태클 성공', T[0].tk, T[1].tk], ['파울', T[0].fl, T[1].fl], ['오프사이드', T[0].off, T[1].off]];
+    const rowH = rows.map(([n, a, b, f]) => { const k = f ?? pct(+a || 0, +b || 0) / 100; return `<div class="row"><b>${a}</b><div>${n}<div class="bar"><i style="width:${(k * 100).toFixed(0)}%"></i><s style="width:${(100 - k * 100).toFixed(0)}%"></s></div></div><b>${b}</b></div>`; }).join('');
+    const all = view.players.map((p, i) => ({ p, i, r: this.rate(i, sc) })).filter(x => !x.p.gone && P[x.i] && (x.p.k !== undefined));
+    const motm = all.slice().sort((a, b) => b.r - a.r)[0];
+    const col = (r) => r >= 8 ? '#2fd36b' : r >= 7 ? '#a6e22e' : r >= 6 ? '#f2d24b' : '#ff7b5a';
+    const list = all.filter(x => x.p.team === this.tab).sort((a, b) => b.r - a.r).map(x => { const s = P[x.i], st = [s.g && `골 ${s.g}`, s.a && `도움 ${s.a}`, s.sh && `슈팅 ${s.sh}`, s.pass && `패스 ${s.ok}/${s.pass}`, s.tk && `태클 ${s.tk}`, s.sv && `선방 ${s.sv}`, s.yc && '경고', s.rc && '퇴장'].filter(Boolean).join(' · ');
+      return `<div class="pl"><em>${esc2(x.p.role)}</em><span>${esc2(x.p.num)} ${esc2(x.p.name)}${x.i === myIdx ? ' <em>(나)</em>' : ''}<br><em>${st || '-'}</em></span><span>${motm && x.i === motm.i ? '<em style="color:#d4ff00">MOTM</em>' : ''}</span><span class="rt" style="background:${col(x.r)}22;color:${col(x.r)}">${x.r.toFixed(1)}</span></div>`; }).join('');
+    $('mst').innerHTML = `<div class="mc" style="--c0:${t0.c || '#c8102e'};--c1:${t1.c || '#2a4bb0'}"><h2>MATCH REPORT</h2>
+      <div class="sb"><span>${esc2(t0.n)}</span><b>${sc[0]} - ${sc[1]}</b><span>${esc2(t1.n)}</span></div><div class="mpk">${o.pens ? `승부차기 ${o.pens[0]} - ${o.pens[1]}` : ''}</div>
+      ${motm ? `<div class="motm"><div><small>MAN OF THE MATCH</small><b>${esc2(motm.p.num)} ${esc2(motm.p.name)}</b></div><div class="rt">${motm.r.toFixed(1)}</div></div>` : ''}
+      <div class="gr"><div>${rowH}</div><div><div class="tb"><button data-m="tm" data-t="0" class="${this.tab === 0 ? 'on' : ''}">${esc2(t0.n)}</button><button data-m="tm" data-t="1" class="${this.tab === 1 ? 'on' : ''}">${esc2(t1.n)}</button></div><div class="pls">${list}</div></div></div>
+      ${o.rep && o.rep.length ? `<div class="rep">${o.rep.map(x => `<div>⚠ ${esc2(x)}</div>`).join('')}</div>` : ''}${o.cmp ? `<div class="cmp">${esc2(o.cmp)}</div>` : ''}
+      <div class="ft"><button data-m="hl" ${this.hl.length ? '' : 'disabled'}>하이라이트 보기 (${this.hl.length})</button><button data-m="ok" class="acc">계속</button></div></div>`;
+  },
+};
+MS.reset();
+function hlStart() { hlQ = MS.hl.slice(); hlPlaying = true; hlNext(); }
+function hlNext() {
+  const c = hlQ.shift(); if (!c || !c.frames || c.frames.length < 5) { if (hlQ.length) return hlNext(); hlPlaying = false; replay.on = false; replay.cam = null; gfx.replayOn(false); gfx.box(false); MS.reopen(); return; }
+  replay.frames = c.frames; replay.scorer = c.scorer >= 0 ? c.scorer : -1; replay.tcol = c.team === 0 ? '#c8102e' : '#2a4bb0';
+  replay.on = true; replay.paused = true; replay.cam = 'wide'; replay.total = 0; replay.px = undefined; replay.t2 = 0; replay.camInit = false;
+  planReplay(); gfx.replayOn(true, { score: c.score }); gfx.box(true); gfx.doWipe('HIGHLIGHT', replay.tcol);
+}
+const mgr = { on: false, out: -1, tab: 'sub' };
+function mgrOK() { return mode === 'solo' && !hosting && soloKind === '11' && myIdx >= 0 && sim.m.phase !== 'fulltime'; }
+function mgrClose() { mgr.on = false; const d = $('mgr'); if (d) d.classList.remove('on'); }
+function mgrToggle() {
+  if (mgr.on) { mgrClose(); requestLock(); return; }
+  if (!mgrOK()) { showPrompt(mode === 'online' || hosting ? '온라인 경기에서는 교체·전술을 바꿀 수 없어요' : 'AI 경기 중에만 쓸 수 있어요', 1.4); return; }
+  if (!$('mgr')) { const st = document.createElement('style'); st.textContent = `#mgr{position:fixed;inset:0;z-index:58;display:none;align-items:center;justify-content:center;background:rgba(4,7,12,.7);backdrop-filter:blur(6px);color:#fff;font-family:"Noto Sans KR",sans-serif}#mgr.on{display:flex}
+#mgr .mc{width:min(920px,94vw);max-height:90vh;overflow:auto;background:linear-gradient(160deg,#141b28,#0b0f17);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:20px 24px}#mgr h2{margin:0 0 12px;font:italic 700 15px Oswald,sans-serif;letter-spacing:.4em;color:#d4ff00}
+#mgr .tb{display:flex;gap:8px;margin-bottom:14px}#mgr button{font:600 13px "Noto Sans KR",sans-serif;padding:8px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#fff;cursor:pointer}#mgr button.on{background:rgba(212,255,0,.16);border-color:#d4ff00}#mgr button:disabled{opacity:.35;cursor:default}
+#mgr .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}#mgr .it{display:grid;grid-template-columns:44px 1fr 90px;gap:8px;align-items:center;width:100%;text-align:left;margin:3px 0}#mgr .it em{font-style:normal;font-size:11px;color:rgba(255,255,255,.55)}#mgr .st{height:5px;border-radius:3px;background:rgba(255,255,255,.12);overflow:hidden}#mgr .st i{display:block;height:100%;background:linear-gradient(90deg,#ff5a5a,#f2d24b,#2fd36b)}
+#mgr h4{margin:4px 0 8px;font-size:13px;color:rgba(255,255,255,.7)}#mgr .fm{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}#mgr .ft{display:flex;justify-content:space-between;align-items:center;margin-top:16px;font-size:12px;color:rgba(255,255,255,.55)}`;
+    document.head.appendChild(st); const d = document.createElement('div'); d.id = 'mgr'; document.body.appendChild(d);
+    d.addEventListener('click', (e) => { const b = e.target.closest('button[data-g]'); if (!b || b.disabled) return; const g = b.dataset.g, v = b.dataset.v, my = sim.players[myIdx].team;
+      if (g === 'tab') mgr.tab = v;
+      else if (g === 'out') mgr.out = +v;
+      else if (g === 'in' && mgr.out >= 0) { const c = career.card(v), q = sim.players[mgr.out]; if (c && q && sim.substitute(mgr.out, c)) { career.subIn(q.k, c.id); for (const e2 of sim.events) handleEvent(e2); sim.events.length = 0; } mgr.out = -1; }
+      else if (g === 'form') { career.setForm(v); sim.setForm(my, v); }
+      else if (g === 'att' || g === 'press') { career.setTac({ [g]: +v }); sim.setTac(my, { [g]: +v }); }
+      else if (g === 'x') { mgrClose(); requestLock(); return; }
+      mgrDraw(); }); }
+  mgr.on = true; mgr.out = -1; mgrDraw(); $('mgr').classList.add('on'); try { document.exitPointerLock(); } catch {}
+}
+function mgrDraw() {
+  const my = sim.players[myIdx].team, F = career.data.form, tc = sim.tac[my], left = 5 - sim.subs[my];
+  let body = '';
+  if (mgr.tab === 'sub') {
+    const field = sim.players.filter(p => p.team === my && sim.active(p)).map(p => `<button class="it${mgr.out === p.i ? ' on' : ''}" data-g="out" data-v="${p.i}" ${p.human ? 'disabled' : ''}><em>${esc2((FORM_POS[F] || SLOT_POS)[p.k] || p.role)}</em><span>${esc2(p.num)} ${esc2(p.name)}${p.human ? ' <em>(나)</em>' : ''}</span><span class="st"><i style="width:${Math.round(Math.max(0, 1 - p.fat * 4.5) * 100)}%"></i></span></button>`).join('');
+    const bench = career.subBench().slice(0, 14).map(c => `<button class="it" data-g="in" data-v="${c.id}" ${mgr.out >= 0 && left > 0 ? '' : 'disabled'}><em>${esc2(c.pos)}</em><span>${esc2(c.name)}</span><span><b>${c.ovr}</b></span></button>`).join('') || '<p style="font-size:13px;opacity:.6">교체할 선수가 없어요 · 클럽 선수를 영입하세요</p>';
+    body = `<div class="cols"><div><h4>경기장 선수 · 체력 (바꿀 선수 선택)</h4>${field}</div><div><h4>교체 명단 · 남은 교체 ${left}회</h4>${bench}</div></div>`;
+  } else {
+    const seg = (g, list, cur) => `<div class="fm">${list.map(([v, l]) => `<button data-g="${g}" data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    body = `<h4>포메이션</h4>${seg('form', Object.keys(FORMS).map(f => [f, f]), F)}<h4>공격 성향</h4>${seg('att', [[-1, '수비적'], [0, '균형'], [1, '공격적']], tc.att)}<h4>압박 강도</h4>${seg('press', [[-1, '물러서기'], [0, '보통'], [1, '강한 압박']], tc.press)}`;
+  }
+  $('mgr').innerHTML = `<div class="mc"><h2>경기 관리</h2><div class="tb"><button data-g="tab" data-v="sub" class="${mgr.tab === 'sub' ? 'on' : ''}">선수 교체</button><button data-g="tab" data-v="tac" class="${mgr.tab === 'tac' ? 'on' : ''}">포메이션 · 전술</button></div>${body}<div class="ft"><span>경기는 멈춰 있어요 · M 키로 닫기</span><button data-g="x">경기로 돌아가기</button></div></div>`;
+}
+const wx = { kind: 0, pts: null, vel: null };
+function applyWeather(v) {
+  let k = typeof v === 'number' ? v : v === 'rain' ? 1 : v === 'snow' ? 2 : v === 'random' ? [0, 0, 1, 2][Math.floor(Math.random() * 4)] : 0;
+  if (wx.pts) { scene.remove(wx.pts); wx.pts.geometry.dispose(); wx.pts.material.dispose(); wx.pts = null; }
+  wx.kind = k; hemi.intensity = k === 1 ? 0.5 : 0.7; renderer.toneMappingExposure = k === 1 ? 0.82 : k === 2 ? 0.95 : 1.0; if (!scene.fog.near0) { scene.fog.near0 = scene.fog.near; scene.fog.far0 = scene.fog.far; }
+  scene.fog.near = scene.fog.near0 * (k === 1 ? 0.55 : k === 2 ? 0.7 : 1); scene.fog.far = scene.fog.far0 * (k === 1 ? 0.6 : k === 2 ? 0.75 : 1);
+  if (!k) return;
+  const N = k === 1 ? 7000 : 5000, V = k === 1 ? 2 : 1, pos = new Float32Array(N * 3 * V); wx.vel = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const x = (Math.random() - 0.5) * 90, y = Math.random() * 40, z = (Math.random() - 0.5) * 90; for (let v = 0; v < V; v++) { const j = (i * V + v) * 3; pos[j] = x; pos[j + 1] = y + v * 0.55; pos[j + 2] = z; } wx.vel[i] = k === 1 ? 18 + Math.random() * 8 : 1.2 + Math.random() * 1.2; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  wx.V = V;
+  if (k === 1) wx.pts = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8d6e6, transparent: true, opacity: 0.35, depthWrite: false }));
+  else wx.pts = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 0.14, transparent: true, opacity: 0.9, depthWrite: false }));
+  wx.pts.frustumCulled = false; scene.add(wx.pts);
+}
+function weatherTick(dt) {
+  if (!wx.pts) return; if (mode === 'menu') { applyWeather(0); return; }
+  const a = wx.pts.geometry.attributes.position, P = a.array, cx = camera.position.x, cz = camera.position.z, T = performance.now() / 1000;
+  const V = wx.V || 1;
+  for (let i = 0, n = wx.vel.length; i < n; i++) {
+    const j = i * V * 3; let x = P[j], y = P[j + 1] - wx.vel[i] * dt, z = P[j + 2]; if (wx.kind === 2) x += Math.sin(T + i) * 0.4 * dt;
+    if (y < 0) { y = 38 + Math.random() * 4; x = cx + (Math.random() - 0.5) * 90; z = cz + (Math.random() - 0.5) * 90; }
+    else if (Math.abs(x - cx) > 46 || Math.abs(z - cz) > 46) { x = cx + (Math.random() - 0.5) * 90; z = cz + (Math.random() - 0.5) * 90; }
+    for (let v = 0; v < V; v++) { const q = j + v * 3; P[q] = x; P[q + 1] = y + v * 0.55; P[q + 2] = z; }
+  }
+  a.needsUpdate = true;
+}
+let compCur = null;
+const tName = (t) => t === 'me' ? clubName() : (OPP_CLUBS[t] || {}).name || '?';
+const tOvr = (t) => t === 'me' ? career.teamOvr(SMS(settings.name)) : (OPP_CLUBS[t] || {}).ovr || 60;
+const tLogo = (t) => t === 'me' ? myLogo() : oppLogo(t);
+function pois(l) { let k = 0, p = 1; const L = Math.exp(-l); do { k++; p *= Math.random(); } while (p > L && k < 9); return k - 1; }
+function simScore(a, b) { const d = (tOvr(a) - tOvr(b)) * 0.045; return [pois(Math.max(0.25, 1.35 + d)), pois(Math.max(0.25, 1.35 - d))]; }
+function shuffled(n) { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function seasonNew() {
+  const teams = ['me', ...shuffled(OPP_CLUBS.length).slice(0, 7)], n = teams.length, arr = teams.slice(), fx = [];
+  for (let r = 0; r < n - 1; r++) { const rd = []; for (let i = 0; i < n / 2; i++) rd.push([arr[i], arr[n - 1 - i]]); fx.push(rd); arr.splice(1, 0, arr.pop()); }
+  const tbl = {}; for (const t of teams) tbl[t] = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+  career.data.season = { no: ((career.data.season || {}).no || 0) + 1, teams, fx, r: 0, tbl, done: false, last: [] }; career.touch();
+}
+function cupNew() { career.data.cup = { no: ((career.data.cup || {}).no || 0) + 1, alive: ['me', ...shuffled(OPP_CLUBS.length).slice(0, 7)].sort(() => Math.random() - 0.5), round: 0, done: false, champ: null, out: false, last: [] }; career.touch(); }
+const pts = (r) => r.w * 3 + r.d;
+function seasonRank() { const S = career.data.season; return Object.entries(S.tbl).sort((a, b) => pts(b[1]) - pts(a[1]) || (b[1].gf - b[1].ga) - (a[1].gf - a[1].ga) || b[1].gf - a[1].gf).map(([t]) => t === 'me' ? 'me' : +t); }
+function rec(S, a, b, ga, gb) { const A = S.tbl[a], B = S.tbl[b]; A.p++; B.p++; A.gf += ga; A.ga += gb; B.gf += gb; B.ga += ga; if (ga > gb) { A.w++; B.l++; } else if (gb > ga) { B.w++; A.l++; } else { A.d++; B.d++; } }
+function compOpp(m) {
+  if (m === 'season') { const S = career.data.season; if (!S || S.done) return null; const f = S.fx[S.r].find(x => x.includes('me')); return f ? (f[0] === 'me' ? f[1] : f[0]) : null; }
+  const C = career.data.cup; if (!C || C.done) return null; const i = C.alive.indexOf('me'); return C.alive[i ^ 1];
+}
+function compAfter(win, gf, ga, pkWin) {
+  const c = compCur; compCur = null; if (!c) return '';
+  if (c.k === 'season') {
+    const S = career.data.season; if (!S || S.done) return ''; S.last = [];
+    for (const [a, b] of S.fx[S.r]) { let g; if (a === 'me') g = [gf, ga]; else if (b === 'me') g = [ga, gf]; else g = simScore(a, b); rec(S, a, b, g[0], g[1]); S.last.push([a, b, g[0], g[1]]); }
+    S.r++; let txt = `시즌 ${S.no} · ${S.r}/${S.fx.length}라운드 · 현재 ${seasonRank().indexOf('me') + 1}위`;
+    if (S.r >= S.fx.length) { S.done = true; const pos = seasonRank().indexOf('me') + 1, prize = [20000, 10000, 6000][pos - 1] || 2000; career.data.coins += prize; txt = `시즌 ${S.no} 종료 · 최종 ${pos}위${pos === 1 ? ' 우승!' : ''} · 보상 ${prize.toLocaleString()} 코인`; }
+    career.touch(); return txt;
+  }
+  const C = career.data.cup; if (!C || C.done) return ''; const nx = [], RN = ['8강', '4강', '결승']; C.last = [];
+  for (let i = 0; i < C.alive.length; i += 2) { const a = C.alive[i], b = C.alive[i + 1]; let w;
+    if (a === 'me' || b === 'me') { const o = a === 'me' ? b : a; w = pkWin ? 'me' : o; C.last.push([a, b, a === 'me' ? gf : ga, a === 'me' ? ga : gf]); }
+    else { const g = simScore(a, b); w = g[0] > g[1] ? a : g[1] > g[0] ? b : (Math.random() < 0.5 ? a : b); C.last.push([a, b, g[0], g[1]]); }
+    nx.push(w); }
+  const rn = RN[C.round]; C.alive = nx; C.round++; let txt;
+  if (!nx.includes('me')) { C.done = true; C.out = true; const prize = [1200, 3000, 7000][C.round - 1] || 1200; career.data.coins += prize; txt = `컵 ${rn} 탈락 · 보상 ${prize.toLocaleString()} 코인`; }
+  else if (nx.length === 1) { C.done = true; C.champ = 'me'; career.data.coins += 15000; txt = '컵 우승! 보상 15,000 코인'; }
+  else txt = `컵 ${rn} 통과 · 다음은 ${RN[C.round]}`;
+  career.touch(); return txt;
+}
+function compStart(m) {
+  const oi = compOpp(m); if (oi === null || oi === undefined) return;
+  compCur = { k: m, opp: oi, ko: m === 'cup' }; riv.ai = false; riv.rp0 = null; ov('comp', false);
+  riv.oppInfo = { name: OPP_CLUBS[oi].name, logo: oppLogo(oi) };
+  startLocalTest('11', oppSquad(oi)); MS.reset(); myGoals = 0; rewarded = false; audio.start(); hideMenu();
+}
+function openComp(m) {
+  if (!$('comp')) {
+    const st = document.createElement('style'); st.textContent = `#comp{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(4,7,12,.78);backdrop-filter:blur(8px);color:#fff;font-family:"Noto Sans KR",sans-serif}#comp.on{display:flex}
+#comp .mc{width:min(900px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(160deg,#141b28,#0b0f17);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:22px 26px}#comp h2{margin:0;font:italic 700 26px Oswald,sans-serif;letter-spacing:.06em}#comp .k{font:700 12px Oswald,sans-serif;letter-spacing:.4em;color:#d4ff00}
+#comp table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}#comp td,#comp th{padding:7px 6px;text-align:center}#comp th{color:rgba(255,255,255,.5);font-weight:600;font-size:11px}#comp td.n{text-align:left;display:flex;align-items:center;gap:8px}#comp td.n img{width:22px;height:26px}#comp tr.me{background:rgba(212,255,0,.1)}#comp tr:nth-child(even):not(.me){background:rgba(255,255,255,.03)}
+#comp .nx{display:flex;align-items:center;justify-content:center;gap:22px;margin:16px 0;padding:14px;border-radius:12px;background:rgba(255,255,255,.04)}#comp .nx img{width:48px;height:58px}#comp .nx b{font:700 18px "Noto Sans KR",sans-serif}#comp .nx i{font:italic 700 22px Oswald,sans-serif;color:#d4ff00}
+#comp .br{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}#comp .br div{background:rgba(255,255,255,.04);border-radius:10px;padding:10px}#comp .br p{margin:4px 0;font-size:13px}#comp .br p.me{color:#d4ff00}#comp .res{font-size:12px;color:rgba(255,255,255,.6);margin-top:8px}
+#comp .ft{display:flex;justify-content:space-between;gap:10px;margin-top:16px}#comp button{font:700 14px "Noto Sans KR",sans-serif;padding:11px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}#comp button.acc{background:#d4ff00;color:#0b1220;border-color:#d4ff00}`;
+    document.head.appendChild(st); const d = document.createElement('div'); d.id = 'comp'; document.body.appendChild(d);
+    d.addEventListener('click', (e) => { const b = e.target.closest('button[data-c]'); if (!b) return; const a = b.dataset.c, md = d.dataset.m;
+      if (a === 'x') ov('comp', false); else if (a === 'new') { if (md === 'season') seasonNew(); else cupNew(); drawComp(md); } else if (a === 'play') compStart(md); });
+  }
+  if (m === 'season' && !career.data.season) seasonNew(); if (m === 'cup' && !career.data.cup) cupNew();
+  $('comp').dataset.m = m; drawComp(m); ov('comp', true);
+}
+function drawComp(m) {
+  const opp = compOpp(m), lg = (t) => `<img src="${tLogo(t)}" alt="">`;
+  let body = '';
+  if (m === 'season') {
+    const S = career.data.season, rk = seasonRank();
+    body = `<div class="k">LEAGUE · SEASON ${S.no}</div><h2>시즌 리그</h2><p style="opacity:.6;font-size:13px;margin:6px 0 0">8팀 리그 · 7라운드 · 승 3점 · 무 1점 · 최종 순위 보상 (1위 20,000 / 2위 10,000 / 3위 6,000 코인)</p>
+      <table><tr><th>#</th><th style="text-align:left">클럽</th><th>경기</th><th>승</th><th>무</th><th>패</th><th>득실</th><th>승점</th></tr>${rk.map((t, i) => { const r = S.tbl[t]; return `<tr class="${t === 'me' ? 'me' : ''}"><td>${i + 1}</td><td class="n">${lg(t)}${esc2(tName(t))}</td><td>${r.p}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gf - r.ga >= 0 ? '+' : ''}${r.gf - r.ga}</td><td><b>${pts(r)}</b></td></tr>`; }).join('')}</table>
+      ${S.last && S.last.length ? `<div class="res">지난 라운드 · ${S.last.map(([a, b, x, y]) => `${esc2(tName(a))} ${x}-${y} ${esc2(tName(b))}`).join(' · ')}</div>` : ''}
+      ${opp !== null ? `<div class="nx">${lg('me')}<b>${esc2(clubName())}</b><i>VS</i><b>${esc2(tName(opp))}</b>${lg(opp)}</div><p style="text-align:center;font-size:12px;opacity:.6">${S.r + 1}라운드 · 상대 OVR ${tOvr(opp)}</p>` : `<div class="nx"><b>시즌이 끝났어요 · 최종 ${rk.indexOf('me') + 1}위</b></div>`}`;
+  } else {
+    const C = career.data.cup, RN = ['8강', '4강', '결승'];
+    const pairs = []; for (let i = 0; i < C.alive.length; i += 2) pairs.push(C.alive.slice(i, i + 2));
+    body = `<div class="k">KNOCKOUT CUP ${C.no}</div><h2>컵 대회</h2><p style="opacity:.6;font-size:13px;margin:6px 0 0">8팀 토너먼트 · 비기면 연장전 · 승부차기 · 우승 15,000 코인</p>
+      <div class="br">${RN.map((n, r) => `<div><b>${n}</b>${r === C.round && !C.done ? pairs.map(p => `<p class="${p.includes('me') ? 'me' : ''}">${p.map(t => esc2(tName(t))).join(' vs ')}</p>`).join('') : r < C.round ? '<p style="opacity:.5">완료</p>' : '<p style="opacity:.4">대기</p>'}</div>`).join('')}</div>
+      ${C.last && C.last.length ? `<div class="res">지난 라운드 · ${C.last.map(([a, b, x, y]) => `${esc2(tName(a))} ${x}-${y} ${esc2(tName(b))}`).join(' · ')}</div>` : ''}
+      ${opp !== null && opp !== undefined ? `<div class="nx">${lg('me')}<b>${esc2(clubName())}</b><i>${RN[C.round]}</i><b>${esc2(tName(opp))}</b>${lg(opp)}</div>` : `<div class="nx"><b>${C.champ === 'me' ? '🏆 우승했어요!' : '탈락했어요'}</b></div>`}`;
+  }
+  const can = opp !== null && opp !== undefined;
+  $('comp').innerHTML = `<div class="mc">${body}<div class="ft"><button data-c="x">닫기</button><div style="display:flex;gap:10px"><button data-c="new">${m === 'season' ? '새 시즌' : '새 대회'}</button><button data-c="play" class="acc" ${can ? '' : 'disabled'}>경기 시작</button></div></div></div>`;
+}
+window.__openComp = (m) => openComp(m);
+const spect = { on: false, stop: null };
+async function spectStart(roomId) {
+  const N = await getNet(); const r = await N.peekRoom(roomId).catch(() => null);
+  if (!r || r.state !== 'play') { hub && hub.toast('지금 볼 수 있는 경기가 없어요', 'bad'); return; }
+  $('frPanel').classList.remove('on'); spect.on = true; hideMenu();
+  const tp = { readyState: 1, onmessage: null, send() {}, close() {} };
+  if (r.net === 'server') {
+    let sock = null, dead = false;
+    const conn = () => { sock = new WebSocket(GAME_SERVER.replace(/^http/, 'ws') + '/ws'); sock.onopen = () => sock.send(JSON.stringify({ t: 'join', watch: true, room: roomId, start: r.startAt, uid: N.uid })); sock.onmessage = (e) => tp.onmessage && tp.onmessage(e); sock.onclose = () => { if (!dead && spect.on) setTimeout(conn, 800); }; };
+    conn(); spect.stop = () => { dead = true; try { sock.close(); } catch {} };
+  } else spect.stop = N.spectate(roomId, (s, ev, list, p) => tp.onmessage && tp.onmessage({ data: JSON.stringify({ t: 's', s, ev, list, pz: p }) }));
+  startOnline(tp); myId = 'spectator'; serverMode = false;
+  showMsg('관전 중<small>Esc → 경기 나가기로 관전을 끝내요</small>', '', 4, { tag: 'MATCH' });
+}
+function spectStop() { spect.on = false; if (spect.stop) try { spect.stop(); } catch {} spect.stop = null; ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; pzReset(); applyWeather(0); showMenu(); }
+
 function hostPauseTick() {
   if (!startTeams || sim.m.phase === 'fulltime' || !NET || bcast.on) { if (pz.on) setPause(false); pz.away = {}; pz.selfAt = 0; return; }
   const now = performance.now(); let w = null;
@@ -1111,7 +1378,8 @@ function startClientMatch(r) {
 
 function startOnline(tp) {
   ws = tp; netConnected = true;
-  mode = 'online'; view = new Sim({ halfSeconds: settings.half }); myIdx = -1; me = null; myGoals = 0; rewarded = false; pzReset();
+  mode = 'online'; view = new Sim({ halfSeconds: settings.half }); myIdx = -1; me = null; myGoals = 0; rewarded = false; pzReset(); MS.reset();
+  if (NET && NET.room.data) { applyWeather(roomOpts(NET.room.data).wx); if (!spect.on) setState('match'); }
   ws.onmessage = (e) => {
     const d = JSON.parse(e.data);
     if (d.t === 'welcome') { myId = d.id; myIdx = d.idx; }
@@ -1159,7 +1427,7 @@ function rebuildNames() {
   sim.players.forEach((p, i) => { const tag = tagEls[i]; if (tag) tag.textContent = `${p.num} ${p.name}`; });
 }
 
-const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyX: 'walk' };
+const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint', ShiftRight: 'sprint', KeyX: 'walk', KeyT: 'press' };
 addEventListener('keydown', (e) => {
   if (bcast.on && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); endBroadcast(); return; }
   if (mode === 'menu') return;
@@ -1171,6 +1439,9 @@ addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (e.code === 'KeyF') startCharge('lob');
   if (e.code === 'KeyZ' && !e.repeat) startCharge('finesse');
+  if (e.code === 'KeyG') startCharge('through');
+  if (e.code === 'KeyM') { e.preventDefault(); mgrToggle(); return; }
+  if (/^Digit[1-4]$/.test(e.code) && myIdx >= 0 && view.ball.ctrl === myIdx) { const k = +e.code.slice(5); act({ a: 'skill', k, side: input.l && !input.r ? -1 : 1 }); showPrompt(`<b style="color:#d4ff00;letter-spacing:.08em">${['', '스텝오버', '드래그백', '룰렛', '치고 달리기'][k]}</b>`, 0.7); }
   if (e.code === 'Space') { e.preventDefault(); queueKick({ a: 'kick', type: 'header', power: 0.7 }); }
   if (e.code === 'KeyC') { act({ a: 'slide' });
     const vp = myIdx >= 0 && view.players[myIdx];
@@ -1192,6 +1463,7 @@ addEventListener('keyup', (e) => {
   if (keymap[e.code]) input[keymap[e.code]] = false;
   if (e.code === 'KeyF') releaseCharge('lob');
   if (e.code === 'KeyZ') releaseCharge('finesse');
+  if (e.code === 'KeyG') releaseCharge('through');
   if (e.code === 'Tab') showTags = false;
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1240,8 +1512,9 @@ function releaseCharge(type) {
   const power = Math.min(1, 0.25 + charge.t / 0.9);
   const curve = input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0;
   if (type === 'finesse') { if (myIdx >= 0 && chars[myIdx]) chars[myIdx].curlAt = performance.now(); const fp = finessePower(power); queueKick({ a: 'kick', type: 'shot', power: fp, curve: finesseCurve(fp) }); charge = null; return; }
-  if (spAim()) { queueKick({ a: 'kick', type, power, curve: type === 'pass' ? spCurve * 0.4 : spCurve }); charge = null; return; }
-  queueKick({ a: 'kick', type, power, curve: type === 'pass' ? curve * 0.4 : curve });
+  const pl = type === 'pass' || type === 'through';
+  if (spAim()) { queueKick({ a: 'kick', type, power, curve: pl ? spCurve * 0.4 : spCurve }); charge = null; return; }
+  queueKick({ a: 'kick', type, power, curve: pl ? curve * 0.4 : curve });
   charge = null;
 }
 const finessePower = (p) => 0.35 + 0.5 * p;
@@ -1249,7 +1522,7 @@ function finesseCurve(power) {
   const K = 1.6;
   if (input.l && !input.r) return K; if (input.r && !input.l) return -K;
   const me = myIdx >= 0 ? view.players[myIdx] : null; if (!me) return K;
-  const d = (me.team === 0 ? 1 : -1) * (view.m.half === 1 ? 1 : -1), gx = d * PITCH.HL;
+  const d = (me.team === 0 ? 1 : -1) * (view.m.half % 2 === 1 ? 1 : -1), gx = d * PITCH.HL;
   const fx = Math.sin(input.yaw), fz = Math.cos(input.yaw), gX = gx - me.x, gZ = -me.z, dot = gX * fx + gZ * fz;
   let px = gX - fx * dot, pz = gZ - fz * dot;
   if (Math.hypot(px, pz) < 0.8) { px = -fz * Math.sign(me.z || 1); pz = fx * Math.sign(me.z || 1); }
@@ -1354,7 +1627,7 @@ function tryKick() {
   else if (mode === 'online' && me) {
     const b = view.ball, d = Math.hypot(b.x - me.x, b.z - me.z);
     const ok = b.held === myIdx || (b.ctrl === myIdx && a.type !== 'header' && d < 1.1 && b.y < 0.6) || assistReach(Object.assign({}, me, { yaw: input.yaw }), b, a.type === 'header' || b.y > 1.25) || ((view.m.phase === 'setpiece' || view.m.phase === 'kickoff') && view.m.sp && view.m.sp.taker === myIdx && d < 2.3);
-    if (ok) { ws.send(JSON.stringify({ t: 'act', a })); pendingKick = null; localKickAt = performance.now(); const mp = view.players[myIdx]; mp.kickT = 0; mp.kickType = { pass: 1, shot: 2, lob: 3, header: 4, throw: 5 }[a.type] || 1; }
+    if (ok) { ws.send(JSON.stringify({ t: 'act', a })); pendingKick = null; localKickAt = performance.now(); const mp = view.players[myIdx]; mp.kickT = 0; mp.kickType = { pass: 1, through: 1, shot: 2, lob: 3, header: 4, throw: 5 }[a.type] || 1; }
   }
 }
 function act(a) { if (mode === 'solo') sim.humanAction(myId, Object.assign(a, { yaw: input.yaw })); else ws?.send(JSON.stringify({ t: 'act', a })); }
@@ -1381,6 +1654,7 @@ let lastPhase = '', lastMsg = '', lastShot = null;
 const fx = { shake: 0, fov: 0, stop: 0, hit: 0 };
 
 function handleEvent(e) {
+  MS.ev(e);
   const cam = camera.position;
   const dAt = (x, z) => Math.hypot(x - cam.x, z - cam.z);
   const b = view.ball;
@@ -1435,9 +1709,14 @@ function handleEvent(e) {
       break;
     }
     case 'trainReset': cutFade(); break;
-    case 'halftime': showMsg('하프타임', '', 5, { tag: 'HALF TIME' }); break;
+    case 'halftime': showMsg(view.m.half === 3 ? '연장 전반 종료' : '하프타임', '', 5, { tag: 'HALF TIME' }); break;
+    case 'extratime': showMsg('연장전<small>무승부 · 연장 전후반 진행</small>', '', 5, { tag: 'HALF TIME' }); break;
+    case 'shootout': showMsg('승부차기<small>5명씩 · 동점이면 서든데스</small>', '', 3.5, { tag: 'PENALTY' }); break;
+    case 'pen': { if (e.goal) audio.roar(); else audio.ooh(); showMsg(`${e.goal ? '성공!' : '실축'}<small>승부차기 ${e.g[0]} - ${e.g[1]}</small>`, e.goal ? 'goal' : '', 1.9, { tag: 'PENALTY', team: e.team, col: e.goal ? '#d4ff00' : '#ff9f0a' }); break; }
+    case 'offside': { const p = view.players[e.p]; audio.boo(); showMsg(`오프사이드${p ? `<small>${p.num} ${p.name}</small>` : ''}`, '', 2.2, { tag: 'REFEREE', icon: 'flag', col: '#ffd400', team: e.team }); break; }
+    case 'sub': { const p = view.players[e.p]; showMsg(`선수 교체<small>OUT ${esc2(e.out)} · IN ${p ? esc2(p.name) : ''}</small>`, '', 2.8, { tag: 'MATCH', team: e.team }); if (mode === 'solo') rebuildNames(); break; }
     case 'forfeit': { const myT = myIdx >= 0 && view.players[myIdx] ? view.players[myIdx].team : -1; showMsg(myT >= 0 && myT !== e.team ? '기권승!<small>상대가 경기를 나갔어요</small>' : '기권<small>팀원이 모두 나갔어요</small>', 'goal', 4); break; }
-    case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]} · R 키로 다시 시작</small>`, 'goal', 999, { tag: 'FULL TIME' }); break;
+    case 'fulltime': showMsg(`경기 종료<small>${view.m.score[0]} : ${view.m.score[1]}${e.pens ? ` (PK ${e.pens[0]}-${e.pens[1]})` : ''}</small>`, 'goal', 6, { tag: 'FULL TIME' }); break;
   }
 }
 
@@ -1640,9 +1919,10 @@ function frame(now) {
   if (charge) charge.t += dt;
   input.carry = myIdx >= 0 && view.ball && view.ball.ctrl === myIdx;
   if (hosting && mode === 'solo') hostPauseTick();
+  ctlTick(dt); MS.tick(dt); weatherTick(dt);
   if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on && hosting && pz.on) {
     const p = sim.players[myIdx]; p.vx = p.vz = 0; p.yaw = input.yaw; hostPublishTick(dt);
-  } else if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on) {
+  } else if (mode === 'solo' && myIdx >= 0 && !replay.paused && !bcast.on && !mgr.on) {
     const p = sim.players[myIdx];
     const lk = spLock();
     if (spAim() || lk === 'ko') holdAtBall(p, dt);
@@ -1658,7 +1938,7 @@ function frame(now) {
     swCd -= dt;
     if (sim.players[myIdx].human !== myId) myIdx = sim.humanIndex(myId);
   } else if (mode === 'online' && me) {
-    const sp = view.players[me.idx];
+    const sp = view.players[me.idx]; me.fat = sp.fat || 0;
     guestStallTick();
     if (pz.on) { me.vx = me.vz = 0; }
     else if (spAim() || spLock() === 'ko') holdAtBall(me, dt);
@@ -1672,7 +1952,7 @@ function frame(now) {
     if (!pz.on) tryKick();
     sendAcc += dt; pingTimer += dt;
     if (pingTimer > 1 && ws && ws.readyState === 1) { pingTimer = 0; ws.send(JSON.stringify({ t: 'ping', c: performance.now() })); }
-    if (sendAcc > (serverMode || (NET && NET.fastLink()) ? 1 / 30 : 1 / 15) && ws && ws.readyState === 1) { sendAcc = 0; ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: +me.vx.toFixed(2), vz: +me.vz.toFixed(2), yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: input.sprint, tp: me.tp })); }
+    if (sendAcc > (serverMode || (NET && NET.fastLink()) ? 1 / 30 : 1 / 15) && ws && ws.readyState === 1) { sendAcc = 0; ws.send(JSON.stringify({ t: 'in', x: +me.x.toFixed(3), z: +me.z.toFixed(3), vx: +me.vx.toFixed(2), vz: +me.vz.toFixed(2), yaw: +input.yaw.toFixed(3), pitch: +input.pitch.toFixed(3), sprint: input.sprint, jk: !!input.jk, tp: me.tp })); }
   } else if (mode === 'menu' && view === sim) {
     acc += dt; let n = 0; while (acc >= 1 / 60 && n < 3) { sim.step(1 / 60); acc -= 1 / 60; n++; sim.events.length = 0; }
   }
@@ -1726,7 +2006,7 @@ function frame(now) {
   smooth.ball.y = Math.max(BALL_R, smooth.ball.y);
   const liveView = view;
   if (myIdx >= 0 && view.players[myIdx] && view.players[myIdx].tp !== lastMyTp) {
-    if (lastMyTp !== undefined) { cutFade(); const sp = view.m.sp; input.yaw = view.m.phase === 'setpiece' && sp && sp.type === 'throw' && sp.taker === myIdx ? (sp.z > 0 ? Math.PI : 0) : view.players[myIdx].yaw; camInit = false; }
+    if (lastMyTp !== undefined) { cutFade(); const sp = view.m.sp; const vp = view.players[myIdx]; input.yaw = view.m.phase === 'setpiece' && sp && sp.type === 'throw' && sp.taker === myIdx ? (sp.z > 0 ? Math.PI : 0) : view.m.phase === 'setpiece' && sp && sp.type === 'penalty' && sp.taker === myIdx && Number.isFinite(sp.x) ? Math.atan2(Math.sign(sp.x) * PITCH.HL - vp.x, -vp.z) : vp.yaw; camInit = false; }
     lastMyTp = view.players[myIdx].tp;
   }
   if (!replay.on) recordHistory(now); else applyReplay(dt);
@@ -1884,10 +2164,15 @@ function frame(now) {
   if (sun.position.distanceToSquared(_shF.copy(sunDir).multiplyScalar(200)) > 1e-3) { sun.target.position.set(0, 0, 0); sun.position.copy(sunDir).multiplyScalar(200); renderer.shadowMap.needsUpdate = true; }
   drawScreens(dt);
   if (!rewarded && myIdx >= 0 && mode !== 'menu' && view.m.phase === 'fulltime') {
-    rewarded = true; const my = view.players[myIdx].team, sc = view.m.score;
-    const got = career.reward({ win: sc[my] > sc[1 - my], draw: sc[my] === sc[1 - my], goals: myGoals }); renderCareer();
-    if (riv.rp0 !== null && (riv.ai || (NET && NET.room.data && NET.room.data.rk))) { const s2 = sc.slice(); setTimeout(() => { rivResult(s2, my); riv.rp0 = null; riv.ai = false; }, 2600); }
-    else setTimeout(() => showMsg(`+${got.toLocaleString()} 코인<small>로비의 '내 선수'에서 훈련·강화할 수 있어요</small>`, '', 5), 3500);
+    rewarded = true; const my = view.players[myIdx].team, sc = view.m.score.slice(), so = view.m.so, tie = sc[my] === sc[1 - my];
+    const win = sc[my] > sc[1 - my] || (tie && !!so && so.g[my] > so.g[1 - my]), draw = tie && !so, pens = so ? so.g.slice() : null;
+    const got = career.reward({ win, draw, goals: myGoals }); renderCareer();
+    const local = mode === 'solo' && !hosting && soloKind === '11';
+    const rep = local ? career.afterMatch(MS.cardReport(my)) : [];
+    const cmp = local ? compAfter(win, sc[my], sc[1 - my], pens ? pens[my] > pens[1 - my] : win) : '';
+    const ranked = riv.rp0 !== null && (riv.ai || (NET && NET.room.data && NET.room.data.rk));
+    const next = () => { if (ranked) { rivResult(sc, my, pens); riv.rp0 = null; riv.ai = false; } else showMsg(`+${got.toLocaleString()} 코인<small>${cmp || "로비의 '내 선수'에서 훈련·강화할 수 있어요"}</small>`, '', 6); };
+    setTimeout(() => MS.show({ my, sc, pens, win, draw, rep, cmp, next }), 2200);
   }
   updateAimLine(now);
   updateHud(dt);
@@ -1927,7 +2212,7 @@ function cutFade() { cutEl.style.transition = 'none'; cutEl.style.opacity = '1';
 function recordHistory(now) {
   if (mode === 'menu') return;
   const goalPh = view.m.phase === 'goal';
-  const H = goalPh ? (replay.frames && replay.cam === 'face' && (replay.t2 || 0) < 1.1 ? replay.frames : null) : history;
+  const H = goalPh ? (hlRec && now / 1000 - hlRec.t0 < 1.8 ? hlRec.frames : null) : history;
   if (!H) return;
   const t = now / 1000; if (H.length && t - H[H.length - 1].t < 1 / HIST_HZ) return;
   H.push({ t,
@@ -1997,6 +2282,7 @@ const gfx = (() => {
 window.__gfx = gfx;
 function startGoalShow(e) {
   if (mode === 'menu') return;
+  if (history.length > 8 && MS.hl.length < 8) { hlRec = { frames: history.slice(), t0: performance.now() / 1000, scorer: e.p, team: e.team, score: view.m.score.slice(), gi: Object.assign({}, view.m.goalInfo || {}) }; MS.hl.push(hlRec); }
   const gi = view.m.goalInfo || {}, pl = e.p >= 0 ? view.players[e.p] : null;
   history.length = 0;
   const nm = gi.name || (pl && pl.name) || '', num = gi.num || (pl && pl.num) || '';
@@ -2029,6 +2315,8 @@ const cardFx = (() => {
 })();
 const _rh = new THREE.Vector3(), _fh = new THREE.Vector3();
 function endGoalShow() {
+  if (hlQ.length) { hlNext(); return; }
+  if (hlPlaying) { hlPlaying = false; setTimeout(() => MS.reopen(), 350); }
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
   gfx.replayOn(false); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
   if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
@@ -2155,6 +2443,7 @@ function updateCamera(dt) {
     if (go > 0.003 || getEl.style.opacity !== '0') getEl.style.opacity = go > 0.003 ? go.toFixed(3) : '0'; }
   if (replay.cam && broadcastCam(dt)) return;
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
+  if (spect.on) { const b = smooth.ball; _bc.set(Math.max(-PITCH.HL + 6, Math.min(PITCH.HL - 6, b.x)) * 0.9, 21, -PITCH.HW - 26); camera.position.lerp(_bc, 1 - Math.exp(-dt * 2.2)); _bl.lerp(_tv.set(b.x, 0.5, b.z * 0.8), 1 - Math.exp(-dt * 4)); if (camera.fov !== 34) { camera.fov = 34; camera.updateProjectionMatrix(); } camera.lookAt(_bl); return; }
   const me2 = myIdx >= 0 && mode !== 'menu' ? chars[myIdx] : null;
   if (me2 && !view.players[myIdx].gone) {
     const s = smooth.players[myIdx];
@@ -2237,7 +2526,8 @@ function updateHud(dt) {
   const m = view.m;
   for (let k = 0; k < 2; k++) { const el = $('s' + k), v = String(m.score[k]); if (el.textContent !== v) { el.textContent = v; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   $('clk').textContent = fmtClock(m.clock);
-  $('half').textContent = m.phase === 'fulltime' ? '종료' : m.phase === 'halftime' ? 'HT' : m.half === 1 ? '전반' : '후반';
+  $('half').textContent = m.phase === 'fulltime' ? '종료' : m.so ? 'PK' : m.phase === 'halftime' ? 'HT' : ['', '전반', '후반', '연장 전', '연장 후'][m.half] || '';
+  { const pk = $('pkSc'), t = m.so ? `${m.so.g[0]}-${m.so.g[1]}` : ''; if (pk.textContent !== t) pk.textContent = t; }
   if (m.phase !== lastPhase || m.msg !== lastMsg) {
     const spT = m.sp ? m.sp.team : -1;
     if (m.phase === 'setpiece' && m.msg) showMsg(m.msg.replace('!', ''), '', 2.2, { tag: m.sp && m.sp.type === 'penalty' ? 'PENALTY' : 'SET PIECE', icon: m.sp && { corner: 'flag', goalkick: 'goal', throw: 'throw', freekick: 'ball', penalty: 'spot' }[m.sp.type], team: spT, col: m.sp && m.sp.type === 'penalty' ? '#ff3b30' : undefined });

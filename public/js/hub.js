@@ -2,6 +2,7 @@ import { dispClub } from './career.js';
 import { career, cardHTML, myLogo, loadLogo, SLOT_POS, ME_SLOT, posGroup, tierOf, clubCrest, smName, STAT_KEYS, STAT_KO } from './career.js';
 import * as UT from './ut.js';
 import { IC } from './icons.js';
+import { FORMS, FORM_POS } from './sim.js';
 
 const $ = (id) => document.getElementById(id);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -119,7 +120,9 @@ const PAGES = {
 
   squad() {
     const nm = name(), sq = career.squadCards(nm), ch = career.chem(nm), st = S.squad, C = career.data;
-    const XY = [[50, 88], [85, 68], [62, 72], [38, 72], [15, 68], [72, 46], [50, 54], [28, 46], [82, 22], [50, 15], [18, 22]];
+    const FF = FORMS[C.form], FP = FORM_POS[C.form] || SLOT_POS;
+    const XY = FF ? FF.map(([fx, fz]) => [50 - fz * 1.67, 15 + (-4 - fx) / 46 * 73]) : [[50, 88], [85, 68], [62, 72], [38, 72], [15, 68], [72, 46], [50, 54], [28, 46], [82, 22], [50, 15], [18, 22]];
+    const un = (c) => { const u = c && c.id ? career.unavail(c.id) : ''; return u === 'inj' ? '<em class="unv">부상</em>' : u === 'ban' ? '<em class="unv">정지</em>' : ''; };
     let bench = career.bench();
     if (st.sel >= 0) { const g = SLOT_POS[st.sel]; bench = bench.sort((a, b) => ((posGroup(b.pos) === posGroup(g)) - (posGroup(a.pos) === posGroup(g))) || b.ovr - a.ovr); }
     if (st.f !== 'all') bench = bench.filter(c => st.f === 'GK' ? c.pos === 'GK' : posGroup(c.pos) === st.f);
@@ -128,7 +131,7 @@ const PAGES = {
     const SK = [['pac', '스피드'], ['sho', '슛'], ['pas', '패스'], ['dri', '드리블'], ['def', '수비'], ['phy', '피지컬']];
     const pay = (c) => Math.max(4, Math.round((c.ovr - 45) / 2)), payT = sq.reduce((a, c) => a + pay(c), 0);
     const scol = (v) => v >= 88 ? '#3ee07a' : v >= 80 ? '#f2d24b' : v >= 70 ? '#f29a4a' : '#a98cff';
-    const row = (c, i, slot) => `<div class="sqr${slot === st.sel ? ' sel' : ''}" data-act="${slot >= 0 ? 'slot' : 'bench'}" ${slot >= 0 ? `data-i="${slot}"` : `data-id="${c.id}"`}>${posCell(slot >= 0 ? SLOT_POS[slot] : c.pos)}<span class="nm">${tierChip(c)}<b>${esc(smName(c.name))}</b></span><span>${slot >= 0 ? chemDia(ch.per[slot]) : ''}</span><span class="py">${pay(c)}</span><span class="ovc">${c.ovr}</span><span>${c.me && C.level ? `<i class="enhc">${C.level}</i>` : '<i class="enhc e0">1</i>'}</span></div>`;
+    const row = (c, i, slot) => `<div class="sqr${slot === st.sel ? ' sel' : ''}" data-act="${slot >= 0 ? 'slot' : 'bench'}" ${slot >= 0 ? `data-i="${slot}"` : `data-id="${c.id}"`}>${posCell(slot >= 0 ? FP[slot] : c.pos)}<span class="nm">${tierChip(c)}<b>${esc(smName(c.name))}</b>${un(c)}</span><span>${slot >= 0 ? chemDia(ch.per[slot]) : ''}</span><span class="py">${pay(c)}</span><span class="ovc">${c.ovr}</span><span>${c.me && C.level ? `<i class="enhc">${C.level}</i>` : '<i class="enhc e0">1</i>'}</span></div>`;
     return `<div class="sqm">
       <div class="sqm-l">
         <div class="sqm-top">
@@ -143,7 +146,7 @@ const PAGES = {
         <div class="sqm-bot">
           <div class="mg"><img src="${myLogo()}" alt=""><div><small>감독</small><b>${esc(smName(nm))}</b></div></div>
           <div class="tc"><small>팀컬러</small><div><span>${IC.club}<b>${ch.total}</b></span><span>${IC.squad}<b>${ch.inPos.filter(Boolean).length}</b></span><span>${IC.star}<b>${sq.filter(c => c.special).length}</b></span></div></div>
-          <div class="fmn"><small>포메이션</small><div class="dd">4-3-3</div></div>
+          <div class="fmn"><small>포메이션 · 전술</small><div class="dd fmb"><button data-act="form">${esc(C.form)} ▾</button><button data-act="tacA">${['수비적', '균형', '공격적'][C.tac.att + 1]}</button><button data-act="tacP">${['물러서기', '보통 압박', '강한 압박'][C.tac.press + 1]}</button></div></div>
         </div>
       </div>
       <aside class="sqm-r">
@@ -289,6 +292,8 @@ function eventDetail(e) {
 const MODES = {
   rivals: { name: '디비전 라이벌스', tag: '랭크 · 온라인 · 친구와 대결', desc: '라이벌스 경기로 포인트를 모아 디비전을 올리고 주간 보상을 받으세요. 디비전이 높을수록 보상이 커지고, 디비전 3부터 챔피언스에 참가할 수 있어요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(230,140,40,.75),transparent 60%),linear-gradient(135deg,#3a2414,#120c08)' },
   champs: { name: '챔피언스', tag: '최상위 · 주말 리그 · 디비전 3 이상', desc: '라이벌스 상위 유저만 들어올 수 있는 주말 리그. 이길 때마다 큰 보상을 받아요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(80,120,255,.8),transparent 60%),linear-gradient(135deg,#141c3c,#080a16)' },
+  season: { name: '시즌 리그', tag: 'AI 클럽 8팀 · 7라운드 리그', desc: '내 클럽으로 AI 클럽들과 리그를 치러요. 승 3점 · 무 1점, 최종 순위에 따라 코인 보상을 받아요. 경고 누적 · 부상 선수는 다음 경기에 못 나와요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(255,170,60,.75),transparent 60%),linear-gradient(135deg,#2a1a08,#0c0805)' },
+  cup: { name: '컵 대회', tag: '8강 토너먼트 · 연장 · 승부차기', desc: '지면 바로 탈락! 비기면 연장전과 승부차기로 승자를 가려요. 우승하면 15,000 코인.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(230,60,90,.75),transparent 60%),linear-gradient(135deg,#2a0812,#0c0508)' },
   friendly: { name: '온라인 친선전', tag: '캐주얼 · 랭크 없음 · 11 vs 11 / 1 vs 1', desc: '랭크 포인트 걱정 없이 친구와 자유롭게. 방을 만들거나 친구 방에 들어가 바로 대결하세요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(60,220,170,.7),transparent 60%),linear-gradient(135deg,#0e2e2a,#06100e)' },
 };
 function divTrack(rp) {
@@ -315,11 +320,16 @@ function modeScreen(m) {
   } else if (m === 'champs') {
     stats = `<div class="ms-st"><div><small>참가 조건</small><b>디비전 3 이상</b></div><div><small>내 디비전</small><b>${d.name}</b></div><div><small>승리 보상</small><b>2,500 코인 + 200 XP</b></div></div>`;
     btn = `<button class="btn acc" data-act="playmode" data-m="champs" ${open ? '' : 'disabled'}>${open ? IC.play + '챔피언스 플레이' : IC.lock + '아직 참가할 수 없어요'}</button>`;
+  } else if (m === 'season' || m === 'cup') {
+    const X = career.data[m];
+    stats = m === 'season' ? `<div class="ms-st"><div><small>방식</small><b>8팀 리그 · 7라운드</b></div><div><small>진행</small><b>${X ? (X.done ? '시즌 종료' : `${X.r}/7 라운드`) : '새 시즌'}</b></div><div><small>우승 보상</small><b>20,000 코인</b></div></div>`
+      : `<div class="ms-st"><div><small>방식</small><b>8강 토너먼트</b></div><div><small>진행</small><b>${X ? (X.done ? (X.champ ? '우승' : '탈락') : ['8강', '4강', '결승'][X.round]) : '새 대회'}</b></div><div><small>우승 보상</small><b>15,000 코인</b></div></div>`;
+    btn = `<button class="btn acc" data-act="playmode" data-m="${m}">${IC.play}${m === 'season' ? '시즌 열기' : '컵 대회 열기'}</button>`;
   } else {
     stats = `<div class="ms-st"><div><small>방식</small><b>11 vs 11 · 1 vs 1</b></div><div><small>보상</small><b>코인 + 시즌 XP</b></div><div><small>랭크</small><b>영향 없음</b></div></div>`;
     btn = `<button class="btn acc" data-act="playmode" data-m="friendly">${IC.play}친선전 시작</button>`;
   }
-  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : '온라인'}</small><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
+  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : k === 'season' || k === 'cup' ? 'AI 대전' : '온라인'}</small><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
   return `<div class="ms"><div class="ms-l">${head(M.name, '플레이 · 온라인', '', esc(M.tag), esc(M.desc))}${stats}${mid}<div class="ms-btns">${btn}<button class="btn" data-act="sub" data-v="events">라이브 이벤트 보기</button></div><div class="ms-tiles">${tiles}</div></div><aside>${objCard()}</aside></div>`;
 }
 
@@ -510,6 +520,9 @@ const ACT = {
   },
   bench: (b) => { const st = S.squad; if (st.sel < 0) { toast('먼저 경기장에서 바꿀 자리를 누르세요'); return; } career.setSlot(st.sel, b.dataset.id); st.sel = -1; render(); O.changed && O.changed(); },
   sqf: (b) => { S.squad.f = b.dataset.v; render(); },
+  form: () => { const ks = Object.keys(FORMS), f = ks[(ks.indexOf(career.data.form) + 1) % ks.length]; career.setForm(f); toast(`포메이션 ${f}`, 'ok'); render(); },
+  tacA: () => { const t = career.data.tac; career.setTac({ att: t.att >= 1 ? -1 : t.att + 1 }); render(); },
+  tacP: () => { const t = career.data.tac; career.setTac({ press: t.press >= 1 ? -1 : t.press + 1 }); render(); },
   autobuild: () => { career.autoBuild(); S.squad.sel = -1; toast('가장 좋은 선수들로 편성했어요', 'ok'); render(); O.changed && O.changed(); },
   msub: (b) => { const m = S.market; m.sub = b.dataset.s; m.sel = null; m.list = null; if (m.sub === 'search') m.res = null; render(); },
   msearch: () => { readFilters(); S.market.res = UT.search(S.market.f); S.market.pg = 0; S.market.sel = null; render(); },
