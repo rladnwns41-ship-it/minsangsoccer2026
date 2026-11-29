@@ -1177,7 +1177,7 @@ export class Sim {
       b: [r2(this.ball.x), r2(this.ball.y), r2(this.ball.z), r2(this.ball.vx), r2(this.ball.vy), r2(this.ball.vz), r2(this.ball.wx), r2(this.ball.wy), r2(this.ball.wz), this.ball.held, this.ball.ctrl, this.ball.lastTouch],
       r: [r2(this.ref.x), r2(this.ref.z), r2(this.ref.vx), r2(this.ref.vz), r2(this.ref.yaw), this.ref.card, r2(this.ref.cardT), this.ref.point],
       l: this.lines.map(l => [r2(l.x), r2(l.z), r2(l.vx || 0), r2(Math.max(0, l.flag))]),
-      m: { phase: this.m.phase, phaseT: r2(this.m.phaseT), score: this.m.score, clock: Math.floor(this.m.clock), half: this.m.half, msg: this.m.msg, sp: this.m.sp ? { type: this.m.sp.type, team: this.m.sp.team, taker: this.m.sp.taker } : null, goalInfo: this.m.goalInfo || null },
+      m: { phase: this.m.phase, phaseT: r2(this.m.phaseT), score: this.m.score, clock: Math.floor(this.m.clock), half: this.m.half, msg: this.m.msg, sp: this.m.sp ? { type: this.m.sp.type, team: this.m.sp.team, taker: this.m.sp.taker, x: r2(this.m.sp.x), z: r2(this.m.sp.z) } : null, goalInfo: this.m.goalInfo || null },
       t: this.time,
     };
   }

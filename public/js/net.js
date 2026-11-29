@@ -182,7 +182,7 @@ async function guestConnect() {
   const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
   await set(ref(db, base + '/offer'), JSON.stringify(pc.localDescription));
   off(onValue(ref(db, base + '/answer'), async (s) => { const v = s.val(); if (!v || pc.currentRemoteDescription) return; try { await pc.setRemoteDescription(JSON.parse(v)); } catch (e) { console.warn('p2p answer', e); } }));
-  off(onChildAdded(ref(db, base + '/hi'), (s) => { try { pc.addIceCandidate(JSON.parse(s.val())); } catch {} }));
+  off(onChildAdded(ref(db, base + '/hi'), (s) => { if (pc.signalingState === 'closed') return; try { pc.addIceCandidate(JSON.parse(s.val())).catch(() => {}); } catch {} }));
 }
 async function hostAccept(guest, offerStr) {
   if (peers[guest] && peers[guest].offer === offerStr) return;
@@ -198,7 +198,7 @@ async function hostAccept(guest, offerStr) {
   await pc.setRemoteDescription(JSON.parse(offerStr));
   const ans = await pc.createAnswer(); await pc.setLocalDescription(ans);
   await set(ref(db, base + '/answer'), JSON.stringify(pc.localDescription));
-  off(onChildAdded(ref(db, base + '/gi'), (s) => { try { pc.addIceCandidate(JSON.parse(s.val())); } catch {} }));
+  off(onChildAdded(ref(db, base + '/gi'), (s) => { if (pc.signalingState === 'closed') return; try { pc.addIceCandidate(JSON.parse(s.val())).catch(() => {}); } catch {} }));
 }
 function allP2P() {
   const ps = Object.keys((room.data || {}).players || {}).filter(u => u !== uid);

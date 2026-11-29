@@ -1226,7 +1226,8 @@ const SP_AIM = { freekick: 1, penalty: 1, corner: 1, goalkick: 1 };
 function spAim() { const m = view.m, sp = m && m.sp; return myIdx >= 0 && !replay.on && m.phase === 'setpiece' && sp && sp.taker === myIdx && !!SP_AIM[sp.type] && view.players[myIdx] && !view.players[myIdx].off; }
 function spLock() { const m = view.m, sp = m && m.sp; if (myIdx < 0 || replay.on || !sp || sp.taker !== myIdx || !view.players[myIdx] || view.players[myIdx].off) return ''; if (m.phase === 'kickoff') return 'ko'; if (m.phase === 'setpiece' && sp.type === 'throw') return 'throw'; return ''; }
 function holdAtThrow(p, dt) {
-  const sp = view.m.sp, sz = Math.sign(sp.z) || 1, k = 1 - Math.exp(-dt * 14);
+  const sp = view.m.sp; if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.z)) return;
+  const sz = Math.sign(sp.z) || 1, k = 1 - Math.exp(-dt * 14);
   p.x += (sp.x - p.x) * k; p.z += (sz * (PITCH.HW + 0.55) - p.z) * k; p.vx = p.vz = 0; p.yaw = input.yaw;
 }
 function holdAtBall(p, dt) {
@@ -1471,7 +1472,8 @@ function drawMini() {
   const g = mini; g.clearRect(0, 0, MINI.W, MINI.H); g.drawImage(MINI.bg, 0, 0);
   const b = view.ball, holder = b.held >= 0 ? b.held : b.ctrl;
   if (myIdx >= 0 && smooth.players[myIdx] && !view.players[myIdx].gone) {
-    const s = smooth.players[myIdx], x = mX(s.x), z = mZ(s.z), a = Math.atan2(Math.cos(input.yaw) * MINI.sz, Math.sin(input.yaw) * MINI.sx);
+    const s = smooth.players[myIdx]; if (!Number.isFinite(s.x) || !Number.isFinite(s.z)) { s.x = view.players[myIdx].x || 0; s.z = view.players[myIdx].z || 0; }
+    const x = mX(s.x), z = mZ(s.z), a = Math.atan2(Math.cos(input.yaw) * MINI.sz, Math.sin(input.yaw) * MINI.sx);
     const gr = g.createRadialGradient(x, z, 4, x, z, 70); gr.addColorStop(0, 'rgba(212,255,0,.38)'); gr.addColorStop(1, 'rgba(212,255,0,0)');
     g.fillStyle = gr; g.beginPath(); g.moveTo(x, z); g.arc(x, z, 70, a - 0.55, a + 0.55); g.closePath(); g.fill();
   }

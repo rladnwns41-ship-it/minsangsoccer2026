@@ -3192,7 +3192,7 @@ func (s *Sim) Snapshot() map[string]any {
 	}
 	var sp any
 	if s.m.sp != nil {
-		sp = map[string]any{"type": s.m.sp.typ, "team": s.m.sp.team, "taker": s.m.sp.taker}
+		sp = map[string]any{"type": s.m.sp.typ, "team": s.m.sp.team, "taker": s.m.sp.taker, "x": r2(s.m.sp.x), "z": r2(s.m.sp.z)}
 	}
 	var gi any
 	if s.m.goalInfo != nil {
