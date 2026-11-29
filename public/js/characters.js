@@ -369,7 +369,7 @@ const _qI = new THREE.Quaternion();
 const pick = (...ns) => { const ok = ns.filter(n => clips[n]); return ok[Math.floor(Math.random() * ok.length)] || ns[0]; };
 export function updateCharacter(ch, st, dt, far) {
   ch.skipAcc += dt;
-  if (far && ch.skipAcc < 1 / 30) return;
+  if (far && ch.skipAcc < 1 / 30) { if (ch.lift > 0.002) ch.root.position.y += ch.lift; return; }
   const adt = ch.skipAcc; ch.skipAcc = 0;
   const L = ch.last;
   if (st.kickT !== undefined && st.kickT < 0.2 && (L.kickT === undefined || st.kickT < L.kickT)) {
@@ -424,12 +424,15 @@ export function updateCharacter(ch, st, dt, far) {
     if ((st.ballH || 1) < 0.45 && clips.gkScoop && !(ch.one && /gkDive/.test(ch.one.name))) { const i = info.gkScoop || { contact: 0.8 }; playOnce(ch, 'gkScoop', { start: Math.max(0, i.contact - 0.5), hold: true }); }
     else playOnce(ch, pick('gkCatch', 'gkCatch2', 'gkCatch3', 'gkCatch4'), { start: 0.2, hold: true });
   }
-  if (st.celebrate > 0 && st.speed < 1.2 && !ch.celebOn) {
-    const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump', 'victory', 'excited'], nm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate']));
-    const once = /^(slide|gkDive|bicycle)$/.test(nm);
-    playOnce(ch, nm, { loop: !once, hold: once, full: true, start: once ? 0 : Math.random() * 2, fade: 0.35 }); ch.celebOn = true;
+  if (st.celebrate > 0 && !(L.celebrate > 0)) { ch.celebNm = null; ch.celebDone = false; }
+  if (ch.celebOn && !(ch.one && ch.one.celeb)) ch.celebOn = false;
+  if (st.celebrate > 0 && st.speed < 1.2 && !ch.celebOn && !ch.celebDone && !(ch.one && !ch.one.loop && ch.one.left > 0.3 && !/^(clap|cheer|fistPump|excited|victory|receive)$/.test(ch.one.name))) {
+    if (!ch.celebNm) { const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump', 'victory', 'excited']; ch.celebNm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate'])); ch.celebStart = Math.random() * 2; }
+    const nm = ch.celebNm, once = /^(slide|gkDive|bicycle)$/.test(nm);
+    if (clips[nm]) { playOnce(ch, nm, { loop: !once, hold: once, full: true, start: once ? 0 : ch.celebStart, fade: 0.35 }); ch.one.celeb = true; ch.celebOn = true; if (once) ch.celebDone = true; }
   }
-  if (ch.celebOn && (!(st.celebrate > 0) || st.speed > 1.8)) { ch.celebOn = false; if (ch.one) stopOnce(ch, 0.35); }
+  if (ch.celebOn && (!(st.celebrate > 0) || st.speed > 3.2)) { ch.celebOn = false; if (ch.one && ch.one.celeb) stopOnce(ch, 0.35); }
+  if (!(st.celebrate > 0) && ch.one && ch.one.celeb) stopOnce(ch, 0.35);
   if (ch.isGK && !ch.one && st.speed < 0.3 && !st.holding && clips.gkDirect) { ch.gkIdleT = (ch.gkIdleT || 4 + Math.random() * 6) - adt; if (ch.gkIdleT <= 0) { ch.gkIdleT = 7 + Math.random() * 8; playOnce(ch, 'gkDirect', { start: Math.random() * 2, fade: 0.35 }); ch.one.left = Math.min(ch.one.left, 2.6); } }
   if (ch.isGK && ch.one && ch.one.name === 'gkDirect' && st.speed > 0.6) stopOnce(ch, 0.25);
   if (st.throwing && !L.throwing) { const i = info.throwIn || { contact: 1.5 }; const hold = i.hold ?? Math.max(0, i.contact - 0.35); playOnce(ch, 'throwIn', { start: Math.max(0, Math.min(i.contact - 0.9, hold - 0.45)), hold: true, fade: 0.35 }); ch.one.a.paused = false; ch.one.pauseAt = hold; }
@@ -513,7 +516,7 @@ export function updateCharacter(ch, st, dt, far) {
   if (st.protest > 0.01) { const k = st.protest; rot(B.RightArm, 0, 0, -1.05 * k); rot(B.LeftArm, 0, 0, 1.05 * k); rot(B.RightForeArm, 0, 0, -0.55 * k); rot(B.LeftForeArm, 0, 0, 0.55 * k); rot(B.Head, 0.12 * k, 0, 0); }
   if (st.shame) { ch.shameK = Math.min(1, (ch.shameK || 0) + adt * 2); const k = ch.shameK; rot(B.Neck, 0.3 * k, 0, 0); rot(B.Head, 0.4 * k, 0, 0); rot(B.Spine2, 0.12 * k, 0, 0); } else ch.shameK = 0;
   { const lt = st.slideT > 0 ? 1 : 0; ch.lungeA = (ch.lungeA || 0) + (lt * (ch.lungeK || 1) - (ch.lungeA || 0)) * (1 - Math.exp(-adt * (lt ? 14 : 6)));
-    if (ch.lungeA > 0.01) { const k = ch.lungeA; rot(B.Spine, 0.22 * k, 0, 0); rot(B.Spine1, 0.16 * k, 0, 0); rot(B.LeftArm, 0, 0, 0.5 * k); rot(B.RightArm, 0, 0, -0.5 * k); } }
+    if (ch.lungeA > 0.01 && !(ch.one && /^(slideTackle|runSlide|tackle2)$/.test(ch.one.name))) { const k = ch.lungeA; rot(B.Spine, 0.22 * k, 0, 0); rot(B.Spine1, 0.16 * k, 0, 0); rot(B.LeftArm, 0, 0, 0.5 * k); rot(B.RightArm, 0, 0, -0.5 * k); } }
   if (st.stagger > 0 && !(ch.pStag > 0) && !st.downT) { const nm = (ch.sS || 0) > 2.5 ? 'stumble' : 'hitReact'; if (clips[nm]) { playOnce(ch, nm, { full: true, speed: nm === 'stumble' ? 1.1 : 1.25, mirror: Math.random() < 0.5 }); ch.stagClip = true; } else ch.stagClip = false; }
   if (st.miss > 0 && !(ch.pMiss > 0) && (ch.sS || 0) < 1.5 && clips.disappointed) { playOnce(ch, 'disappointed', { full: true, speed: 1.2, start: 0.2 }); ch.missClip = true; } else if (!(st.miss > 0)) ch.missClip = false;
   ch.pStag = st.stagger; ch.pMiss = st.miss;
@@ -529,6 +532,12 @@ export function updateCharacter(ch, st, dt, far) {
   if (st.point) rot(B.LeftArm, 0, 0, 1.3);
   if (st.flag) rot(B.RightArm, 0, 0, -2.1);
   if (st.call && !ch.one) rot(B.RightArm, 0, 0, -2.0);
+  { const gr = ch.one && /^(slideTackle|runSlide|tackle2|slide|hitLegs|trip|fallen|standUp|gkDive2?|gkScoop|bicycle)$/.test(ch.one.name) && B.LeftHand && B.RightHand;
+    let need = 0;
+    if (gr) { ch.root.updateMatrixWorld(true); const y1 = B.LeftHand.getWorldPosition(_gv).y, y2 = B.RightHand.getWorldPosition(_gv).y; need = Math.min(0.22, Math.max(0, 0.045 - Math.min(y1, y2))); }
+    ch.lift = (ch.lift || 0) + (need - (ch.lift || 0)) * (1 - Math.exp(-adt * (need > (ch.lift || 0) ? 30 : 6)));
+    if (ch.lift > 0.002) ch.root.position.y += ch.lift; }
 }
+const _gv = new THREE.Vector3();
 
 export function animInfo() { return info; }

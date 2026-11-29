@@ -26,8 +26,8 @@ const (
 	PLAYER_R  = 0.5
 )
 
-var homeNames = []string{"김민재", "이강인", "손흥민", "황희찬", "조규성", "정우영", "황인범", "설영우", "김진수", "조현우", "오현규"}
-var awayNames = []string{"Silva", "Moreau", "Ruiz", "Okafor", "Novak", "Berg", "Costa", "Lindt", "Duarte", "Kane", "Ivanov"}
+var homeNames = []string{"김민채", "이강민", "손흥만", "황희천", "조규선", "정우연", "황인봄", "설영오", "김진서", "조현오", "오현교"}
+var awayNames = []string{"Silva", "Moreau", "Ruiz", "Okafor", "Novak", "Berg", "Costa", "Lindt", "Duarte", "Kaine", "Ivanov"}
 
 type formSlot struct {
 	role string

@@ -3,8 +3,8 @@ export const PITCH = { HL: 52.5, HW: 34, GOAL_HW: 3.66, GOAL_H: 2.44, GOAL_D: 2.
 export const BALL_R = 0.11;
 const KICK_LEAD = 0.1;
 const G = 9.81, DRAG = 0.0135, MAGNUS = 0.010, PLAYER_R = 0.5;
-const HUMAN_NAMES_HOME = ['김민재', '이강인', '손흥민', '황희찬', '조규성', '정우영', '황인범', '설영우', '김진수', '조현우', '오현규'];
-const HUMAN_NAMES_AWAY = ['Silva', 'Moreau', 'Ruiz', 'Okafor', 'Novak', 'Berg', 'Costa', 'Lindt', 'Duarte', 'Kane', 'Ivanov'];
+const HUMAN_NAMES_HOME = ['김민채', '이강민', '손흥만', '황희천', '조규선', '정우연', '황인봄', '설영오', '김진서', '조현오', '오현교'];
+const HUMAN_NAMES_AWAY = ['Silva', 'Moreau', 'Ruiz', 'Okafor', 'Novak', 'Berg', 'Costa', 'Lindt', 'Duarte', 'Kaine', 'Ivanov'];
 
 const FORMATION = [
   { role: 'GK', x: -50, z: 0, num: 1 },

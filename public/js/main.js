@@ -28,11 +28,11 @@ const QUALITY = {
 };
 const gpuName = (() => { try { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
 const weakGPU = /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
-const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '손흥민', time: 'day' };
+const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '김선수', time: 'day' };
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {}
 if (weakGPU && !settings.picked) settings.quality = 'low';
 else if (!weakGPU && !settings.picked && settings.quality === 'medium' && !settings.hiDefault) { settings.quality = 'high'; settings.hiDefault = 1; }
-if (!settings.name || settings.name === '앙까라') settings.name = '손흥민';
+if (!settings.name || settings.name === '앙까라') settings.name = '김선수';
 settings.v = 8;
 const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stringify(settings)); } catch {} };
 
@@ -1694,7 +1694,7 @@ function handleEvent(e) {
       startGoalShow(e);
       if (e.p === myIdx && myIdx >= 0 && !e.own) myGoals++;
       view.players.forEach((p, i) => { if (p.role === 'GK' && p.team !== e.team && chars[i]) chars[i].cue = 'gkMiss'; });
-      view.players.forEach((p, i) => { if (!chars[i] || i === e.p || p.role === 'GK' || p.gone || p.off || i === myIdx) return; const r = Math.random(); if (p.team === e.team && r < 0.6) chars[i].cue = 'clap'; else if (p.team !== e.team && r < 0.4) chars[i].cue = 'disappointed'; });
+      view.players.forEach((p, i) => { if (!chars[i] || i === e.p || p.role === 'GK' || p.gone || p.off || i === myIdx) return; const r = Math.random(); if (p.team !== e.team && r < 0.4) chars[i].cue = 'disappointed'; });
       break;
     }
     case 'card': {
