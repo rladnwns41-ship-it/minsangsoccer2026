@@ -523,6 +523,7 @@ $('ctrls').addEventListener('click', (e) => { if (e.target === $('ctrls')) $('ct
 function hideMenu() { $('menu').style.display = 'none'; requestLock(); }
 function showMenu() {
   $('menu').style.display = 'grid';
+  if (!inMatch()) { try { fx.hold = 0; fx.get = 0; hadBall = false; getEl.style.opacity = '0'; } catch {} }
   renderCareer();
   const live = inMatch(), m = view.m, sc = live ? `${m.score[0]} : ${m.score[1]} · ${Math.floor(m.clock / 60)}분` : '';
   $('playH').textContent = live ? '경기 계속하기' : '디비전 라이벌스';
