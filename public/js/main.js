@@ -1272,7 +1272,7 @@ function openComp(m) {
   if (!$('comp')) {
     const st = document.createElement('style'); st.textContent = `#comp{position:fixed;inset:0;z-index:55;display:none;align-items:center;justify-content:center;background:rgba(4,7,12,.78);backdrop-filter:blur(8px);color:#fff;font-family:"Noto Sans KR",sans-serif}#comp.on{display:flex}
 #comp .mc{width:min(900px,94vw);max-height:92vh;overflow:auto;background:linear-gradient(160deg,#141b28,#0b0f17);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:22px 26px}#comp h2{margin:0;font:italic 700 26px Oswald,sans-serif;letter-spacing:.06em}#comp .k{font:700 12px Oswald,sans-serif;letter-spacing:.4em;color:#d4ff00}
-#comp table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}#comp td,#comp th{padding:7px 6px;text-align:center}#comp th{color:rgba(255,255,255,.5);font-weight:600;font-size:11px}#comp td.n{text-align:left;display:flex;align-items:center;gap:8px}#comp td.n img{width:22px;height:26px}#comp tr.me{background:rgba(212,255,0,.1)}#comp tr:nth-child(even):not(.me){background:rgba(255,255,255,.03)}
+#comp table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}#comp td,#comp th{padding:5px 6px;text-align:center}#comp th{color:rgba(255,255,255,.5);font-weight:600;font-size:11px}#comp td.n{text-align:left;display:flex;align-items:center;gap:8px}#comp td.n img{width:22px;height:26px}#comp tr.me{background:rgba(212,255,0,.1)}#comp tr:nth-child(even):not(.me){background:rgba(255,255,255,.03)}
 #comp .nx{display:flex;align-items:center;justify-content:center;gap:22px;margin:16px 0;padding:14px;border-radius:12px;background:rgba(255,255,255,.04)}#comp .nx img{width:48px;height:58px}#comp .nx b{font:700 18px "Noto Sans KR",sans-serif}#comp .nx i{font:italic 700 22px Oswald,sans-serif;color:#d4ff00}
 #comp .br{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:12px}#comp .br div{background:rgba(255,255,255,.04);border-radius:10px;padding:10px}#comp .br p{margin:4px 0;font-size:13px}#comp .br p.me{color:#d4ff00}#comp .res{font-size:12px;color:rgba(255,255,255,.6);margin-top:8px}
 #comp .ft{display:flex;justify-content:space-between;gap:10px;margin-top:16px}#comp button{font:700 14px "Noto Sans KR",sans-serif;padding:11px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;cursor:pointer}#comp button.acc{background:#d4ff00;color:#0b1220;border-color:#d4ff00}`;
@@ -2173,9 +2173,10 @@ function frame(now) {
     const got = career.reward({ win, draw, goals: myGoals }); renderCareer();
     const local = mode === 'solo' && !hosting && soloKind === '11';
     const rep = local ? career.afterMatch(MS.cardReport(my)) : [];
+    const ck = local && compCur ? compCur.k : '';
     const cmp = local ? compAfter(win, sc[my], sc[1 - my], pens ? pens[my] > pens[1 - my] : win) : '';
     const ranked = riv.rp0 !== null && (riv.ai || (NET && NET.room.data && NET.room.data.rk));
-    const next = () => { if (ranked) { rivResult(sc, my, pens); riv.rp0 = null; riv.ai = false; } else showMsg(`+${got.toLocaleString()} 코인<small>${cmp || "로비의 '내 선수'에서 훈련·강화할 수 있어요"}</small>`, '', 6); };
+    const next = () => { if (ranked) { rivResult(sc, my, pens); riv.rp0 = null; riv.ai = false; } else showMsg(`+${got.toLocaleString()} 코인<small>${cmp || "로비의 '내 선수'에서 훈련·강화할 수 있어요"}</small>`, '', 6); if (ck) setTimeout(() => { if (mode === 'solo' && view.m.phase === 'fulltime') { leaveMatch(); openComp(ck); } }, 2500); };
     setTimeout(() => MS.show({ my, sc, pens, win, draw, rep, cmp, next }), 2200);
   }
   updateAimLine(now);
@@ -2286,7 +2287,7 @@ const gfx = (() => {
 window.__gfx = gfx;
 function startGoalShow(e) {
   if (mode === 'menu') return;
-  if (history.length > 8 && MS.hl.length < 8) { hlRec = { frames: history.slice(), t0: performance.now() / 1000, scorer: e.p, team: e.team, score: view.m.score.slice(), gi: Object.assign({}, view.m.goalInfo || {}) }; MS.hl.push(hlRec); }
+  if (history.length > 3 && MS.hl.length < 8) { hlRec = { frames: history.slice(), t0: performance.now() / 1000, scorer: e.p, team: e.team, score: view.m.score.slice(), gi: Object.assign({}, view.m.goalInfo || {}) }; MS.hl.push(hlRec); }
   const gi = view.m.goalInfo || {}, pl = e.p >= 0 ? view.players[e.p] : null;
   history.length = 0;
   const nm = gi.name || (pl && pl.name) || '', num = gi.num || (pl && pl.num) || '';
