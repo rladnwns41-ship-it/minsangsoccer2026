@@ -1735,7 +1735,8 @@ function showMsg(html, cls = '', t = 2.5, o = {}) {
   m.className = cls === 'goal' ? 'big' : ''; void m.offsetWidth; m.classList.add('show'); msgT = t;
 }
 let _pH = null;
-function showPrompt(html, t = 0.2) { const p = $('prompt'); if (_pH !== html) { p.innerHTML = html; _pH = html; } if (p.style.opacity !== '1') p.style.opacity = 1; promptT = t; }
+const TCH_TXT = [['우클릭', '패스'], ['좌클릭', '슛'], ['휠 클릭', '개인기'], ['Shift', '질주']];
+function showPrompt(html, t = 0.2) { const p = $('prompt'); if (_pH !== html) { _pH = html; if (document.body.classList.contains('touch')) for (const [x, y] of TCH_TXT) html = html.split(x).join(y); p.innerHTML = html; } if (p.style.opacity !== '1') p.style.opacity = 1; promptT = t; }
 const teamShort = ['FCS', 'ATR'];
 const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let lastPhase = '', lastMsg = '', lastShot = null;
@@ -2732,4 +2733,71 @@ window.DONE = true;
 }
 setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500);
 setTimeout(hideLoad, 8000);
+const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+if (TOUCH) {
+  document.body.classList.add('touch');
+  const tc = document.createElement('div'); tc.id = 'tc';
+  tc.innerHTML = `<div class="tc-joy"><i></i></div><div class="tc-top"><button data-t="pause">Ⅱ</button><button data-t="view">시점</button></div><div class="tc-pad"><button class="b1" data-s="1"></button><button class="b2" data-s="2"></button><button class="b3" data-s="3"></button><button class="b4" data-s="4"></button><button class="b5" data-s="5">질주</button><button class="b6" data-s="6"></button><button class="b7" data-s="7">헤딩</button></div><div class="tc-sk"></div><div class="tc-rot"><b>⟳</b>가로로 돌려주세요</div>`;
+  document.body.appendChild(tc);
+  const joy = tc.querySelector('.tc-joy'), knob = joy.firstChild, sk = tc.querySelector('.tc-sk');
+  sk.innerHTML = SK_NAME.map((n, k) => k ? `<button data-k="${k}">${n}</button>` : '').join('');
+  const vk2 = (code, down) => { const s = settings.keys; settings.keys = 'std'; try { vkey(code, down); } finally { settings.keys = s; } };
+  const iAmGK = () => myIdx >= 0 && view.players[myIdx] && view.players[myIdx].role === 'GK';
+  const SET = {
+    atk: { 1: ['슛', { c: 'shot' }], 2: ['패스', { c: 'pass' }], 3: ['스루', { c: 'through' }], 4: ['로빙', { c: 'lob' }], 6: ['개인기', { f: 'sk' }] },
+    def: { 1: ['슬라이딩', { k: 'KeyC' }], 2: ['태클', { k: 'KeyE' }], 3: ['압박', { h: 'press' }], 4: ['전환', { k: 'KeyR' }], 6: ['패스!', { k: 'KeyQ' }] },
+    gk: { 1: ['슬라이딩', { k: 'KeyC' }], 2: ['다이브 →', { k: 'KeyE' }], 3: ['압박', { h: 'press' }], 4: ['다이브 ←', { k: 'KeyQ' }], 6: ['패스!', { f: 'none' }] }
+  };
+  let cur = '', held = {};
+  const pads = [...tc.querySelectorAll('.tc-pad button')];
+  const relabel = () => {
+    const s = myIdx >= 0 && view.ball.ctrl === myIdx ? 'atk' : iAmGK() ? 'gk' : 'def';
+    if (s === cur) return; cur = s;
+    for (const b of pads) { const d = SET[s][b.dataset.s]; if (d) { b.textContent = d[0]; b.style.visibility = d[1].f === 'none' ? 'hidden' : ''; } }
+    tc.classList.toggle('atk', s === 'atk'); if (s !== 'atk') sk.classList.remove('on');
+  };
+  const press = (b, down, id) => {
+    const n = b.dataset.s;
+    if (n === '5') { input.sprint = down; return; }
+    if (n === '7') { if (down) vk2('Space', true), vk2('Space', false); return; }
+    const d = down ? SET[cur][n] && SET[cur][n][1] : held[id]; if (!d) return;
+    if (down) held[id] = d; else delete held[id];
+    if (d.c) down ? startCharge(d.c) : releaseCharge(d.c);
+    else if (d.k) vk2(d.k, down);
+    else if (d.h) input[d.h] = down;
+    else if (d.f === 'sk' && down) sk.classList.toggle('on');
+  };
+  const J = { id: null, x: 0, y: 0 }, L = { id: null, x: 0, y: 0 }, B = {};
+  const setJoy = (dx, dy) => {
+    const R = 56, m = Math.hypot(dx, dy), k = m > R ? R / m : 1;
+    knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
+    const nx = dx / R, ny = dy / R, a = Math.min(1, m / R);
+    input.l = nx < -0.38; input.r = nx > 0.38; input.f = ny < -0.38; input.b = ny > 0.38; input.walk = a > 0.2 && a < 0.55;
+  };
+  const clearJoy = () => { J.id = null; input.f = input.b = input.l = input.r = input.walk = false; knob.style.transform = ''; joy.classList.remove('on'); };
+  tc.addEventListener('pointerdown', (e) => {
+    if (mode === 'menu') return;
+    const t = e.target.closest('button');
+    if (t && t.dataset.t) { e.preventDefault(); if (t.dataset.t === 'pause') { clearJoy(); input.sprint = false; charge = null; showMenu(); } else vk2('KeyV', true); return; }
+    if (t && t.dataset.k) { e.preventDefault(); doSkill(+t.dataset.k, input.l && !input.r ? -1 : 1); sk.classList.remove('on'); return; }
+    if (t && t.dataset.s) { e.preventDefault(); t.classList.add('dn'); B[e.pointerId] = t; press(t, true, e.pointerId); return; }
+    if (e.clientX < innerWidth * 0.42 && J.id === null) { J.id = e.pointerId; J.x = e.clientX; J.y = e.clientY; joy.style.left = J.x + 'px'; joy.style.top = J.y + 'px'; joy.classList.add('on'); setJoy(0, 0); }
+    else if (L.id === null) { L.id = e.pointerId; L.x = e.clientX; L.y = e.clientY; }
+  });
+  addEventListener('pointermove', (e) => {
+    if (e.pointerId === J.id) setJoy(e.clientX - J.x, e.clientY - J.y);
+    else if (e.pointerId === L.id) { input.yaw -= (e.clientX - L.x) * 0.0062; input.pitch = Math.max(-1.35, Math.min(1.2, input.pitch - (e.clientY - L.y) * 0.0048)); L.x = e.clientX; L.y = e.clientY; }
+  }, { passive: true });
+  const up = (e) => {
+    if (e.pointerId === J.id) clearJoy();
+    if (e.pointerId === L.id) L.id = null;
+    const b = B[e.pointerId]; if (b) { b.classList.remove('dn'); delete B[e.pointerId]; press(b, false, e.pointerId); }
+  };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  tc.addEventListener('contextmenu', (e) => e.preventDefault());
+  const tick = () => { const on = mode !== 'menu' && menuEl.style.display === 'none'; tc.classList.toggle('on', on); if (on) relabel(); else if (J.id !== null) clearJoy(); requestAnimationFrame(tick); };
+  tick();
+  const goFull = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); };
+  addEventListener('pointerdown', (e) => { if (e.target.closest('#tc') && mode !== 'menu') goFull(); }, { passive: true });
+}
 }
