@@ -134,6 +134,8 @@ type Player struct {
 	mvAI                     *MoveP
 	spdK                     float64
 	pendKick                 *PendKick
+	rushT                    float64
+	timedK                   bool
 	remote                   bool
 	inT                      float64
 	see                      *See
@@ -473,7 +475,7 @@ func kickAim2(players []*Player, b *Ball, p *Player, typ string, power float64, 
 	}
 	yaw, el, speed, tgt := p.yaw, 0.0, 10.0, target
 	rcv := -1
-	if (typ == "pass" || typ == "lob" || typ == "through" || typ == "driven" || typ == "lobthrough") && tgt == nil {
+	if (typ == "pass" || typ == "lob" || typ == "through" || typ == "driven" || typ == "lobthrough" || typ == "loft" || typ == "dthrough" || typ == "dlob" || typ == "hlob" || typ == "dlobthrough") && tgt == nil {
 		var best *Player
 		bs := 1e9
 		for _, q := range mates {
@@ -493,7 +495,7 @@ func kickAim2(players []*Player, b *Ball, p *Player, typ string, power float64, 
 		}
 		if best != nil {
 			rcv = best.i
-			if typ == "through" || typ == "lobthrough" {
+			if typ == "through" || typ == "lobthrough" || typ == "dthrough" || typ == "dlobthrough" {
 				L := 5 + power*8
 				tgt = &pt{clamp(best.x+math.Sin(yaw)*L, -HL+2, HL-2), clamp(best.z+math.Cos(yaw)*L, -HW+2, HW-2)}
 			} else {
@@ -520,6 +522,39 @@ func kickAim2(players []*Player, b *Ball, p *Player, typ string, power float64, 
 		} else {
 			speed = 10 + 14*power
 		}
+	case "loft":
+		el = 0.24
+		if tgt != nil {
+			yaw = atan2(tgt.x-b.x, tgt.z-b.z)
+			d := hyp(tgt.x-b.x, tgt.z-b.z)
+			speed = clamp(math.Sqrt(d*GRAV/math.Sin(2*el))*0.9, 8, 26)
+		} else {
+			speed = 10 + 12*power
+		}
+	case "dthrough":
+		if tgt != nil {
+			yaw = atan2(tgt.x-b.x, tgt.z-b.z)
+			d := hyp(tgt.x-b.x, tgt.z-b.z)
+			speed = clamp(9+d*0.78, 12, 31) * (0.9 + power*0.25)
+		} else {
+			speed = 14 + 15*power
+		}
+		el = 0.012
+	case "dlob", "hlob", "dlobthrough":
+		el = 0.42
+		if typ == "hlob" {
+			el = 0.95
+		}
+		if tgt != nil {
+			yaw = atan2(tgt.x-b.x, tgt.z-b.z)
+			d := hyp(tgt.x-b.x, tgt.z-b.z)
+			speed = clamp(math.Sqrt(d*GRAV/math.Sin(2*el))*0.95, 8, 30)
+		} else {
+			speed = 11 + 15*power
+		}
+	case "lowshot":
+		speed = 14 + 20*power
+		el = math.Min(0.03, p.pitch*0.5)
 	case "chip":
 		speed = 9 + 10*power
 		el = clamp(0.6+p.pitch*0.25, 0.42, 0.85)
@@ -582,7 +617,7 @@ func kickAim2(players []*Player, b *Ball, p *Player, typ string, power float64, 
 		speed = 8 + 7*power
 		el = 0.32 + p.pitch*0.3
 	}
-	if p.human != "" && (typ == "shot" || typ == "chip") {
+	if p.human != "" && (typ == "shot" || typ == "chip" || typ == "lowshot") {
 		sy := math.Sin(yaw)
 		gx := -HL
 		if sy >= 0 {
@@ -678,11 +713,11 @@ func assistReach(p *Player, b *Ball, header bool) bool {
 
 func kickTypeNum(t string) int {
 	switch t {
-	case "pass", "through", "driven":
+	case "pass", "through", "driven", "dthrough":
 		return 1
-	case "shot", "chip":
+	case "shot", "chip", "lowshot":
 		return 2
-	case "lob", "lobthrough":
+	case "lob", "lobthrough", "loft", "dlob", "hlob", "dlobthrough":
 		return 3
 	case "header":
 		return 4
@@ -893,6 +928,10 @@ func (s *Sim) skill(p *Player, k int, side float64) bool {
 		b.vx, b.vz = -fx*2.2+rx*1.2, -fz*2.2+rz*1.2
 	case 11:
 		b.vx, b.vz = rx*4.2+fx*0.6, rz*4.2+fz*0.6
+	case 12:
+		b.vx, b.vz, b.vy = fx*1.0+p.vx*0.3, fz*1.0+p.vz*0.3, 3.8
+		b.y = math.Max(b.y, 0.25)
+		p.skillT = 0.7
 	}
 	fr, fd := 0.45, 4.5
 	if k == 1 || k == 6 {
@@ -909,6 +948,45 @@ func (s *Sim) skill(p *Player, k int, side float64) bool {
 		}
 	}
 	s.emit(Ev{"type": "skill", "p": p.i, "k": k})
+	return true
+}
+
+func (s *Sim) mateRun(p *Player, support bool) bool {
+	d := s.dir(p.team)
+	var best *Player
+	bs := 1e9
+	for _, q := range s.players {
+		if q.team != p.team || q == p || q.human != "" || q.role == "GK" || !s.active(q) || q.downT > 0 {
+			continue
+		}
+		dd := hyp(q.x-p.x, q.z-p.z)
+		sc := dd
+		if !support {
+			sc = dd - (q.x-p.x)*d*1.5
+			if q.role == "DF" {
+				sc += 20
+			}
+		}
+		if sc < bs {
+			bs, best = sc, q
+		}
+	}
+	if best == nil {
+		return false
+	}
+	if support {
+		sd := -1.0
+		if best.z > p.z {
+			sd = 1
+		}
+		best.runX = clamp(p.x+d*2, -HL+2, HL-2)
+		best.runZ = clamp(p.z+sd*7, -HW+2, HW-2)
+	} else {
+		best.runX = clamp(best.x+d*16, -HL+4, HL-4)
+		best.runZ = clamp(best.z*0.7, -HW+3, HW-3)
+	}
+	best.runT = 2.4
+	s.emit(Ev{"type": "run", "p": best.i})
 	return true
 }
 
@@ -1205,7 +1283,7 @@ func (s *Sim) HumanAction(id string, a Action) bool {
 			if p.noCtrl > 0 || b.held >= 0 || !s.canReach(p, header) {
 				return false
 			}
-			p.pendKick = &PendKick{typ, power, curve, KICK_LEAD}
+			p.pendKick = &PendKick{typ, power, curve, KICK_LEAD + 0.07}
 			p.kickT = 0
 			if header {
 				p.kickType = 4
@@ -1225,6 +1303,34 @@ func (s *Sim) HumanAction(id string, a Action) bool {
 	case "press":
 		p.pressT = 0.6
 		return true
+	case "retype":
+		k := p.pendKick
+		if k == nil {
+			return false
+		}
+		if a.Type == "timed" {
+			p.timedK = true
+			return true
+		}
+		ok := map[string]string{"pass": "loft", "through": "lobthrough", "dthrough": "dlobthrough", "lob": "driven", "dlob": "driven"}[k.typ]
+		if ok != "" && ok == a.Type {
+			k.typ = a.Type
+			return true
+		}
+		return false
+	case "letrun":
+		p.noCtrl = math.Max(p.noCtrl, 0.45)
+		return true
+	case "rush":
+		for _, q := range s.players {
+			if q.team == p.team && q.role == "GK" && q.human == "" && s.active(q) {
+				q.rushT = 0.5
+				return true
+			}
+		}
+		return false
+	case "run", "support":
+		return s.mateRun(p, a.A == "support")
 	case "skill":
 		sd := 1.0
 		if a.Side < 0 {
@@ -1510,7 +1616,7 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 		sprintErr = 1.6
 	}
 	yaw, el, speed, rcv, tgt := kickAim2(s.players, b, p, typ, power, target, curve)
-	if (typ == "through" || typ == "lobthrough") && rcv >= 0 && tgt != nil {
+	if (typ == "through" || typ == "lobthrough" || typ == "dthrough" || typ == "dlobthrough") && rcv >= 0 && tgt != nil {
 		if q := s.players[rcv]; q.human == "" {
 			q.runT, q.runX, q.runZ = 2.6, tgt.x, tgt.z
 		}
@@ -1523,16 +1629,21 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 		mm := statMods(p.stats)
 		sm = &mm
 	}
-	if sm != nil && typ == "shot" {
+	if sm != nil && (typ == "shot" || typ == "lowshot") {
 		speed *= sm.shotPow
 	}
+	tm := 1.0
+	if p.timedK {
+		tm = 0.45
+	}
+	p.timedK = false
 	fin := typ == "shot" && math.Abs(curve) > 1.05
 	if fin {
 		speed *= 0.84
 		el += 0.035
 	}
 	k1 := 0.5
-	if typ == "shot" {
+	if typ == "shot" || typ == "lowshot" {
 		k1 = 1
 		if fin {
 			k1 = 0.55
@@ -1546,7 +1657,7 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 			k2 = sm.passErr
 		}
 	}
-	err := (0.012 + 0.05*power*power) * sprintErr * k1 * k2
+	err := tm * (0.012 + 0.05*power*power) * sprintErr * k1 * k2
 	yaw += (s.rand() - 0.5) * 2 * err
 	el += (s.rand() - 0.5) * err
 	ch := math.Cos(el)
@@ -1558,9 +1669,11 @@ func (s *Sim) kick(p *Player, typ string, power, curve float64, target *pt, late
 	}
 	sideX, sideZ := math.Cos(yaw), -math.Sin(yaw)
 	back := 0.0
-	if typ == "lob" || typ == "lobthrough" || typ == "chip" {
+	if typ == "lob" || typ == "lobthrough" || typ == "chip" || typ == "hlob" || typ == "loft" {
 		back = -9
-	} else if typ == "shot" {
+	} else if typ == "dlob" || typ == "dlobthrough" {
+		back = -5
+	} else if typ == "shot" || typ == "lowshot" {
 		back = -2
 	}
 	b.wx, b.wz = sideX*back, sideZ*back
@@ -3570,6 +3683,11 @@ func (s *Sim) aiCarrier(p *Player, dt float64) {
 func (s *Sim) aiGK(p *Player, dt float64) {
 	b := s.ball
 	d := s.dir(p.team)
+	if p.rushT > 0 && s.m.phase == "play" && b.held < 0 {
+		p.rushT -= dt
+		s.moveTo(p, b.x, b.z, 8.2, dt, true)
+		return
+	}
 	gx := -d * HL
 	if b.held == p.i {
 		p.holdT += dt

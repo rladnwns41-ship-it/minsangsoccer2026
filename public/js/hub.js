@@ -146,7 +146,7 @@ const PAGES = {
         <div class="sqm-bot">
           <div class="mg"><img src="${myLogo()}" alt=""><div><small>감독</small><b>${esc(smName(nm))}</b></div></div>
           <div class="tc"><small>팀컬러</small><div><span>${IC.club}<b>${ch.total}</b></span><span>${IC.squad}<b>${ch.inPos.filter(Boolean).length}</b></span><span>${IC.star}<b>${sq.filter(c => c.special).length}</b></span></div></div>
-          <div class="fmn"><small>포메이션 · 전술</small><div class="dd fmb"><button data-act="form">${esc(C.form)} ▾</button><button data-act="tacA">${['수비적', '균형', '공격적'][C.tac.att + 1]}</button><button data-act="tacP">${['물러서기', '보통 압박', '강한 압박'][C.tac.press + 1]}</button></div></div>
+          <div class="fmn fmb"><button data-act="form"><small>포메이션</small><b>${esc(C.form)}</b></button><button data-act="tacA"><small>공격 성향</small><b>${['수비적', '균형', '공격적'][C.tac.att + 1]}</b></button><button data-act="tacP"><small>압박</small><b>${['물러서기', '보통', '강한 압박'][C.tac.press + 1]}</b></button></div>
         </div>
       </div>
       <aside class="sqm-r">
@@ -335,7 +335,7 @@ function modeScreen(m) {
     stats = `<div class="ms-st"><div><small>방식</small><b>11 vs 11 · 1 vs 1</b></div><div><small>보상</small><b>코인 + 시즌 XP</b></div><div><small>랭크</small><b>영향 없음</b></div></div>`;
     btn = `<button class="btn acc" data-act="playmode" data-m="friendly">${IC.play}친선전 시작</button>`;
   }
-  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : k === 'season' || k === 'cup' || k === 'duel' ? 'AI 대전' : '온라인'}</small><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
+  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : k === 'season' || k === 'cup' || k === 'duel' ? 'AI 대전' : '온라인'}</small><img class="mtile-art" src="${ART({ rivals: 'gold', champs: 'toty', duel: 'special', season: 'totw', cup: 'tots', friendly: 'bronze' }[k] || 'gold')}" alt=""><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
   return `<div class="ms"><div class="ms-l">${head(M.name, '플레이 · 경기 모드', '', esc(M.tag), esc(M.desc))}${stats}${mid}<div class="ms-btns">${btn}<button class="btn" data-act="sub" data-v="events">라이브 이벤트 보기</button></div><div class="ms-tiles">${tiles}</div></div><aside>${objCard()}</aside></div>`;
 }
 

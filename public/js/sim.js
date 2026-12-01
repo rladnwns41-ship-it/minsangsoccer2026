@@ -36,7 +36,7 @@ export function kickAim(players, b, p, type, power, target, curve = 0) {
   const mates = players.filter(q => q.team === p.team && !q.off && !q.gone && q !== p);
   let yaw = p.yaw, el = 0, speed = 10, tgt = target;
   let rcv = -1;
-  if ((type === 'pass' || type === 'lob' || type === 'through' || type === 'driven' || type === 'lobthrough') && !tgt) {
+  if ((type === 'pass' || type === 'lob' || type === 'through' || type === 'driven' || type === 'lobthrough' || type === 'loft' || type === 'dthrough' || type === 'dlob' || type === 'hlob' || type === 'dlobthrough') && !tgt) {
     let best = null, bs = 1e9;
     for (const q of mates) {
       const dx = q.x - b.x, dz = q.z - b.z, d = Math.hypot(dx, dz); if (d < 3 || d > 55) continue;
@@ -45,7 +45,7 @@ export function kickAim(players, b, p, type, power, target, curve = 0) {
     }
     if (best) {
       rcv = best.i;
-      if (type === 'through' || type === 'lobthrough') { const L = 5 + power * 8; tgt = { x: clamp(best.x + Math.sin(yaw) * L, -PITCH.HL + 2, PITCH.HL - 2), z: clamp(best.z + Math.cos(yaw) * L, -PITCH.HW + 2, PITCH.HW - 2) }; }
+      if (type === 'through' || type === 'lobthrough' || type === 'dthrough' || type === 'dlobthrough') { const L = 5 + power * 8; tgt = { x: clamp(best.x + Math.sin(yaw) * L, -PITCH.HL + 2, PITCH.HL - 2), z: clamp(best.z + Math.cos(yaw) * L, -PITCH.HW + 2, PITCH.HW - 2) }; }
       else tgt = { x: best.x + (best.vx || 0) * 0.6, z: best.z + (best.vz || 0) * 0.6 };
     }
   }
@@ -60,6 +60,19 @@ export function kickAim(players, b, p, type, power, target, curve = 0) {
   } else if (type === 'lobthrough') {
     if (tgt) { yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z); const d = len2(tgt.x - b.x, tgt.z - b.z); el = 0.55; speed = clamp(Math.sqrt(d * G / Math.sin(2 * el)) * 0.95, 8, 28); }
     else { el = 0.55; speed = 10 + 14 * power; }
+  } else if (type === 'loft') {
+    if (tgt) { yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z); const d = len2(tgt.x - b.x, tgt.z - b.z); el = 0.24; speed = clamp(Math.sqrt(d * G / Math.sin(2 * el)) * 0.9, 8, 26); }
+    else { el = 0.24; speed = 10 + 12 * power; }
+  } else if (type === 'dthrough') {
+    if (tgt) { yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z); const d = len2(tgt.x - b.x, tgt.z - b.z); speed = clamp(9 + d * 0.78, 12, 31) * (0.9 + power * 0.25); }
+    else speed = 14 + 15 * power;
+    el = 0.012;
+  } else if (type === 'dlob' || type === 'hlob' || type === 'dlobthrough') {
+    el = type === 'hlob' ? 0.95 : 0.42;
+    if (tgt) { yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z); const d = len2(tgt.x - b.x, tgt.z - b.z); speed = clamp(Math.sqrt(d * G / Math.sin(2 * el)) * 0.95, 8, 30); }
+    else speed = 11 + 15 * power;
+  } else if (type === 'lowshot') {
+    speed = 14 + 20 * power; el = Math.min(0.03, p.pitch * 0.5);
   } else if (type === 'chip') {
     speed = 9 + 10 * power; el = clamp(0.6 + p.pitch * 0.25, 0.42, 0.85);
   } else if (type === 'through') {
@@ -78,7 +91,7 @@ export function kickAim(players, b, p, type, power, target, curve = 0) {
     if (tgt) yaw = Math.atan2(tgt.x - b.x, tgt.z - b.z);
     speed = 8 + 7 * power; el = 0.32 + p.pitch * 0.3;
   }
-  if (p.human && (type === 'shot' || type === 'chip')) {
+  if (p.human && (type === 'shot' || type === 'chip' || type === 'lowshot')) {
     const sy = Math.sin(yaw), gx = sy >= 0 ? PITCH.HL : -PITCH.HL, dx = gx - b.x;
     if (Math.abs(dx) < 38 && Math.abs(sy) > 0.2) {
       const zHit = b.z + dx * Math.cos(yaw) / sy;
@@ -322,10 +335,23 @@ export class Sim {
     else if (k === 9) { b.vx = rx * 1.8 + p.vx * 0.2; b.vz = rz * 1.8 + p.vz * 0.2; }
     else if (k === 10) { b.vx = -fx * 2.2 + rx * 1.2; b.vz = -fz * 2.2 + rz * 1.2; }
     else if (k === 11) { b.vx = rx * 4.2 + fx * 0.6; b.vz = rz * 4.2 + fz * 0.6; }
+    else if (k === 12) { b.vx = fx * 1.0 + p.vx * 0.3; b.vz = fz * 1.0 + p.vz * 0.3; b.vy = 3.8; b.y = Math.max(b.y, 0.25); p.skillT = 0.7; }
     const fr = (k === 1 || k === 6) ? 0.8 : k === 7 ? 0.6 : 0.45, fd = k === 6 ? 7 : 4.5;
     for (const q of this.players) if (q.team !== p.team && this.active(q) && !q.human && len2(q.x - p.x, q.z - p.z) < fd) q.fooled = fr;
     this.emit({ type: 'skill', p: p.i, k });
     return true;
+  }
+  mateRun(p, support) {
+    const d = this.dir(p.team); let best = null, bs = 1e9;
+    for (const q of this.players) {
+      if (q.team !== p.team || q === p || q.human || q.role === 'GK' || !this.active(q) || q.downT > 0) continue;
+      const dd = len2(q.x - p.x, q.z - p.z); const sc = support ? dd : dd - (q.x - p.x) * d * 1.5 + (q.role === 'DF' ? 20 : 0);
+      if (sc < bs) { bs = sc; best = q; }
+    }
+    if (!best) return false;
+    if (support) { const sd = best.z > p.z ? 1 : -1; best.runX = clamp(p.x + d * 2, -PITCH.HL + 2, PITCH.HL - 2); best.runZ = clamp(p.z + sd * 7, -PITCH.HW + 2, PITCH.HW - 2); }
+    else { best.runX = clamp(best.x + d * 16, -PITCH.HL + 4, PITCH.HL - 4); best.runZ = clamp(best.z * 0.7, -PITCH.HW + 3, PITCH.HW - 3); }
+    best.runT = 2.4; this.emit({ type: 'run', p: best.i }); return true;
   }
   helper(team) {
     if (!this.players.some(q => q.team === team && q.human && q.pressT > 0)) return null;
@@ -409,8 +435,8 @@ export class Sim {
       if (this.m.phase === 'play' && this.ball.held !== p.i && type !== 'throw' && !p.pendKick) {
         const b = this.ball, header = type === 'header' || b.y > 1.25;
         if (p.noCtrl > 0 || b.held >= 0 || !this.canReach(p, header)) return false;
-        p.pendKick = { type, power, curve, t: KICK_LEAD };
-        p.kickT = 0; p.kickType = { pass: 1, through: 1, driven: 1, chip: 2, lobthrough: 3, shot: 2, lob: 3, header: 4, throw: 5 }[header ? 'header' : type] || 1;
+        p.pendKick = { type, power, curve, t: p.human ? KICK_LEAD + 0.07 : KICK_LEAD };
+        p.kickT = 0; p.kickType = { pass: 1, through: 1, driven: 1, dthrough: 1, loft: 3, chip: 2, lowshot: 2, lobthrough: 3, dlobthrough: 3, dlob: 3, hlob: 3, shot: 2, lob: 3, header: 4, throw: 5 }[header ? 'header' : type] || 1;
         return true;
       }
       return this.kick(p, type, power, curve, null);
@@ -419,6 +445,10 @@ export class Sim {
     if (a.a === 'tackle') return this.standTackle(p);
     if (a.a === 'call') { p.callT = 0; return true; }
     if (a.a === 'press') { p.pressT = 0.6; return true; }
+    if (a.a === 'retype') { const k = p.pendKick; if (!k) return false; if (a.type === 'timed') { p.timedK = true; return true; } const ok = { pass: ['loft'], through: ['lobthrough'], dthrough: ['dlobthrough'], lob: ['driven'], dlob: ['driven'] }[k.type]; if (ok && ok.includes(a.type)) { k.type = a.type; return true; } return false; }
+    if (a.a === 'letrun') { p.noCtrl = Math.max(p.noCtrl, 0.45); return true; }
+    if (a.a === 'rush') { const g = this.players.find(q => q.team === p.team && q.role === 'GK' && !q.human && this.active(q)); if (g) g.rushT = 0.5; return !!g; }
+    if (a.a === 'run' || a.a === 'support') return this.mateRun(p, a.a === 'support');
     if (a.a === 'skill') return this.skill(p, a.k | 0, a.side < 0 ? -1 : 1);
     return false;
   }
@@ -503,24 +533,25 @@ export class Sim {
     const fdx = Math.sin(p.yaw), fdz = Math.cos(p.yaw);
     const sprintErr = p.sprint ? 1.6 : 1;
     let { yaw, el, speed, rcv, tgt } = kickAim(this.players, b, p, type, power, target, curve);
-    if ((type === 'through' || type === 'lobthrough') && rcv >= 0 && tgt) { const q = this.players[rcv]; if (!q.human) { q.runT = 2.6; q.runX = tgt.x; q.runZ = tgt.z; } }
+    if ((type === 'through' || type === 'lobthrough' || type === 'dthrough' || type === 'dlobthrough') && rcv >= 0 && tgt) { const q = this.players[rcv]; if (!q.human) { q.runT = 2.6; q.runX = tgt.x; q.runZ = tgt.z; } }
     if (type === 'throw') b.y = 2.0;
     const sm = p.stats ? statMods(p.stats) : null;
-    if (sm && type === 'shot') speed *= sm.shotPow;
+    if (sm && (type === 'shot' || type === 'lowshot')) speed *= sm.shotPow;
+    const tm = p.timedK ? 0.45 : 1; p.timedK = false;
     const fin = type === 'shot' && Math.abs(curve) > 1.05;
     if (fin) { speed *= 0.84; el += 0.035; }
-    const err = (0.012 + 0.05 * power * power) * sprintErr * (type === 'shot' ? (fin ? 0.55 : 1) : 0.5) * (sm ? (type === 'shot' || type === 'header' ? sm.shotErr : sm.passErr) : 1);
+    const err = tm * (0.012 + 0.05 * power * power) * sprintErr * (type === 'shot' || type === 'lowshot' ? (fin ? 0.55 : 1) : 0.5) * (sm ? (type === 'shot' || type === 'header' ? sm.shotErr : sm.passErr) : 1);
     yaw += (this.rand() - 0.5) * 2 * err; el += (this.rand() - 0.5) * err;
     const ch = Math.cos(el);
     b.vx = Math.sin(yaw) * ch * speed; b.vz = Math.cos(yaw) * ch * speed; b.vy = Math.sin(el) * speed;
     b.wy = curve * (type === 'shot' ? 14 : 8);
     const sideX = Math.cos(yaw), sideZ = -Math.sin(yaw);
-    const back = type === 'lob' || type === 'lobthrough' || type === 'chip' ? -9 : type === 'shot' ? -2 : 0;
+    const back = type === 'lob' || type === 'lobthrough' || type === 'chip' || type === 'hlob' || type === 'loft' ? -9 : type === 'dlob' || type === 'dlobthrough' ? -5 : type === 'shot' || type === 'lowshot' ? -2 : 0;
     b.wx = sideX * back; b.wz = sideZ * back;
     if (b.held === p.i) { b.held = -1; b.x = p.x + fdx * 0.5; b.z = p.z + fdz * 0.5; b.y = type === 'throw' ? 2 : 1.0; }
     if (b.y < BALL_R) b.y = BALL_R;
     b.ctrl = -1; b.lastTouch = p.i; b.lastTeam = p.team;
-    p.noCtrl = 0.32; p.kickT = late ? KICK_LEAD : 0; p.kickType = { pass: 1, through: 1, driven: 1, chip: 2, lobthrough: 3, shot: 2, lob: 3, header: 4, throw: 5 }[type] || 1; p.holdT = 0;
+    p.noCtrl = 0.32; p.kickT = late ? KICK_LEAD : 0; p.kickType = { pass: 1, through: 1, driven: 1, dthrough: 1, loft: 3, chip: 2, lowshot: 2, lobthrough: 3, dlobthrough: 3, dlob: 3, hlob: 3, shot: 2, lob: 3, header: 4, throw: 5 }[type] || 1; p.holdT = 0;
     this.emit({ type: 'kick', k: type, power: speed / 34, x: b.x, y: b.y, z: b.z, p: p.i, c: curve || 0 });
     const spType = inSet ? sp.type : '';
     if (inSet) { m.phase = 'play'; m.phaseT = 0; m.msg = ''; this.lastTaker = p.i; this.doubleTouchT = 0.8; }
@@ -1294,6 +1325,7 @@ export class Sim {
 
   aiGK(p, dt) {
     const b = this.ball, d = this.dir(p.team);
+    if (p.rushT > 0 && this.m.phase === 'play' && b.held < 0) { p.rushT -= dt; this.moveTo(p, b.x, b.z, 8.2, dt); return; }
     const gx = -d * PITCH.HL;
     if (b.held === p.i) {
       p.holdT += dt; p.vx *= 0.8; p.vz *= 0.8;

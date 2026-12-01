@@ -1082,7 +1082,7 @@ const MS = {
     switch (e.type) {
       case 'kickoff': break;
       case 'kick': { const p = pl(e.p); if (!p || !P[e.p]) break; this.pend = null;
-        if (e.k === 'shot' || e.k === 'header' || e.k === 'chip') { P[e.p].sh++; T[p.team].sh++; this.shot = { p: e.p, t: p.team }; }
+        if (e.k === 'shot' || e.k === 'header' || e.k === 'chip' || e.k === 'lowshot') { P[e.p].sh++; T[p.team].sh++; this.shot = { p: e.p, t: p.team }; }
         else if (e.k !== 'throw') { P[e.p].pass++; T[p.team].pass++; this.pend = { p: e.p, t: p.team }; }
         break; }
       case 'touch': { const p = pl(e.p); if (!p) break;
@@ -1435,39 +1435,68 @@ function rebuildNames() {
   sim.players.forEach((p, i) => { const tag = tagEls[i]; if (tag) tag.textContent = `${p.num} ${p.name}`; });
 }
 
-const fifa = { sh: false, d: false, mmb: false, ctrlAt: 0, shotAt: 0, vk: false };
-const SK_NAME = ['', '스텝오버', '드래그백', '룰렛', '치고 달리기', '볼 멈추기', '페이크 슛', '레인보우 플릭', '엘라스티코', '볼 롤', '크루이프 턴', '맥기디 스핀'];
+const fifa = { sh: false, d: false, w: false, mmb: false, ctrlAt: 0, shAt: 0, dAt: 0, dUsed: false, shUsed: false, rel: {}, start: {}, vk: false, fake: false, rushI: 0 };
+const SK_NAME = ['', '스텝오버', '드래그백', '룰렛', '치고 달리기', '볼 멈추기', '페이크', '레인보우 플릭', '엘라스티코', '볼 롤', '크루이프 턴', '맥기디 스핀', '띄워 올리기'];
 function doSkill(k, side) { if (myIdx < 0 || view.ball.ctrl !== myIdx) return; act({ a: 'skill', k, side: side ?? (input.l && !input.r ? -1 : 1) }); showPrompt(`<b style="color:#d4ff00;letter-spacing:.08em">${SK_NAME[k]}</b>`, 0.7); }
 function myPoss() { const b = view.ball, h = b.held >= 0 ? b.held : b.ctrl; if (h < 0 || myIdx < 0 || !view.players[h] || !view.players[myIdx]) return 0; return view.players[h].team === view.players[myIdx].team ? 1 : -1; }
+function haveBall() { return myIdx >= 0 && (view.ball.ctrl === myIdx || view.ball.held === myIdx); }
 function vkey(code, down) { fifa.vk = true; try { dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })); } finally { fifa.vk = false; } }
 const FIFA_ARROW = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD' };
+const anyDir = () => input.f || input.b || input.l || input.r;
+const DT = 260;
+function fStart(group, type) { fifa.start[group] = performance.now(); startCharge(type); fifa.cur = { group, type }; }
+function fRelease(group) { if (!fifa.cur || fifa.cur.group !== group) return; releaseCharge(fifa.cur.type); fifa.rel[group] = performance.now(); fifa.cur = null; }
+function fTapped(group) { return performance.now() - (fifa.rel[group] || 0) < DT; }
+function faceGoal() { if (myIdx < 0) return; const me = view.players[myIdx], d = (me.team === 0 ? 1 : -1) * (view.m.half % 2 === 1 ? 1 : -1); input.yaw = Math.atan2(d * PITCH.HL - me.x, -me.z); }
 function fifaKey(e, down) {
-  const c = e.code;
-  if (fifa.mmb && down && FIFA_ARROW[c] && !e.repeat) { e.preventDefault(); doSkill(c === 'ArrowUp' ? 7 : c === 'ArrowDown' ? 2 : fifa.sh ? 8 : fifa.d ? 9 : 3, c === 'ArrowLeft' ? -1 : 1); fifa.mmbUsed = true; return true; }
-  if (FIFA_ARROW[c]) { e.preventDefault(); vkey(FIFA_ARROW[c], down); return true; }
-  if (c === 'ControlLeft' || c === 'ControlRight') { e.preventDefault(); if (down && !e.repeat) fifa.ctrlAt = performance.now(); if (!down && performance.now() - fifa.ctrlAt < 200 && !input.f && !input.b && !input.l && !input.r) doSkill(5); vkey('ShiftLeft', down); return true; }
-  if (c === 'ShiftLeft' || c === 'ShiftRight') { fifa.sh = down; if (down && !e.repeat && myPoss() <= 0) vkey('KeyR', true); return true; }
-  if (c === 'KeyD') { fifa.d = down; e.preventDefault(); return true; }
-  if (c === 'KeyW') { e.preventDefault(); vkey('KeyX', down); return true; }
-  if (c === 'KeyE') { e.preventDefault(); vkey('KeyT', down); return true; }
-  if (c === 'KeyA') { e.preventDefault(); if (e.repeat) return true; if (down) startCharge(fifa.sh ? 'lobthrough' : 'through'); else { releaseCharge('lobthrough'); releaseCharge('through'); } return true; }
-  if (c === 'KeyS') { e.preventDefault(); if (e.repeat) return true; if (myPoss() < 0) { if (down) vkey('KeyE', true); return true; } if (down) startCharge('lob'); else releaseCharge('lob'); return true; }
+  const c = e.code, poss = myPoss(), sp = spAim();
+  if (sp && (c === 'ArrowLeft' || c === 'ArrowRight')) { e.preventDefault(); if (down) spCurve = Math.max(-1.6, Math.min(1.6, Math.round((spCurve + (c === 'ArrowLeft' ? 0.4 : -0.4)) * 10) / 10)); return true; }
+  if (sp && (c === 'ArrowUp' || c === 'ArrowDown')) { e.preventDefault(); return true; }
+  if (fifa.mmb && down && FIFA_ARROW[c] && !e.repeat) { e.preventDefault(); doSkill(c === 'ArrowUp' ? 7 : c === 'ArrowDown' ? 2 : fifa.sh ? 8 : fifa.d ? 9 : fifa.w ? 11 : 3, c === 'ArrowLeft' ? -1 : 1); fifa.mmbUsed = true; return true; }
+  if (FIFA_ARROW[c]) { e.preventDefault(); vkey(FIFA_ARROW[c], down); if (down && !e.repeat && fifa.sh && haveBall()) { doSkill(4); fifa.shUsed = true; } return true; }
+  if (c === 'ControlLeft' || c === 'ControlRight') { e.preventDefault(); if (down && !e.repeat) fifa.ctrlAt = performance.now(); if (!down && performance.now() - fifa.ctrlAt < 200 && !anyDir()) doSkill(5); vkey('ShiftLeft', down); return true; }
+  if (c === 'ShiftLeft' || c === 'ShiftRight') {
+    if (e.repeat) return true; fifa.sh = down;
+    if (down) { fifa.shAt = performance.now(); fifa.shUsed = false; if (poss < 0 || (poss === 0 && !haveBall() && view.ball.ctrl >= 0)) { vkey('KeyR', true); fifa.shUsed = true; } else if (haveBall() && anyDir()) { doSkill(4); fifa.shUsed = true; } }
+    else if (!fifa.shUsed && performance.now() - fifa.shAt < 250) { if (haveBall()) { faceGoal(); doSkill(5); } else if (poss > 0) act({ a: 'run' }); }
+    return true;
+  }
+  if (c === 'KeyD') { e.preventDefault(); if (e.repeat) return true; fifa.d = down;
+    if (down) { fifa.dAt = performance.now(); fifa.dUsed = false; if (poss < 0) input.press = true; else if (!haveBall()) { const b = view.ball, me = view.players[myIdx]; if (me && b.ctrl < 0 && Math.hypot(b.x - me.x, b.z - me.z) < 7) { act({ a: 'letrun' }); fifa.dUsed = true; } } }
+    else { input.press = false; if (!fifa.dUsed && performance.now() - fifa.dAt < 220 && poss > 0 && !haveBall() && !anyDir()) act({ a: 'support' }); }
+    return true; }
+  if (c === 'KeyW') { e.preventDefault(); if (!e.repeat) fifa.w = down; vkey('KeyX', down); return true; }
+  if (c === 'KeyT') { e.preventDefault(); if (down && !e.repeat && haveBall()) doSkill(12); return true; }
+  if (c === 'KeyR') { if (fifa.vk) return false; e.preventDefault(); if (down && !e.repeat && poss > 0 && !haveBall()) act({ a: 'run' }); else if (down && !e.repeat && !haveBall()) vkey('KeyR', true); return true; }
+  if (c === 'KeyA') { e.preventDefault(); if (e.repeat) return true; fifa.dUsed = true; fifa.shUsed = true;
+    if (poss < 0) { if (down) { act({ a: 'rush' }); fifa.rushI = setInterval(() => act({ a: 'rush' }), 300); } else clearInterval(fifa.rushI); return true; }
+    if (down) { if (fTapped('a')) { act({ a: 'retype', type: 'lobthrough' }); act({ a: 'retype', type: 'dlobthrough' }); return true; } fStart('a', fifa.sh && fifa.d ? 'dlobthrough' : fifa.sh ? 'lobthrough' : fifa.d ? 'dthrough' : 'through'); }
+    else fRelease('a');
+    return true; }
+  if (c === 'KeyS') { e.preventDefault(); if (e.repeat) return true; fifa.dUsed = true; fifa.shUsed = true;
+    if (poss < 0) { if (down) vkey('KeyC', true); return true; }
+    if (down) { if (fTapped('s')) { act({ a: 'retype', type: 'driven' }); return true; } if (sp && view.m.sp && view.m.sp.type === 'throw') { fStart('s', 'lob'); return true; } fStart('s', fifa.sh && fifa.d ? 'dlob' : fifa.sh ? 'hlob' : fifa.d ? 'dlob' : 'lob'); }
+    else fRelease('s');
+    return true; }
   return false;
 }
 function fifaMouse(btn, down) {
   const poss = myPoss();
   if (btn === 1) { fifa.mmb = down; if (down) fifa.mmbUsed = false; else if (!fifa.mmbUsed) doSkill(1); return; }
+  fifa.dUsed = true; fifa.shUsed = true;
   if (btn === 0) {
-    if (poss < 0) { if (down) vkey('KeyC', true); return; }
-    if (down) { fifa.shotAt = performance.now(); startCharge(fifa.d ? 'finesse' : fifa.sh ? 'chip' : 'shot'); }
-    else { releaseCharge('finesse'); releaseCharge('chip'); releaseCharge('shot'); }
+    if (poss < 0 && !haveBall()) { if (down) vkey('KeyE', true); return; }
+    if (down) { if (fTapped('l')) { act({ a: 'retype', type: 'timed' }); showPrompt('<b style="color:#d4ff00">타이밍 슛!</b>', 0.6); return; }
+      fStart('l', view.ball.held === myIdx ? 'lob' : fifa.sh && fifa.d ? 'lowshot' : fifa.sh ? (spAim() && view.m.sp && view.m.sp.type !== 'penalty' ? 'lowshot' : 'chip') : fifa.d ? 'finesse' : 'shot'); }
+    else fRelease('l');
     return;
   }
   if (btn === 2) {
-    if (poss < 0) { input.press = down; return; }
-    if (down && charge && charge.type === 'shot' && performance.now() - fifa.shotAt < 350) { charge = null; doSkill(6); fifa.fake = true; return; }
+    if (poss < 0 && !haveBall()) { if (!fifa.vk) input.walk = down; input.press = down && fifa.d; return; }
+    if (down && fifa.cur && (fifa.cur.group === 'l' || fifa.cur.group === 's') && performance.now() - fifa.start[fifa.cur.group] < 380) { charge = null; fifa.cur = null; doSkill(6); fifa.fake = true; return; }
     if (!down && fifa.fake) { fifa.fake = false; return; }
-    if (down) startCharge(fifa.d ? 'driven' : 'pass'); else { releaseCharge('driven'); releaseCharge('pass'); }
+    if (down) { if (fTapped('r')) { act({ a: 'retype', type: 'loft' }); return; } fStart('r', fifa.d ? 'driven' : 'pass'); }
+    else fRelease('r');
   }
 }
 addEventListener('wheel', (e) => { if (mode === 'menu' || document.pointerLockElement !== canvas) return; if (myIdx >= 0 && view.ball.ctrl === myIdx) doSkill(e.deltaY < 0 ? 4 : 10); }, { passive: true });
@@ -1475,7 +1504,7 @@ const keymap = { KeyW: 'f', KeyS: 'b', KeyA: 'l', KeyD: 'r', ShiftLeft: 'sprint'
 addEventListener('keydown', (e) => {
   if (bcast.on && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { e.preventDefault(); endBroadcast(); return; }
   if (mode === 'menu') return;
-  if (settings.keys === 'fifa' && !fifa.vk && !spAim() && fifaKey(e, true)) return;
+  if (settings.keys === 'fifa' && !fifa.vk && fifaKey(e, true)) return;
   if (e.code === 'KeyB' && mode === 'solo' && sim.mode === 'train') { e.preventDefault(); exitTraining(); return; }
   if (spAim() && (e.code === 'KeyA' || e.code === 'KeyD' || e.code === 'KeyW' || e.code === 'KeyS')) {
     e.preventDefault(); if (!e.repeat && (e.code === 'KeyA' || e.code === 'KeyD')) spCurve = Math.max(-1.6, Math.min(1.6, Math.round((spCurve + (e.code === 'KeyA' ? 0.4 : -0.4)) * 10) / 10)); return;
@@ -1567,7 +1596,7 @@ function releaseCharge(type) {
   const power = Math.min(1, 0.25 + charge.t / 0.9);
   const curve = input.l && !input.r ? 1 : input.r && !input.l ? -1 : 0;
   if (type === 'finesse') { if (myIdx >= 0 && chars[myIdx]) chars[myIdx].curlAt = performance.now(); const fp = finessePower(power); queueKick({ a: 'kick', type: 'shot', power: fp, curve: finesseCurve(fp) }); charge = null; return; }
-  const pl = type === 'pass' || type === 'through' || type === 'driven';
+  const pl = type === 'pass' || type === 'through' || type === 'driven' || type === 'dthrough';
   if (spAim()) { queueKick({ a: 'kick', type, power, curve: pl ? spCurve * 0.4 : spCurve }); charge = null; return; }
   queueKick({ a: 'kick', type, power, curve: pl ? curve * 0.4 : curve });
   charge = null;
@@ -1682,7 +1711,7 @@ function tryKick() {
   else if (mode === 'online' && me) {
     const b = view.ball, d = Math.hypot(b.x - me.x, b.z - me.z);
     const ok = b.held === myIdx || (b.ctrl === myIdx && a.type !== 'header' && d < 1.1 && b.y < 0.6) || assistReach(Object.assign({}, me, { yaw: input.yaw }), b, a.type === 'header' || b.y > 1.25) || ((view.m.phase === 'setpiece' || view.m.phase === 'kickoff') && view.m.sp && view.m.sp.taker === myIdx && d < 2.3);
-    if (ok) { ws.send(JSON.stringify({ t: 'act', a })); pendingKick = null; localKickAt = performance.now(); const mp = view.players[myIdx]; mp.kickT = 0; mp.kickType = { pass: 1, through: 1, driven: 1, chip: 2, lobthrough: 3, shot: 2, lob: 3, header: 4, throw: 5 }[a.type] || 1; }
+    if (ok) { ws.send(JSON.stringify({ t: 'act', a })); pendingKick = null; localKickAt = performance.now(); const mp = view.players[myIdx]; mp.kickT = 0; mp.kickType = { pass: 1, through: 1, driven: 1, dthrough: 1, loft: 3, chip: 2, lowshot: 2, lobthrough: 3, dlobthrough: 3, dlob: 3, hlob: 3, shot: 2, lob: 3, header: 4, throw: 5 }[a.type] || 1; }
   }
 }
 function act(a) { if (mode === 'solo') sim.humanAction(myId, Object.assign(a, { yaw: input.yaw })); else ws?.send(JSON.stringify({ t: 'act', a })); }
