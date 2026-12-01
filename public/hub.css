@@ -1429,3 +1429,5 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .mtile span,.mtile small{z-index:2;text-shadow:0 2px 8px rgba(0,0,0,.8)}
 .mtile i{z-index:2;display:none}
 .mtile.lock .mtile-art{filter:grayscale(1) brightness(.6)}
+.fc-main{-webkit-mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.15) 10px,#000 44px);mask-image:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.15) 10px,#000 44px)}
+.fc-sub{border-bottom:1px solid rgba(255,255,255,.08)!important;position:relative;z-index:3;background:rgba(6,8,12,.92)!important}
