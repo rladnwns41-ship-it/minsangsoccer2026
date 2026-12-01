@@ -582,7 +582,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 
 .dots button{border:0;background:none;color:#fff;cursor:pointer;font-size:14px;padding:0 4px}
 
 .dtrack{position:relative;display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px;padding:22px 6px 0}
-.dtrack::before{content:"";position:absolute;left:0;right:0;top:calc(22px + 26px);height:2px;background:rgba(255,255,255,.18)}
+.dtrack::before{content:"";position:absolute;left:26px;right:26px;top:calc(22px + 26px);height:2px;background:rgba(255,255,255,.18)}
 .dtrack .dn{position:relative;z-index:1;width:40px;height:46px;display:grid;place-items:center;font:800 15px 'Noto Sans KR';color:rgba(255,255,255,.75);clip-path:polygon(50% 0,100% 22%,100% 78%,50% 100%,0 78%,0 22%);background:linear-gradient(160deg,#3a3f52,#1b1e2a)}
 .dtrack .dn.done{background:linear-gradient(160deg,#a8762a,#5a3a12);color:#ffe1a0}
 .dtrack .dn.cur{width:54px;height:62px;font-size:20px;color:#000;background:linear-gradient(160deg,#fff,var(--teal))}
@@ -1301,7 +1301,7 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .sqm .pitch2 .pf{top:2%!important;bottom:1%!important;transform:perspective(1400px) rotateX(16deg)!important}
 .sbct .tl-b h3{padding-right:72px;word-break:keep-all;line-height:1.2}
 
-.wo{position:absolute;top:14px;right:24px;bottom:10px;width:min(430px,92vw);z-index:5;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(18,21,29,.97),rgba(10,12,18,.97));border:1px solid #2a2d34;border-top:3px solid #2fd36b;box-shadow:0 30px 60px rgba(0,0,0,.55);transform:translateX(30px);opacity:0;pointer-events:none;transition:opacity .22s,transform .3s cubic-bezier(.2,.9,.2,1)}
+.wo{position:absolute;top:20px;right:40px;bottom:10px;width:min(430px,92vw);z-index:5;display:flex;flex-direction:column;background:linear-gradient(180deg,rgba(18,21,29,.97),rgba(10,12,18,.97));border:1px solid #2a2d34;border-top:3px solid #2fd36b;box-shadow:0 30px 60px rgba(0,0,0,.55);transform:translateX(30px);opacity:0;pointer-events:none;transition:opacity .22s,transform .3s cubic-bezier(.2,.9,.2,1)}
 .wo.on{opacity:1;transform:none;pointer-events:auto}
 .wo-h{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 12px;border-bottom:1px solid #23262d}
 .wo-h b{display:block;font:900 18px 'Noto Sans KR';letter-spacing:.02em}.wo-h span{display:block;font:600 12px 'Noto Sans KR';color:#8b919a;margin-top:3px}
