@@ -1498,3 +1498,7 @@ body.touch #mini{width:210px;height:137px}
 @media(orientation:portrait) and (min-width:701px){.tc-pad{bottom:max(40px,env(safe-area-inset-bottom))}}
 body.touch #bars{top:max(58px,calc(env(safe-area-inset-top) + 50px));bottom:auto;width:min(300px,36vw)}
 @media(min-width:900px) and (min-height:600px){body.touch #bars{top:66px}}
+*{scrollbar-width:thin;scrollbar-color:#3a3f48 transparent}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:#3a3f48;border-radius:4px}::-webkit-scrollbar-thumb:hover{background:#4c525d}::-webkit-scrollbar-corner{background:transparent}
+.resume{display:inline-flex;align-items:center;gap:8px;font:800 12px 'Noto Sans KR';border:0;border-radius:999px;padding:8px 14px 8px 8px;background:#d4ff00;color:#0a0c10;cursor:pointer}.resume i{font-style:normal;font-size:10px;letter-spacing:.08em;background:#0a0c10;color:#d4ff00;border-radius:999px;padding:2px 7px}.resume:hover{filter:brightness(1.08)}
+@media(max-width:640px){.resume span{display:none}.resume{padding:6px}.fc-wallet .leave{padding:6px 10px}}

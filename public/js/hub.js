@@ -186,7 +186,7 @@ const PAGES = {
   store() {
     const t = S.store.tab, mp = UT.myPacks(), C = career.data;
     const tabs = '';
-    if (t === 'mine') return head('상점', '상점', '', '팩 · 선수 · 보상', '코인으로 팩을 사서 새 선수를 영입하세요.') + tabs + `<div class="pk-grid">${mp.length ? mp.map((id, i) => `<div class="pkc">${packArt(id, true)}<h4>${esc(UT.PACK_NAME[id])}</h4><button class="btn acc" data-act="openmine" data-i="${i}">열기</button></div>`).join('') : '<div class="empty wide">갖고 있는 팩이 없어요. 목표 · SBC · 주간 보상으로 받을 수 있어요.</div>'}</div>`;
+    if (t === 'mine') return head('내 팩', '상점', '', '보유한 팩', '가지고 있는 팩을 열어 선수를 받으세요.') + tabs + `<div class="pk-grid">${mp.length ? mp.map((id, i) => `<div class="pkc">${packArt(id, true)}<h4>${esc(UT.PACK_NAME[id])}</h4><button class="btn acc" data-act="openmine" data-i="${i}">열기</button></div>`).join('') : '<div class="empty wide">갖고 있는 팩이 없어요. 목표 · SBC · 주간 보상으로 받을 수 있어요.</div>'}</div>`;
     return head('상점', '상점', '', '팩 · 선수 · 보상', '코인으로 팩을 사서 새 선수를 영입하세요.') + tabs + `<div class="pk-grid">${career.packs.map(p => `<div class="pkc">${packArt(p.id, true)}<h4>${esc(p.name)}</h4><p>선수 ${p.n}명 · OVR ${p.lo}~${p.hi}${p.rare ? `<br>${Math.round(p.rare * 100)}% 확률로 특급 선수` : ''}</p><button class="btn acc" data-act="buypack" data-id="${p.id}" ${C.coins < p.price ? 'disabled' : ''}>${coinI}${fmt(p.price)}</button></div>`).join('')}</div>`;
   },
 

@@ -530,6 +530,7 @@ function showMenu() {
   $('playH').textContent = live ? '경기 계속하기' : '디비전 라이벌스';
   $('playP').textContent = live ? `진행 중 ${sc}` : '친구와 온라인 랭크 매치 · 이기면 디비전이 올라가요';
   $('leaveBtn').style.display = live ? '' : 'none';
+  $('resumeBtn').style.display = live ? '' : 'none'; $('resumeBtn').lastChild.textContent = live ? ` ${m.score[0]}:${m.score[1]} · 경기 계속하기` : '';
 }
 function requestLock() { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch {} }
 
@@ -558,7 +559,7 @@ function switchTo(j, manual) {
   const p = sim.players[k]; input.yaw = p.yaw; localDive.t = 0;
   showPrompt(`${p.num} ${p.name}`, 0.9);
 }
-function inMatch() { return (mode === 'solo' && (hosting || riv.ai)) || mode === 'online'; }
+function inMatch() { return (mode === 'solo' && (hosting || riv.ai || (soloKind !== 'train' && sim.m.phase !== 'fulltime'))) || mode === 'online'; }
 const SMS = (n) => { n = String(n || '선수').trim().replace(/\s*신민성$/, '') || '선수'; return /심민성$/.test(n) ? n : n + ' 심민성'; };
 let NET = null, hosting = false, roomUnsub = null, roomsUnsub = null, pubAcc = 0, hostEvents = [], lastRoomState = '';
 async function getNet() { if (!NET) NET = await import('./net.js'); return NET; }
@@ -977,6 +978,7 @@ $('wtStart').addEventListener('click', async () => {
 });
 $('wtLeave').addEventListener('click', () => leaveMatch());
 $('leaveBtn').addEventListener('click', () => leaveMatch());
+$('resumeBtn').addEventListener('click', () => { if (inMatch()) { audio.start(); hideMenu(); } });
 function leaveToWait() { pzReset(); if (NET) NET.matchRelease(); hosting = false; serverMode = false; endBroadcast(); if (ws && ws.close) try { ws.close(); } catch {} ws = null; mode = 'menu'; view = sim; myIdx = -1; me = null; try { document.exitPointerLock(); } catch {} $('menu').style.display = 'grid'; renderCareer(); ov('waitView', true); }
 async function leaveMatch(msg) {
   if (spect.on) { spectStop(); return; }
