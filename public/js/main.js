@@ -2733,7 +2733,7 @@ window.DONE = true;
 }
 setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500);
 setTimeout(hideLoad, 8000);
-const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+const TOUCH = matchMedia('(any-pointer:coarse)').matches || navigator.maxTouchPoints > 1 || 'ontouchstart' in window;
 if (TOUCH) {
   document.body.classList.add('touch');
   const tc = document.createElement('div'); tc.id = 'tc';
@@ -2769,7 +2769,7 @@ if (TOUCH) {
   };
   const J = { id: null, x: 0, y: 0 }, L = { id: null, x: 0, y: 0 }, B = {};
   const setJoy = (dx, dy) => {
-    const R = 56, m = Math.hypot(dx, dy), k = m > R ? R / m : 1;
+    const R = joy.offsetWidth * 0.44, m = Math.hypot(dx, dy), k = m > R ? R / m : 1;
     knob.style.transform = `translate(${dx * k}px,${dy * k}px)`;
     const nx = dx / R, ny = dy / R, a = Math.min(1, m / R);
     input.l = nx < -0.38; input.r = nx > 0.38; input.f = ny < -0.38; input.b = ny > 0.38; input.walk = a > 0.2 && a < 0.55;
@@ -2797,7 +2797,15 @@ if (TOUCH) {
   tc.addEventListener('contextmenu', (e) => e.preventDefault());
   const tick = () => { const on = mode !== 'menu' && menuEl.style.display === 'none'; tc.classList.toggle('on', on); if (on) relabel(); else if (J.id !== null) clearJoy(); requestAnimationFrame(tick); };
   tick();
-  const goFull = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); };
+  const goFull = () => {
+    const d = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const r = d.requestFullscreen ? d.requestFullscreen({ navigationUI: 'hide' }) : d.webkitRequestFullscreen ? d.webkitRequestFullscreen() : null;
+    Promise.resolve(r).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {});
+  };
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  tc.addEventListener('touchstart', (e) => { if (mode !== 'menu') e.preventDefault(); }, { passive: false });
+  tc.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   addEventListener('pointerdown', (e) => { if (e.target.closest('#tc') && mode !== 'menu') goFull(); }, { passive: true });
 }
 }
