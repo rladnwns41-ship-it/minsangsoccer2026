@@ -27,7 +27,8 @@ const QUALITY = {
   high: { pr: Math.min(1.25, window.devicePixelRatio || 1), shadows: true, crowd: 1, blades: 60000, bloom: true, aa: true, shadowMap: 2048, grain: true, ao: true, softShadow: true, halfBloom: true },
 };
 const gpuName = (() => { try { const g = document.createElement('canvas').getContext('webgl2'); const e = g.getExtension('WEBGL_debug_renderer_info'); return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''; } catch { return ''; } })();
-const weakGPU = /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
+const MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const weakGPU = MOBILE || /Intel|UHD|Iris|Basic Render|SwiftShader|llvmpipe|Mali|Adreno/i.test(gpuName);
 const settings = { team: 0, quality: weakGPU ? 'low' : 'medium', fpsCap: 30, half: 240, name: '김선수', time: 'day' };
 try { const saved = JSON.parse(localStorage.getItem('stadium-fps') || '{}'); if (saved.v === 7 || saved.v === 8) { const dq = settings.quality; Object.assign(settings, saved); if (saved.v === 7) settings.quality = dq; } } catch {}
 if (weakGPU && !settings.picked) settings.quality = 'low';
@@ -37,7 +38,7 @@ settings.v = 8;
 const saveSettings = () => { try { localStorage.setItem('stadium-fps', JSON.stringify(settings)); } catch {} };
 
 const canvas = $('c');
-const fitGPU = (qq) => weakGPU ? Object.assign({}, qq, { pr: Math.min(qq.pr, 1), aa: false, samples: 0, smaa: true, ao: false, shadowMap: Math.min(qq.shadowMap || 1024, 1024), softShadow: false, blades: Math.min(qq.blades, 14000), fixed: false }) : qq;
+const fitGPU = (qq) => weakGPU ? Object.assign({}, qq, MOBILE ? { crowd: Math.min(qq.crowd, 0.35), grain: false } : {}, { pr: Math.min(qq.pr, MOBILE && Math.min(screen.width, screen.height) < 600 ? 0.8 : 1), aa: false, samples: 0, smaa: true, ao: false, shadowMap: Math.min(qq.shadowMap || 1024, 1024), softShadow: false, blades: Math.min(qq.blades, MOBILE ? 5000 : 14000), fixed: false }) : qq;
 let q = fitGPU(QUALITY[settings.quality] || QUALITY.medium);
 if (settings.safe && settings.quality === 'low') q = Object.assign({}, q, { shadows: false, blades: 6000, samples: 0, aa: false });
 const NIGHT = settings.time === 'night';
@@ -2733,9 +2734,12 @@ window.DONE = true;
 }
 setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500);
 setTimeout(hideLoad, 8000);
-const TOUCH = matchMedia('(any-pointer:coarse)').matches || navigator.maxTouchPoints > 1 || 'ontouchstart' in window;
-if (TOUCH) {
-  document.body.classList.add('touch');
+{
+  const setTouch = (on) => { if (document.body.classList.contains('touch') !== on) document.body.classList.toggle('touch', on); };
+  setTouch(MOBILE || matchMedia('(pointer:coarse)').matches);
+  addEventListener('pointerdown', (e) => setTouch(e.pointerType === 'touch' || e.pointerType === 'pen'), { capture: true, passive: true });
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) setTouch(false); }, { passive: true });
+  addEventListener('keydown', (e) => { if (!e.isTrusted || MOBILE) return; setTouch(false); }, { capture: true });
   const tc = document.createElement('div'); tc.id = 'tc';
   tc.innerHTML = `<div class="tc-joy"><i></i></div><div class="tc-top"><button data-t="pause">Ⅱ</button><button data-t="view">시점</button></div><div class="tc-pad"><button class="b1" data-s="1"></button><button class="b2" data-s="2"></button><button class="b3" data-s="3"></button><button class="b4" data-s="4"></button><button class="b5" data-s="5">질주</button><button class="b6" data-s="6"></button><button class="b7" data-s="7">헤딩</button></div><div class="tc-sk"></div><div class="tc-rot"><b>⟳</b>가로로 돌려주세요</div>`;
   document.body.appendChild(tc);
@@ -2795,7 +2799,7 @@ if (TOUCH) {
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
   tc.addEventListener('contextmenu', (e) => e.preventDefault());
-  const tick = () => { const on = mode !== 'menu' && menuEl.style.display === 'none'; tc.classList.toggle('on', on); if (on) relabel(); else if (J.id !== null) clearJoy(); requestAnimationFrame(tick); };
+  const tick = () => { const on = document.body.classList.contains('touch') && mode !== 'menu' && menuEl.style.display === 'none'; tc.classList.toggle('on', on); if (on) relabel(); else if (J.id !== null) clearJoy(); requestAnimationFrame(tick); };
   tick();
   const goFull = () => {
     const d = document.documentElement;

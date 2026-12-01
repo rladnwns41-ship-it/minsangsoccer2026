@@ -1496,3 +1496,5 @@ body.touch #mini{top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-
 body.touch #mini{width:210px;height:137px}
 }
 @media(orientation:portrait) and (min-width:701px){.tc-pad{bottom:max(40px,env(safe-area-inset-bottom))}}
+body.touch #bars{top:max(58px,calc(env(safe-area-inset-top) + 50px));bottom:auto;width:min(300px,36vw)}
+@media(min-width:900px) and (min-height:600px){body.touch #bars{top:66px}}
