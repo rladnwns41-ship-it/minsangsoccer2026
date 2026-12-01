@@ -108,7 +108,7 @@ const PAGES = {
       if (last && last.startsWith('ev:')) { const e = UT.EVENTS.find(x => 'ev:' + x.id === last); if (e && !UT.evTime(e).ended) cont.push(evTile(e)); } else if (last) cont.push(modeTile(last));
       if (!cont.length) cont.push(modeTile('rivals'));
       const now = UT.EVENTS.filter(e => UT.evTime(e).live), up = UT.EVENTS.filter(e => UT.evTime(e).upcoming);
-      body = row('이어하기', 'CONTINUE PLAYING', cont) + row('새로 열림 · 진행 중', 'NEW', now.map(evTile), '지금 열린 이벤트가 없어요') + row('곧 시작', 'UPCOMING', up.map(evTile), '이번 주 남은 이벤트가 없어요');
+      body = row('이어하기', 'CONTINUE PLAYING', cont.concat(['duel', 'season', 'cup'].map(modeTile))) + row('새로 열림 · 진행 중', 'NEW', now.map(evTile), '지금 열린 이벤트가 없어요') + row('곧 시작', 'UPCOMING', up.map(evTile), '이번 주 남은 이벤트가 없어요');
     } else if (t === 'online') {
       return modeScreen(S.play.mode);
     } else {
@@ -255,6 +255,8 @@ function modeTile(m) {
   const rv = UT.rivals(), d = UT.divOf(rv.rp);
   if (m === 'rivals') return `<button class="mt a-gold" data-act="playmode" data-m="rivals"><div class="mt-art"><img src="${ART('gold')}" alt=""></div><span class="chip-s">랭크</span><div class="mt-b">${divBadge(d)}<h3>디비전 라이벌스</h3><p>디비전 ${d.name}${d.elite ? '' : ` · ${d.stage}/${d.of}점`} · 이번 주 ${rv.wm}경기</p><div class="pips">${Array.from({ length: d.of / 3 }, (_, i) => `<i class="${d.stage >= (i + 1) * 3 ? 'on' : ''}"></i>`).join('')}</div></div>${rstrip(UT.weeklyReward(d.div), '주간 보상 (3경기)')}</button>`;
   if (m === 'champs') { const open = UT.champsOpen(); return `<button class="mt a-toty${open ? '' : ' lock'}" data-act="playmode" data-m="champs" ${open ? '' : 'disabled'}><div class="mt-art"><img src="${ART('toty')}" alt=""></div><span class="chip-s">${open ? '참가 가능' : '디비전 3 필요'}</span><div class="mt-b"><h3>챔피언스</h3><p>${open ? '최상위 유저들의 주말 리그' : '라이벌스에서 디비전 3에 오르면 열려요'}</p></div>${rstrip({ coins: 2500, xp: 200 }, '승리할 때마다')}</button>`; }
+  if (m === 'duel' || m === 'season' || m === 'cup') { const X = { duel: ['a-gold', 'gold', 'AI', 'AI 1대1', '공격수 vs 공격수 · 개인기·슈팅 연습', 'duel1'], season: ['a-totw', 'totw', '리그', '시즌 리그', '8팀 리그 · 우승 20,000 코인', 'season'], cup: ['a-toty', 'toty', '토너먼트', '컵 대회', '8강 녹아웃 · 우승 15,000 코인', 'cup'] }[m];
+    return `<button class="mt ${X[0]}" data-act="playmode" data-m="${X[5]}"><div class="mt-art"><img src="${ART(X[1])}" alt=""></div><span class="chip-s">${X[2]}</span><div class="mt-b"><h3>${X[3]}</h3><p>${X[4]}</p></div></button>`; }
   return `<button class="mt a-special" data-act="playmode" data-m="friendly"><div class="mt-art"><img src="${ART('totw')}" alt=""></div><span class="chip-s">캐주얼</span><div class="mt-b"><h3>온라인 친선전</h3><p>랭크 포인트 없이 친구와 · 11 vs 11 / 1 vs 1</p></div>${rstrip({ xp: 100 }, '경기마다 시즌 XP')}</button>`;
 }
 function evTile(e) {

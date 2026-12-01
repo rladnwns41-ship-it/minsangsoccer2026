@@ -924,7 +924,7 @@ function drawLineup(r, ps, myUid) {
 window.__drawLineup = drawLineup; window.__drawOpts = (r) => drawOpts(r);
 function drawOpts(r) {
   const O = roomOpts(r), host = NET && NET.room.host, lk = host ? '' : 'disabled';
-  const seg = (k, list) => `<div class="wo-s">${list.map(([v, l, x]) => `<button data-ok="${k}" data-ov="${v}" class="${String(O[k]) === String(v) ? 'on' : ''}" ${lk}>${x || ''}${l}</button>`).join('')}</div>`;
+  const seg = (k, list) => `<div class="wo-s" style="grid-template-columns:repeat(${list.length <= 5 ? list.length : 2},1fr)">${list.map(([v, l, x]) => `<button data-ok="${k}" data-ov="${v}" class="${String(O[k]) === String(v) ? 'on' : ''}" ${lk}>${x || ''}${l}</button>`).join('')}</div>`;
   const clubs = [['my', '방장 클럽'], ['auto', '기본'], ...OPP_CLUBS.map((o, i) => [i, `${o.name} <em>${o.ovr}</em>`, `<i style="--c1:${o.c1};--c2:${o.c2}"></i>`])];
   const row = (t, sub, body) => `<div class="wo-r"><div class="wo-l"><b>${t}</b><small>${sub}</small></div>${body}</div>`;
   $('wtOptWho').textContent = host ? '방장만 바꿀 수 있어요 · 모두에게 바로 적용' : '방장이 정한 설정이에요';

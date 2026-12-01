@@ -1309,8 +1309,8 @@ body:has(#menu[style*="none"]) #toasts{bottom:190px!important}
 .wo-b{flex:1;overflow:auto;padding:6px 18px 18px}
 .wo-r{padding:13px 0;border-bottom:1px solid #1f2228}.wo-r:last-child{border-bottom:0}
 .wo-l{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:9px}.wo-l b{font:800 14px 'Noto Sans KR'}.wo-l small{font:500 11.5px 'Noto Sans KR';color:#7d838c}
-.wo-s{display:flex;flex-wrap:wrap;gap:6px}
-.wo-s button{flex:1 1 auto;min-width:58px;height:36px;padding:0 10px;border:1px solid #30343b;border-radius:2px;background:#1a1d23;color:#c7ccd3;font:700 13px 'Noto Sans KR';cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.wo-s{display:grid;gap:6px}
+.wo-s button{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:36px;padding:0 10px;border:1px solid #30343b;border-radius:2px;background:#1a1d23;color:#c7ccd3;font:700 13px 'Noto Sans KR';cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
 .wo-s button:hover:not(:disabled){border-color:#4a4f58;color:#fff}
 .wo-s button.on{background:#2fd36b;border-color:#2fd36b;color:#06210f}
 .wo-s button:disabled{cursor:default;opacity:.55}.wo-s button.on:disabled{opacity:1}
