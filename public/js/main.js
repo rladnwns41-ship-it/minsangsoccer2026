@@ -1436,7 +1436,7 @@ function rebuildNames() {
 }
 
 const fifa = { sh: false, d: false, w: false, mmb: false, ctrlAt: 0, shAt: 0, dAt: 0, dUsed: false, shUsed: false, rel: {}, start: {}, vk: false, fake: false, rushI: 0 };
-const SK_NAME = ['', '스텝오버', '드래그백', '룰렛', '치고 달리기', '볼 멈추기', '페이크', '레인보우 플릭', '엘라스티코', '볼 롤', '크루이프 턴', '맥기디 스핀', '띄워 올리기'];
+const SK_NAME = ['', '스텝오버', '드래그백', '룰렛', '치고 달리기', '볼 멈추기', '페이크', '레인보우 플릭', '엘라스티코', '볼 롤', '크루이프 턴', '맥기디 스핀', '띄워 올리기', '라 크로케타', '힐 촙 플릭', '스쿱 턴', '알까기', '시저스', '사이드 힐 플릭', '힐 치고 달리기', '라보나 페이크'];
 function doSkill(k, side) { if (myIdx < 0 || view.ball.ctrl !== myIdx) return; act({ a: 'skill', k, side: side ?? (input.l && !input.r ? -1 : 1) }); showPrompt(`<b style="color:#d4ff00;letter-spacing:.08em">${SK_NAME[k]}</b>`, 0.7); }
 function myPoss() { const b = view.ball, h = b.held >= 0 ? b.held : b.ctrl; if (h < 0 || myIdx < 0 || !view.players[h] || !view.players[myIdx]) return 0; return view.players[h].team === view.players[myIdx].team ? 1 : -1; }
 function haveBall() { return myIdx >= 0 && (view.ball.ctrl === myIdx || view.ball.held === myIdx); }
@@ -1518,6 +1518,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyJ') startCharge('driven');
   if (e.code === 'KeyK') startCharge('lobthrough');
   if (e.code === 'KeyB' && !(mode === 'solo' && sim.mode === 'train')) doSkill(5);
+  if (e.altKey && /^Digit[1-8]$/.test(e.code)) { e.preventDefault(); doSkill(12 + +e.code.slice(5)); return; }
   if (/^Digit[5-9]$|^Digit0$/.test(e.code)) { const n = +e.code.slice(5); doSkill(n === 0 ? 11 : n + 1); }
   if (e.code === 'KeyM') { e.preventDefault(); mgrToggle(); return; }
   if (/^Digit[1-4]$/.test(e.code)) doSkill(+e.code.slice(5));

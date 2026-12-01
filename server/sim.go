@@ -932,14 +932,37 @@ func (s *Sim) skill(p *Player, k int, side float64) bool {
 		b.vx, b.vz, b.vy = fx*1.0+p.vx*0.3, fz*1.0+p.vz*0.3, 3.8
 		b.y = math.Max(b.y, 0.25)
 		p.skillT = 0.7
+	case 13:
+		b.vx, b.vz = rx*2.6+fx*0.8, rz*2.6+fz*0.8
+		p.skillT = 0.4
+	case 14:
+		b.vx, b.vz, b.vy = fx*5.5+p.vx*0.2, fz*5.5+p.vz*0.2, 2.2
+		b.y = math.Max(b.y, 0.2)
+		p.skillT = 0.6
+	case 15:
+		b.vx, b.vz = -fx*1.6+rx*2.4, -fz*1.6+rz*2.4
+	case 16:
+		b.vx, b.vz = fx*7.5+p.vx*0.2, fz*7.5+p.vz*0.2
+		p.skillT = 0.6
+	case 17:
+		b.vx, b.vz = -rx*2.0+fx*1.5, -rz*2.0+fz*1.5
+	case 18:
+		b.vx, b.vz, b.vy = rx*3.8+fx*1.2, rz*3.8+fz*1.2, 2.6
+		b.y = math.Max(b.y, 0.2)
+		p.skillT = 0.65
+	case 19:
+		b.vx, b.vz = fx*7.5+p.vx*0.3, fz*7.5+p.vz*0.3
+		p.skillT = 0.6
+	case 20:
+		b.vx, b.vz = -rx*1.4+fx*0.6, -rz*1.4+fz*0.6
 	}
 	fr, fd := 0.45, 4.5
-	if k == 1 || k == 6 {
+	if k == 1 || k == 6 || k == 17 || k == 20 {
 		fr = 0.8
-	} else if k == 7 {
+	} else if k == 7 || k == 16 {
 		fr = 0.6
 	}
-	if k == 6 {
+	if k == 6 || k == 20 {
 		fd = 7
 	}
 	for _, q := range s.players {

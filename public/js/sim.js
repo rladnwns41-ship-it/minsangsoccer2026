@@ -336,7 +336,15 @@ export class Sim {
     else if (k === 10) { b.vx = -fx * 2.2 + rx * 1.2; b.vz = -fz * 2.2 + rz * 1.2; }
     else if (k === 11) { b.vx = rx * 4.2 + fx * 0.6; b.vz = rz * 4.2 + fz * 0.6; }
     else if (k === 12) { b.vx = fx * 1.0 + p.vx * 0.3; b.vz = fz * 1.0 + p.vz * 0.3; b.vy = 3.8; b.y = Math.max(b.y, 0.25); p.skillT = 0.7; }
-    const fr = (k === 1 || k === 6) ? 0.8 : k === 7 ? 0.6 : 0.45, fd = k === 6 ? 7 : 4.5;
+    else if (k === 13) { b.vx = rx * 2.6 + fx * 0.8; b.vz = rz * 2.6 + fz * 0.8; p.skillT = 0.4; }
+    else if (k === 14) { b.vx = fx * 5.5 + p.vx * 0.2; b.vz = fz * 5.5 + p.vz * 0.2; b.vy = 2.2; b.y = Math.max(b.y, 0.2); p.skillT = 0.6; }
+    else if (k === 15) { b.vx = -fx * 1.6 + rx * 2.4; b.vz = -fz * 1.6 + rz * 2.4; }
+    else if (k === 16) { b.vx = fx * 7.5 + p.vx * 0.2; b.vz = fz * 7.5 + p.vz * 0.2; p.skillT = 0.6; }
+    else if (k === 17) { b.vx = -rx * 2.0 + fx * 1.5; b.vz = -rz * 2.0 + fz * 1.5; }
+    else if (k === 18) { b.vx = rx * 3.8 + fx * 1.2; b.vz = rz * 3.8 + fz * 1.2; b.vy = 2.6; b.y = Math.max(b.y, 0.2); p.skillT = 0.65; }
+    else if (k === 19) { b.vx = fx * 7.5 + p.vx * 0.3; b.vz = fz * 7.5 + p.vz * 0.3; p.skillT = 0.6; }
+    else if (k === 20) { b.vx = -rx * 1.4 + fx * 0.6; b.vz = -rz * 1.4 + fz * 0.6; }
+    const fr = (k === 1 || k === 6 || k === 17 || k === 20) ? 0.8 : (k === 7 || k === 16) ? 0.6 : 0.45, fd = (k === 6 || k === 20) ? 7 : 4.5;
     for (const q of this.players) if (q.team !== p.team && this.active(q) && !q.human && len2(q.x - p.x, q.z - p.z) < fd) q.fooled = fr;
     this.emit({ type: 'skill', p: p.i, k });
     return true;
