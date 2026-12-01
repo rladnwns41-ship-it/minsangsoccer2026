@@ -28,6 +28,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 #score .scr span:first-child{border-radius:4px 0 0 4px}#score .scr span:last-child{border-radius:0 4px 4px 0}
 #score .scr span.flash{animation:scflash 1.2s ease-out 3}
 @keyframes scflash{0%{background:var(--acc);transform:scale(1.18)}100%{background:linear-gradient(180deg,#f4f6fa,#d5dbe5);transform:scale(1)}}
+body.menu-on #trHud{display:none!important}
 #pkSc{margin-left:6px;color:#d4ff00;font-weight:700}#pkSc:empty{display:none}
 #pzOv{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(6,9,14,.55);backdrop-filter:blur(6px) saturate(.7);-webkit-backdrop-filter:blur(6px) saturate(.7);z-index:40;pointer-events:none;color:#fff;font-family:inherit}#pzOv.on{display:flex}#pzOv b{font-size:64px;font-weight:900;letter-spacing:.18em;font-style:italic;text-shadow:0 6px 30px rgba(0,0,0,.6)}#pzOv span{font-size:16px;opacity:.85}#pzOv em{font-style:normal;font-size:44px;font-weight:800;font-variant-numeric:tabular-nums;color:#7fd3ff}#pzOv i{width:260px;height:4px;border-radius:2px;background:rgba(255,255,255,.15);overflow:hidden;position:relative}#pzOv i:after{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--w,100%);background:#7fd3ff;transition:width .2s linear}
 #msg{position:absolute;right:24px;top:40px;display:flex;align-items:stretch;transform:translateX(24px);opacity:0;transition:opacity .28s,transform .45s cubic-bezier(.2,.9,.2,1);pointer-events:none;white-space:nowrap;border-radius:6px;overflow:hidden;background:linear-gradient(180deg,rgba(24,28,38,.88),rgba(12,15,22,.88));backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);box-shadow:0 18px 40px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.06)}
@@ -265,7 +266,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 @media(max-width:600px){.help{grid-template-columns:1fr}#mini{width:150px;height:98px}#msg .bd b{font-size:18px}#msg.big .bd b{font-size:26px}}
 </style>
 <link rel="stylesheet" href="./hub.css?v=33a439b5">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=5a43b2b7","./js/characters.js":"./js/characters.js?v=490b4bfc","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=7389554f","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=4335a63c","./js/net.js":"./js/net.js?v=ccd29df9","./js/sim.js":"./js/sim.js?v=6c752c0f","./js/ut.js":"./js/ut.js?v=b1d57ef2","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=5a43b2b7","./js/characters.js":"./js/characters.js?v=490b4bfc","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=18c437f8","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=775f8122","./js/net.js":"./js/net.js?v=ccd29df9","./js/sim.js":"./js/sim.js?v=ca1783f0","./js/ut.js":"./js/ut.js?v=b1d57ef2","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -368,12 +369,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
       </div>
     </section>
     <section class="page" id="pg-settings">
-      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">11/30 14:38 · 4335a63c</span></p></div></div>
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/01 09:54 · 775f8122</span></p></div></div>
       <div class="set-grid">
         <div class="panel"><h4>그래픽 · 경기</h4>
           <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>
           <div class="row"><label>FPS</label><div class="seg" id="fpscap"><button data-v="30" class="on">30 고정</button><button data-v="60">60 고정</button><button data-v="0">무제한</button></div></div>
           <div class="row"><label>시간</label><div class="seg" id="timeofday"><button data-v="day" class="on">낮</button><button data-v="night">야간</button></div></div>
+          <div class="row"><label>조작 키</label><div class="seg" id="keyset"><button data-v="std" class="on">기본 (WASD)</button><button data-v="fifa">피파(FC) 배치</button></div></div>
           <div class="row"><label>날씨</label><div class="seg" id="weather"><button data-v="clear" class="on">맑음</button><button data-v="rain">비</button><button data-v="snow">눈</button><button data-v="random">랜덤</button></div></div>
           <div class="row"><label>하프 길이</label><div class="seg" id="halflen"><button data-v="120">2분</button><button data-v="240" class="on">4분</button><button data-v="420">7분</button></div></div>
         </div>
@@ -464,6 +466,9 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
       <span><kbd>Space</kbd> 헤딩 · <kbd>C</kbd> 태클(런지)</span>
       <span><kbd>E</kbd> 태클 · <kbd>Q</kbd> 패스 달라고 외치기 · <kbd>R</kbd> 선수 바꾸기 (AI전)</span>
       <span><kbd>G</kbd> 누르고 떼기 = 스루패스 (뛰어가는 동료 앞 공간으로)</span>
+      <span><kbd>H</kbd> 칩슛 · <kbd>J</kbd> 강한 땅볼 패스 · <kbd>K</kbd> 로빙 스루패스 · <kbd>B</kbd> 볼 멈추기</span>
+      <span>개인기 <kbd>5</kbd> 페이크 슛 · <kbd>6</kbd> 레인보우 플릭 · <kbd>7</kbd> 엘라스티코 · <kbd>8</kbd> 볼 롤 · <kbd>9</kbd> 크루이프 턴 · <kbd>0</kbd> 맥기디 스핀 · 휠 ↑ 치고 달리기 / ↓ 크루이프</span>
+      <span><b>피파(FC) 배치</b> (설정 → 조작 키): 방향키 이동 · <kbd>Ctrl</kbd> 질주(톡 누르면 볼 멈추기) · 좌클릭 슛 · 우클릭 패스 · <kbd>S</kbd> 로빙/크로스 · <kbd>A</kbd> 스루패스 · <kbd>D</kbd>+좌클릭 감아차기 · <kbd>D</kbd>+우클릭 강한 패스 · <kbd>Shift</kbd>+좌클릭 칩슛 · <kbd>Shift</kbd>+<kbd>A</kbd> 로빙 스루 · <kbd>W</kbd> 볼 지키기/견제 · 휠 클릭+방향키 개인기 · 좌클릭 후 바로 우클릭 페이크 슛 · 수비: <kbd>S</kbd> 태클 · 좌클릭 슬라이딩 · 우클릭/<kbd>E</kbd> 압박 · <kbd>Shift</kbd> 선수 교체</span>
       <span><kbd>1</kbd> 스텝오버 · <kbd>2</kbd> 드래그백 · <kbd>3</kbd> 룰렛 (<kbd>A</kbd>/<kbd>D</kbd> 방향) · <kbd>4</kbd> 치고 달리기</span>
       <span>수비할 때 <kbd>X</kbd> 누르고 있기 = 견제 (거리 유지 · 뺏기 범위↑) · <kbd>T</kbd> 누르고 있기 = 동료 협력 압박</span>
       <span><kbd>M</kbd> 경기 관리 (교체 · 포메이션 · 전술, AI전)</span>
@@ -498,6 +503,6 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
   }, 4200);
 })();
 </script>
-<script type="module" src="./js/main.js?v=4335a63c"></script>
+<script type="module" src="./js/main.js?v=775f8122"></script>
 </body>
 </html>

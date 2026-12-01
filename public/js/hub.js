@@ -292,6 +292,7 @@ function eventDetail(e) {
 const MODES = {
   rivals: { name: '디비전 라이벌스', tag: '랭크 · 온라인 · 친구와 대결', desc: '라이벌스 경기로 포인트를 모아 디비전을 올리고 주간 보상을 받으세요. 디비전이 높을수록 보상이 커지고, 디비전 3부터 챔피언스에 참가할 수 있어요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(230,140,40,.75),transparent 60%),linear-gradient(135deg,#3a2414,#120c08)' },
   champs: { name: '챔피언스', tag: '최상위 · 주말 리그 · 디비전 3 이상', desc: '라이벌스 상위 유저만 들어올 수 있는 주말 리그. 이길 때마다 큰 보상을 받아요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(80,120,255,.8),transparent 60%),linear-gradient(135deg,#141c3c,#080a16)' },
+  duel: { name: 'AI 1대1', tag: '공격수 vs 공격수 · 골키퍼 1명씩', desc: '넓은 경기장에서 AI 공격수와 1대1로 붙어요. 개인기와 슈팅 연습에 딱 좋아요. 난이도를 골라 시작하세요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(90,200,250,.75),transparent 60%),linear-gradient(135deg,#071a2a,#04080c)' },
   season: { name: '시즌 리그', tag: 'AI 클럽 8팀 · 7라운드 리그', desc: '내 클럽으로 AI 클럽들과 리그를 치러요. 승 3점 · 무 1점, 최종 순위에 따라 코인 보상을 받아요. 경고 누적 · 부상 선수는 다음 경기에 못 나와요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(255,170,60,.75),transparent 60%),linear-gradient(135deg,#2a1a08,#0c0805)' },
   cup: { name: '컵 대회', tag: '8강 토너먼트 · 연장 · 승부차기', desc: '지면 바로 탈락! 비기면 연장전과 승부차기로 승자를 가려요. 우승하면 15,000 코인.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(230,60,90,.75),transparent 60%),linear-gradient(135deg,#2a0812,#0c0508)' },
   friendly: { name: '온라인 친선전', tag: '캐주얼 · 랭크 없음 · 11 vs 11 / 1 vs 1', desc: '랭크 포인트 걱정 없이 친구와 자유롭게. 방을 만들거나 친구 방에 들어가 바로 대결하세요.', g: 'radial-gradient(80% 120% at 90% 10%,rgba(60,220,170,.7),transparent 60%),linear-gradient(135deg,#0e2e2a,#06100e)' },
@@ -320,6 +321,9 @@ function modeScreen(m) {
   } else if (m === 'champs') {
     stats = `<div class="ms-st"><div><small>참가 조건</small><b>디비전 3 이상</b></div><div><small>내 디비전</small><b>${d.name}</b></div><div><small>승리 보상</small><b>2,500 코인 + 200 XP</b></div></div>`;
     btn = `<button class="btn acc" data-act="playmode" data-m="champs" ${open ? '' : 'disabled'}>${open ? IC.play + '챔피언스 플레이' : IC.lock + '아직 참가할 수 없어요'}</button>`;
+  } else if (m === 'duel') {
+    stats = `<div class="ms-st"><div><small>방식</small><b>1 vs 1 + 골키퍼</b></div><div><small>상대</small><b>AI 공격수</b></div><div><small>보상</small><b>일반 경기 코인</b></div></div>`;
+    btn = `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="playmode" data-m="duel0">${IC.play}쉬움</button><button class="btn" data-act="playmode" data-m="duel1">${IC.play}보통</button><button class="btn acc" data-act="playmode" data-m="duel2">${IC.play}어려움</button></div>`;
   } else if (m === 'season' || m === 'cup') {
     const X = career.data[m];
     stats = m === 'season' ? `<div class="ms-st"><div><small>방식</small><b>8팀 리그 · 7라운드</b></div><div><small>진행</small><b>${X ? (X.done ? '시즌 종료' : `${X.r}/7 라운드`) : '새 시즌'}</b></div><div><small>우승 보상</small><b>20,000 코인</b></div></div>`
@@ -329,13 +333,13 @@ function modeScreen(m) {
     stats = `<div class="ms-st"><div><small>방식</small><b>11 vs 11 · 1 vs 1</b></div><div><small>보상</small><b>코인 + 시즌 XP</b></div><div><small>랭크</small><b>영향 없음</b></div></div>`;
     btn = `<button class="btn acc" data-act="playmode" data-m="friendly">${IC.play}친선전 시작</button>`;
   }
-  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : k === 'season' || k === 'cup' ? 'AI 대전' : '온라인'}</small><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
-  return `<div class="ms"><div class="ms-l">${head(M.name, '플레이 · 온라인', '', esc(M.tag), esc(M.desc))}${stats}${mid}<div class="ms-btns">${btn}<button class="btn" data-act="sub" data-v="events">라이브 이벤트 보기</button></div><div class="ms-tiles">${tiles}</div></div><aside>${objCard()}</aside></div>`;
+  const tiles = Object.entries(MODES).map(([k, x]) => `<button class="mtile${k === m ? ' on' : ''}${k === 'champs' && !open ? ' lock' : ''}" data-act="pmode" data-m="${k}" style="--g:${x.g}"><small>${k === 'champs' && !open ? IC.lock + '잠김' : k === 'rivals' ? `디비전 ${d.name}` : k === 'season' || k === 'cup' || k === 'duel' ? 'AI 대전' : '온라인'}</small><i>${k === 'friendly' ? IC.bolt : k === 'champs' ? IC.crown : IC.swords}</i><span>${x.name}</span></button>`).join('');
+  return `<div class="ms"><div class="ms-l">${head(M.name, '플레이 · 경기 모드', '', esc(M.tag), esc(M.desc))}${stats}${mid}<div class="ms-btns">${btn}<button class="btn" data-act="sub" data-v="events">라이브 이벤트 보기</button></div><div class="ms-tiles">${tiles}</div></div><aside>${objCard()}</aside></div>`;
 }
 
 const SUBS = {
   home: () => [['home', '허브']],
-  play: () => [['foryou', '추천'], ['online', '온라인'], ['events', '라이브 이벤트', UT.eventsClaimable()]],
+  play: () => [['foryou', '추천'], ['online', '경기 모드'], ['events', '라이브 이벤트', UT.eventsClaimable()]],
   squad: () => [['squad', '스쿼드 관리'], ['club', '라커룸 (클럽 선수)'], ['player', '선수 강화'], ['team', '구단 설정'], ['celeb', '세리머니']],
   player: () => [['squad', '스쿼드 관리'], ['club', '라커룸 (클럽 선수)'], ['player', '선수 강화'], ['team', '구단 설정'], ['celeb', '세리머니']],
   market: () => [['search', '이적시장 검색'], ['tl', '판매 목록', UT.transferList().filter(l => l.status === 'sold').length], ['wl', '관심 목록', UT.watchList().filter(w => w.status === 'outbid').length]],
