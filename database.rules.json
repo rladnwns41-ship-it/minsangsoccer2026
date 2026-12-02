@@ -1,0 +1,127 @@
+{
+  "rules": {
+    ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+    ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+    "admins": {
+      "$a": {
+        ".read": "auth != null && auth.uid === $a"
+      }
+    },
+    "config": {
+      ".read": "auth != null"
+    },
+    "sec": {
+      "$code": {
+        ".write": "auth != null && !data.exists() && newData.isString() && newData.val().length >= 16 && newData.val().length <= 64 && $code.length <= 24"
+      }
+    },
+    "owners": {
+      "$code": {
+        "$a": {
+          ".read": "auth != null && auth.uid === $a",
+          ".write": "auth != null && auth.uid === $a && newData.exists() && newData.val() === root.child('sec').child($code).val()"
+        }
+      }
+    },
+    "bans": {
+      "uid": {
+        "$code": {
+          ".read": "auth != null"
+        }
+      },
+      "ip": {
+        "$k": {
+          ".read": "auth != null"
+        }
+      },
+      "auth": {
+        "$a": {
+          ".read": "auth != null && auth.uid === $a"
+        }
+      }
+    },
+    "seen": {
+      ".indexOn": [
+        "at"
+      ],
+      "$code": {
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
+        ".validate": "newData.hasChildren(['at']) && (!newData.child('name').exists() || newData.child('name').isString() && newData.child('name').val().length <= 24) && (!newData.child('ua').exists() || newData.child('ua').val().length <= 160) && (!newData.child('ip').exists() || newData.child('ip').val().length <= 45) && (!newData.child('a').exists() || newData.child('a').val() === auth.uid)"
+      }
+    },
+    "logs": {
+      ".indexOn": [
+        "at"
+      ]
+    },
+    "users": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !root.child('bans').child('auth').child(auth.uid).exists() && !root.child('bans').child('uid').child($code).exists() && root.child('config/maint').val() !== true",
+        "data": {
+          ".validate": "newData.isString() && newData.val().length < 400000"
+        },
+        "logo": {
+          ".validate": "newData.isString() && newData.val().length < 300000"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "presence": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists())"
+      }
+    },
+    "inbox": {
+      "$code": {
+        ".read": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
+        "$m": {
+          ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && ((!data.exists() && newData.child('from').isString() && root.child('owners').child(newData.child('from').val()).child(auth.uid).exists()) || (!newData.exists() && root.child('owners').child($code).child(auth.uid).exists()))"
+        }
+      }
+    },
+    "parties": {
+      ".read": "auth != null",
+      "$p": {
+        ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true"
+      }
+    },
+    "rooms": {
+      ".read": "auth != null",
+      "$r": {
+        ".write": "auth != null && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true) && ((!data.exists() && newData.child('host').isString() && root.child('owners').child(newData.child('host').val()).child(auth.uid).exists()) || (data.child('host').isString() && root.child('owners').child(data.child('host').val()).child(auth.uid).exists()))",
+        "players": {
+          "$p": {
+            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)"
+          }
+        },
+        "in": {
+          "$p": {
+            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)"
+          }
+        },
+        "rtc": {
+          "$p": {
+            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)"
+          }
+        },
+        "spec": {
+          "$p": {
+            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)"
+          }
+        },
+        "act": {
+          "$k": {
+            ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true"
+          }
+        }
+      }
+    }
+  }
+}

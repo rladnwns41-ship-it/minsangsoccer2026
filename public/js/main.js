@@ -759,15 +759,15 @@ function rivResult(sc, my, pens) {
 $('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch(); });
 $('rvrAgain').addEventListener('click', async () => { ov('rivRes', false); await leaveMatch(); hideMenu(); hub.playMode('rivals'); });
 let cloudT = null;
-function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); $('tmCode').textContent = N.uid; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
+function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); $('tmCode').textContent = N.uid + '-' + N.key; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
 career.on('save', cloudPush); setTimeout(cloudPush, 3000); myLogoSmall();
-try { $('tmCode').textContent = localStorage.getItem('stadium-uid') || '-'; } catch {}
-$('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('계정 코드를 복사했어요', 'ok'); } catch { prompt('계정 코드', c); } });
+try { const k = localStorage.getItem('stadium-key'); $('tmCode').textContent = (localStorage.getItem('stadium-uid') || '-') + (k ? '-' + k : ''); } catch {}
+$('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('복구 코드를 복사했어요 · 남에게 알려주지 마세요', 'ok'); } catch { prompt('복구 코드', c); } });
 $('tmLoad').addEventListener('click', async () => {
   const code = $('tmLoadIn').value.trim(); if (!code) return;
-  try { const N = await getNet(); const v = await N.cloudLoad(code); if (!v || !v.data) { hub && hub.toast('그 코드로 저장된 데이터가 없어요', 'bad'); return; }
-    if (!confirm('이 기기의 클럽·코인·선수를 불러온 데이터로 바꿀까요?')) return;
-    localStorage.setItem('stadium-career', v.data); localStorage.setItem('stadium-uid', code); location.reload();
+  try { const N = await getNet(); const [c0, k0] = code.split('-'); if (!confirm('이 기기의 클럽·코인·선수를 불러온 데이터로 바꿀까요?')) return;
+    const r = await N.adopt(c0, k0); const v = r.data; if (!v || !v.data) { hub && hub.toast('그 코드로 저장된 데이터가 없어요', 'bad'); return; }
+    localStorage.setItem('stadium-career', v.data); localStorage.setItem('stadium-uid', r.code); localStorage.setItem('stadium-key', r.key); location.reload();
   } catch (e) { hub && hub.toast('불러오지 못했어요: ' + (e.code || e.message), 'bad'); }
 });
 const soc = { N: null, inbox: {}, pres: {}, unsub: {}, party: null, pUnsub: null, state: 'lobby' };
@@ -2735,6 +2735,23 @@ window.DONE = true;
   if (rid) setTimeout(async () => { try { history.replaceState(null, '', location.pathname); const N = await getNet(); await N.joinRoom(rid, myEntry()); enterWait(); } catch (e) { hub && hub.toast('초대받은 방에 들어가지 못했어요 (방이 닫혔을 수 있어요)', 'bad'); } }, 1500);
 }
 setTimeout(() => { if (menuEl.style.display === 'none' || inMatch()) hideLoad(); }, 2500);
+setTimeout(async () => {
+  let N; try { N = await getNet(); } catch { return; }
+  const ov2 = document.createElement('div'); ov2.id = 'banOv'; document.body.appendChild(ov2);
+  const nb = document.createElement('div'); nb.id = 'noticeBar'; document.body.appendChild(nb);
+  N.guardWatch(SMS(settings.name), (st) => {
+    const b = st.block, until = b && b.until ? new Date(b.until).toLocaleString('ko-KR') : '영구';
+    const show = !!b || st.maint;
+    if (show) {
+      ov2.innerHTML = b ? `<div><i>⛔</i><h2>이용이 정지됐어요</h2><p>${esc2(b.reason || '운영 정책 위반')}</p><small>기한 · ${until}</small><code>${esc2(N.uid)}</code></div>` : `<div><i>🛠</i><h2>서버 점검 중이에요</h2><p>잠시 후 다시 접속해 주세요</p></div>`;
+      if (mode !== 'menu') { try { leaveMatch(); } catch {} }
+      try { document.exitPointerLock(); } catch {}
+    }
+    ov2.classList.toggle('on', show);
+    nb.textContent = st.notice;
+  });
+  setInterval(() => nb.classList.toggle('on', !!nb.textContent && !ov2.classList.contains('on') && menuEl.style.display !== 'none'), 500);
+}, 1500);
 setTimeout(hideLoad, 8000);
 {
   const setTouch = (on) => { if (document.body.classList.contains('touch') !== on) document.body.classList.toggle('touch', on); };

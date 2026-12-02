@@ -1,7 +1,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getDatabase, ref, set, update, push, remove, onValue, onChildAdded, onChildChanged, onDisconnect, serverTimestamp, get } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: 'AIzaSyBQS4FtY1xiueFM9OWXIOt_N9BeZko6KxA',
   authDomain: 'game---7.firebaseapp.com',
   databaseURL: 'https://game---7-default-rtdb.firebaseio.com',
@@ -13,8 +14,37 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
+export const auth = getAuth(app);
+const authUser = await new Promise((res) => { const t = setTimeout(() => res(null), 7000); const un = onAuthStateChanged(auth, (u) => { if (u) { clearTimeout(t); un(); res(u); } else signInAnonymously(auth).catch(() => { clearTimeout(t); res(null); }); }); });
 
 export const uid = (() => { try { let u = localStorage.getItem('stadium-uid'); if (!u) { u = 'u' + Math.random().toString(36).slice(2, 10); localStorage.setItem('stadium-uid', u); } return u; } catch { return 'u' + Math.random().toString(36).slice(2, 10); } })();
+const rnd = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); };
+export const key = (() => { try { let k = localStorage.getItem('stadium-key'); if (!k) { k = rnd(20); localStorage.setItem('stadium-key', k); } return k; } catch { return rnd(20); } })();
+async function claim(code, k) {
+  if (!auth.currentUser) return false;
+  try { await set(ref(db, `sec/${code}`), k); } catch {}
+  try { await set(ref(db, `owners/${code}/${auth.currentUser.uid}`), k); return true; } catch { return false; }
+}
+export let owned = authUser ? await claim(uid, key) : false;
+export async function adopt(code, k) {
+  code = String(code).replace(/[^a-z0-9]/gi, ''); k = String(k || '').replace(/[^a-z0-9]/gi, '');
+  if (!(await claim(code, k || key))) throw new Error(k ? '복구 키가 맞지 않아요' : '이 계정은 복구 키가 필요해요 (코드-키 형식)');
+  return { code, key: k || key, data: await cloudLoad(code) };
+}
+const ipKey = (async () => { try { const c = new AbortController(); setTimeout(() => c.abort(), 4000); const r = await fetch('https://api.ipify.org?format=json', { signal: c.signal }); return String((await r.json()).ip || '').slice(0, 45); } catch { return ''; } })();
+export async function guardWatch(name, cb) {
+  const st = { ban: null, ipBan: null, maint: false, notice: '', admin: false }, now = () => Date.now();
+  const live = (b) => b && (!b.until || b.until > now()) ? b : null;
+  const fire = () => cb({ ...st, block: live(st.ban) || live(st.ipBan) });
+  const ipRaw = await ipKey, ip = ipRaw.replace(/[^0-9a-f]/gi, '_'), a = auth.currentUser ? auth.currentUser.uid : '';
+  update(ref(db, `seen/${uid}`), { name: String(name || '').slice(0, 24), ip: ipRaw, a, at: serverTimestamp(), ua: navigator.userAgent.slice(0, 140) }).catch(() => {});
+  const w = (path, f) => onValue(ref(db, path), (s) => { f(s.val()); fire(); }, () => {});
+  w(`bans/uid/${uid}`, (v) => { st.ban = v; });
+  if (a) w(`bans/auth/${a}`, (v) => { if (v) st.ban = st.ban || v; });
+  if (ip) w(`bans/ip/${ip}`, (v) => { st.ipBan = v; });
+  w('config/maint', (v) => { st.maint = v === true; });
+  w('config/notice', (v) => { st.notice = v && v.text ? String(v.text) : ''; });
+}
 
 const subs = []; const off = (f) => { subs.push(f); return f; };
 function clearSubs() { while (subs.length) { try { subs.pop()(); } catch {} } }
@@ -33,7 +63,7 @@ export function watchRooms(cb) {
 }
 
 export const room = { id: null, host: false, data: null };
-export function cloudSave(json, logo) { return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
+export async function cloudSave(json, logo) { if (!owned && auth.currentUser) owned = await claim(uid, key); return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
 export async function cloudLoad(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return v || null; }
 export async function cloudLogo(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}/logo`))).val(); return v || null; }
 export async function findRanked(exceptId, size = 1) {
