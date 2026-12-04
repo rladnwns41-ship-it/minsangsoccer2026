@@ -566,7 +566,7 @@ let NET = null, hosting = false, roomUnsub = null, roomsUnsub = null, pubAcc = 0
 async function getNet() { if (!NET) NET = await import('./net.js'); return NET; }
 const GAME_SERVER = (new URLSearchParams(location.search).get('server') || 'https://minsangsoccer2026-server.onrender.com').replace(/\/$/, '');
 let serverMode = false, serverWarmAt = 0;
-function warmServer() { if (Date.now() - serverWarmAt < 60000) return; serverWarmAt = Date.now(); fetch(GAME_SERVER + '/ping', { cache: 'no-store' }).catch(() => {}); }
+function warmServer() { if (Date.now() - serverWarmAt < 60000) return; serverWarmAt = Date.now(); fetch(GAME_SERVER + '/ping', { cache: 'no-store', mode: 'no-cors' }).catch(() => {}); }
 async function serverAlive(ms = 4000) { try { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); const r = await fetch(GAME_SERVER + '/ping', { cache: 'no-store', signal: c.signal }); clearTimeout(t); return r.ok; } catch { return false; } }
 function serverSpec(r) {
   const L = JSON.parse(r.lineup || '{}'), kind = r.kind;

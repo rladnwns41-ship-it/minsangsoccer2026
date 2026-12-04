@@ -15,7 +15,7 @@ export const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getDatabase(app);
 export const auth = getAuth(app);
-const authUser = await new Promise((res) => { const t = setTimeout(() => res(null), 7000); const un = onAuthStateChanged(auth, (u) => { if (u) { clearTimeout(t); un(); res(u); } else signInAnonymously(auth).catch(() => { clearTimeout(t); res(null); }); }); });
+const authUser = await new Promise((res) => { const t = setTimeout(() => res(null), 7000); const un = onAuthStateChanged(auth, (u) => { if (u) { clearTimeout(t); un(); res(u); } else signInAnonymously(auth).catch((e) => { console.warn('[auth] 익명 로그인 실패:', e.code, '· Firebase 콘솔 > Authentication > 로그인 방법에서 익명을 켜 주세요'); clearTimeout(t); res(null); }); }); });
 
 export const uid = (() => { try { let u = localStorage.getItem('stadium-uid'); if (!u) { u = 'u' + Math.random().toString(36).slice(2, 10); localStorage.setItem('stadium-uid', u); } return u; } catch { return 'u' + Math.random().toString(36).slice(2, 10); } })();
 const rnd = (n) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join(''); };
@@ -31,13 +31,18 @@ export async function adopt(code, k) {
   if (!(await claim(code, k || key))) throw new Error(k ? '복구 키가 맞지 않아요' : '이 계정은 복구 키가 필요해요 (코드-키 형식)');
   return { code, key: k || key, data: await cloudLoad(code) };
 }
-const ipKey = (async () => { try { const c = new AbortController(); setTimeout(() => c.abort(), 4000); const r = await fetch('https://api.ipify.org?format=json', { signal: c.signal }); return String((await r.json()).ip || '').slice(0, 45); } catch { return ''; } })();
+const ipKey = (async () => {
+  for (const [u, pick] of [['https://api64.ipify.org?format=json', (t) => JSON.parse(t).ip], ['https://ipv4.icanhazip.com', (t) => t.trim()], ['https://api.ipify.org?format=json', (t) => JSON.parse(t).ip]]) {
+    try { const c = new AbortController(); setTimeout(() => c.abort(), 3500); const r = await fetch(u, { signal: c.signal, cache: 'no-store' }); if (!r.ok) continue; const ip = String(pick(await r.text()) || '').trim(); if (/^[0-9a-f.:]{3,45}$/i.test(ip)) return ip; } catch {}
+  }
+  return '';
+})();
 export async function guardWatch(name, cb) {
   const st = { ban: null, ipBan: null, maint: false, notice: '', admin: false }, now = () => Date.now();
   const live = (b) => b && (!b.until || b.until > now()) ? b : null;
   const fire = () => cb({ ...st, block: live(st.ban) || live(st.ipBan) });
   const ipRaw = await ipKey, ip = ipRaw.replace(/[^0-9a-f]/gi, '_'), a = auth.currentUser ? auth.currentUser.uid : '';
-  update(ref(db, `seen/${uid}`), { name: String(name || '').slice(0, 24), ip: ipRaw, a, at: serverTimestamp(), ua: navigator.userAgent.slice(0, 140) }).catch(() => {});
+  if (owned) update(ref(db, `seen/${uid}`), { name: String(name || '').slice(0, 24), ip: ipRaw, a, at: serverTimestamp(), ua: navigator.userAgent.slice(0, 140) }).catch(() => {});
   const w = (path, f) => onValue(ref(db, path), (s) => { f(s.val()); fire(); }, () => {});
   w(`bans/uid/${uid}`, (v) => { st.ban = v; });
   if (a) w(`bans/auth/${a}`, (v) => { if (v) st.ban = st.ban || v; });
@@ -63,13 +68,13 @@ export function watchRooms(cb) {
 }
 
 export const room = { id: null, host: false, data: null };
-export async function cloudSave(json, logo) { if (!owned && auth.currentUser) owned = await claim(uid, key); return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
+export async function cloudSave(json, logo) { if (!owned && auth.currentUser) owned = await claim(uid, key); if (!owned) throw new Error(auth.currentUser ? '이 기기는 계정 소유 기기가 아니에요 · 복구 코드로 불러오세요' : '로그인 안 됨 (익명 로그인 꺼짐)'); return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
 export async function cloudLoad(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return v || null; }
 export async function cloudLogo(code) { const v = (await get(ref(db, `logos/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return typeof v === 'string' ? v : null; }
 export async function logoStatus() { const g = async (p) => { try { return (await get(ref(db, p))).val(); } catch { return null; } }; const [ok, q, rej] = await Promise.all([g(`logos/${uid}`), g(`logoQ/${uid}`), g(`logoRej/${uid}`)]); return { ok, q, rej }; }
-export function submitLogo(logo, meta) { return logo ? set(ref(db, `logoQ/${uid}`), { logo, at: serverTimestamp(), name: String(meta.name || '').slice(0, 24), club: String(meta.club || '').slice(0, 24) }) : remove(ref(db, `logoQ/${uid}`)); }
+export function submitLogo(logo, meta) { if (!owned) return Promise.resolve(); return logo ? set(ref(db, `logoQ/${uid}`), { logo, at: serverTimestamp(), name: String(meta.name || '').slice(0, 24), club: String(meta.club || '').slice(0, 24) }) : remove(ref(db, `logoQ/${uid}`)); }
 export async function nameStatus() { const g = async (p) => { try { return (await get(ref(db, p))).val(); } catch { return null; } }; const [ok, q, rej] = await Promise.all([g(`names/${uid}`), g(`nameQ/${uid}`), g(`nameRej/${uid}`)]); return { ok, q, rej }; }
-export function submitName(o) { return o ? set(ref(db, `nameQ/${uid}`), { name: String(o.name).slice(0, 24), club: String(o.club).slice(0, 24), rawName: String(o.rawName).slice(0, 12), rawClub: String(o.rawClub).slice(0, 18), at: serverTimestamp() }) : remove(ref(db, `nameQ/${uid}`)); }
+export function submitName(o) { if (!owned) return Promise.resolve(); return o ? set(ref(db, `nameQ/${uid}`), { name: String(o.name).slice(0, 24), club: String(o.club).slice(0, 24), rawName: String(o.rawName).slice(0, 12), rawClub: String(o.rawClub).slice(0, 18), at: serverTimestamp() }) : remove(ref(db, `nameQ/${uid}`)); }
 export function clearNameRej() { return remove(ref(db, `nameRej/${uid}`)).catch(() => {}); }
 export function clearLogoRej() { return remove(ref(db, `logoRej/${uid}`)).catch(() => {}); }
 export async function findRanked(exceptId, size = 1) {
@@ -83,7 +88,7 @@ export async function findRanked(exceptId, size = 1) {
   return out;
 }
 let presRef = null;
-export function setPresence(info) {
+export function setPresence(info) { if (!owned) return Promise.resolve();
   if (!presRef) { presRef = ref(db, `presence/${uid}`); onDisconnect(presRef).remove(); }
   lastPres = info;
   return set(presRef, { ...info, at: Date.now() });
