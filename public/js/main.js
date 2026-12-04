@@ -1826,6 +1826,7 @@ function handleEvent(e) {
       const mine = myIdx >= 0 && view.players[myIdx].team === e.team;
       if (!mine && myIdx >= 0) audio.boo();
       startGoalShow(e);
+      if (e.p >= 0 && !e.own && chars[e.p] && view.players[e.p]) Object.assign(celebCam, { p: e.p, t: 4.6, T: 4.6, on: false, a0: (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.35) });
       if (e.p === myIdx && myIdx >= 0 && !e.own) myGoals++;
       view.players.forEach((p, i) => { if (p.role === 'GK' && p.team !== e.team && chars[i]) chars[i].cue = 'gkMiss'; });
       view.players.forEach((p, i) => { if (!chars[i] || i === e.p || p.role === 'GK' || p.gone || p.off || i === myIdx) return; const r = Math.random(); if (p.team !== e.team && r < 0.4) chars[i].cue = 'disappointed'; });
@@ -2202,8 +2203,8 @@ function frame(now) {
       stagger: (ch.staggerT = Math.max(0, (ch.staggerT || 0) - cdt)), miss: (ch.missT = Math.max(0, (ch.missT || 0) - cdt)) * (sp < 2.5 ? 1 : 0),
       shield: (() => { if (b.ctrl !== i) return 0; let best = 1.7, side = 0; view.players.forEach((q, j) => { if (q.team === p.team || q.gone || q.off) return; const os = smooth.players[j], dx = os.x - s.x, dz = os.z - s.z, d = Math.hypot(dx, dz); if (d < best) { best = d; side = Math.sign(Math.sin(s.yaw) * dz - Math.cos(s.yaw) * dx) || 1; } }); return side * Math.max(0, (1.7 - best) / 0.8); })(),
     }, cdt, far);
-    if (isMe && !ch.firstPerson && !thirdPerson) setFirstPerson(ch, true);
-    if (isMe && ch.firstPerson && thirdPerson) setFirstPerson(ch, false);
+    if (isMe && !ch.firstPerson && !thirdPerson && !celebCam.on) setFirstPerson(ch, true);
+    if (isMe && ch.firstPerson && (thirdPerson || celebCam.on)) setFirstPerson(ch, false);
     if (!isMe && ch.firstPerson) setFirstPerson(ch, false);
   });
   {
@@ -2571,6 +2572,26 @@ function planReplay() {
 }
 
 let camClampT = 1;
+const celebCam = { p: -1, t: 0, T: 0, on: false, a0: 0, fov0: 0 };
+const _ccP = new THREE.Vector3(), _ccL = new THREE.Vector3();
+function celebCamUpdate(dt) {
+  if (celebCam.t <= 0) return false;
+  const live = view.m.phase === 'goal' && mode !== 'menu' && !replay.cam;
+  celebCam.t -= dt;
+  const el = celebCam.T - celebCam.t, s = smooth.players[celebCam.p];
+  if (!live || !s || celebCam.t <= 0) { if (celebCam.on) { celebCam.on = false; gfx.box(false); camera.fov = celebCam.fov0 || 70; camera.updateProjectionMatrix(); cutFade(); } celebCam.t = 0; return false; }
+  if (el < 1.1) return false;
+  const first = !celebCam.on;
+  if (first) { celebCam.on = true; celebCam.fov0 = camera.fov; gfx.box(true); cutFade(); }
+  const u = Math.min(1, (el - 1.1) / (celebCam.T - 1.1)), ang = s.yaw + celebCam.a0 + (u - 0.5) * 0.9, dist = 3.6 - u * 0.7;
+  _ccP.set(s.x + Math.sin(ang) * dist, 1.35 + u * 0.25, s.z + Math.cos(ang) * dist);
+  { const LX = PITCH.HL + 3, LZ = PITCH.HW + 3; _ccP.x = Math.max(-LX, Math.min(LX, _ccP.x)); _ccP.z = Math.max(-LZ, Math.min(LZ, _ccP.z)); }
+  _ccL.set(s.x, 1.05, s.z);
+  if (first) { camera.position.copy(_ccP); } else camera.position.lerp(_ccP, 1 - Math.exp(-dt * 4));
+  camera.fov += (48 - camera.fov) * (first ? 1 : 1 - Math.exp(-dt * 3)); camera.updateProjectionMatrix();
+  camera.lookAt(_ccL);
+  return true;
+}
 function updateCamera(dt) {
   fx.shake *= Math.exp(-dt * 7); fx.fov *= Math.exp(-dt * 6); if (fx.fov < 0.02) fx.fov = 0;
   if (fx.hit > 0) { fx.hit = Math.max(0, fx.hit - dt * 2.5); const ho = (fx.hit * 0.55).toFixed(2); if (hitEl.style.opacity !== ho) hitEl.style.opacity = ho; }
@@ -2581,6 +2602,7 @@ function updateCamera(dt) {
     const go = Math.max(fx.hold, Math.sin(Math.min(1, (1 - fx.get) * 5) * Math.PI / 2) * fx.get * 0.8);
     { const gs = go > 0.01 ? go.toFixed(2) : '0'; if (getEl.style.opacity !== gs) getEl.style.opacity = gs; } }
   if (replay.cam && broadcastCam(dt)) return;
+  if (celebCamUpdate(dt)) return;
   if (window.__camOverride) { const o = window.__camOverride; camera.position.set(o[0], o[1], o[2]); camera.lookAt(o[3], o[4], o[5]); return; }
   if (spect.on) { const b = smooth.ball; _bc.set(Math.max(-PITCH.HL + 6, Math.min(PITCH.HL - 6, b.x)) * 0.9, 21, -PITCH.HW - 26); camera.position.lerp(_bc, 1 - Math.exp(-dt * 2.2)); _bl.lerp(_tv.set(b.x, 0.5, b.z * 0.8), 1 - Math.exp(-dt * 4)); if (camera.fov !== 34) { camera.fov = 34; camera.updateProjectionMatrix(); } camera.lookAt(_bl); return; }
   const me2 = myIdx >= 0 && mode !== 'menu' ? chars[myIdx] : null;
