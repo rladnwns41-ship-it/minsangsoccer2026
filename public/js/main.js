@@ -629,7 +629,8 @@ async function nameSync(N) {
   const el = $('nameSt'); if (el) { const pend = !same(nameOK); el.textContent = pend ? `이름 심사 중 · 승인 전엔 다른 사람에게 ‘${pubName()} · ${pubClub()}’로 보여요` : ''; }
   if (soc.N) soc.N.setPresence(presInfo()).catch(() => {});
 }
-function myEntry() { let lg = myLogoSmall(); if (lg && lg !== logoOK) lg = null; return { name: pubName(), stats: career.stats(), club: { name: pubClub(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
+function remoteCeleb(p) { const rp = p && p.human && NET && NET.room && NET.room.data && NET.room.data.players ? NET.room.data.players[p.human] : null; return rp && typeof rp.celeb === 'string' ? rp.celeb.slice(0, 16) : undefined; }
+function myEntry() { let lg = myLogoSmall(); if (lg && lg !== logoOK) lg = null; return { name: pubName(), stats: career.stats(), club: { name: pubClub(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, celeb: career.data.celeb || 'auto', ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
   { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(clubName()).replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
@@ -2197,7 +2198,7 @@ function frame(now) {
     updateCharacter(ch, {
       accel: ch.accelS, turn: ch.turnS, look: isMe && !thirdPerson ? undefined : lookA,
       speed: sp, fwd: vx * syaw + vz * cyaw, side: vx * cyaw - vz * syaw, diveRight: p.diveSide * Math.sin(s.yaw), kickT: p.kickT, kickType: p.kickType, slideT: p.slideT, downT: p.downT, dive: p.dive, diveSide: p.diveSide,
-      celebrate: p.celebrate, celebName: isMe ? career.data.celeb : undefined, holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballSide: Math.sign((smooth.ball.x - s.x) * Math.cos(s.yaw) - (smooth.ball.z - s.z) * Math.sin(s.yaw)) || 1, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
+      celebrate: p.celebrate, celebName: isMe ? career.data.celeb : remoteCeleb(p), holding: b.held === i, throwing: (m.phase === 'setpiece' && m.sp && m.sp.type === 'throw' && m.sp.taker === i && Math.hypot(s.x - b.x, s.z - b.z) < 1.3), recvT: p.recvT, tackT: p.tackT, ballSide: Math.sign((smooth.ball.x - s.x) * Math.cos(s.yaw) - (smooth.ball.z - s.z) * Math.sin(s.yaw)) || 1, ballH: smooth.ball.y, penalty: !!(m.sp && m.sp.type === 'penalty' && m.sp.taker === i), placing: m.phase === 'setpiece' && !!m.sp && m.sp.type === 'goalkick' && m.sp.taker === i && p.role === 'GK' && m.phaseT < 2.2,
       call: p.callT < 1.2 && !isMe, pitch: isMe ? input.pitch : 0,
       protest: replay.cam === 'card' && i === replay.cardP ? replay.protK : 0, shame: replay.cam === 'card' && i === replay.cardP && replay.dejected,
       stagger: (ch.staggerT = Math.max(0, (ch.staggerT || 0) - cdt)), miss: (ch.missT = Math.max(0, (ch.missT || 0) - cdt)) * (sp < 2.5 ? 1 : 0),
