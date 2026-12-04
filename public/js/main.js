@@ -430,7 +430,7 @@ function seg(id, key, cast = (v) => v) {
 }
 settings.team = 0;
 seg('quality', 'quality'); seg('fpscap', 'fpsCap', Number); seg('timeofday', 'time'); seg('halflen', 'half', Number); if (!settings.weather) settings.weather = 'clear'; seg('weather', 'weather'); if (!settings.keys) settings.keys = 'std'; seg('keyset', 'keys');
-$('name').value = settings.name; $('name').addEventListener('input', () => { settings.name = $('name').value; saveSettings(); renderCareer(); });
+$('name').value = settings.name; $('name').addEventListener('input', () => { settings.name = $('name').value; saveSettings(); renderCareer(); cloudPush(); });
 
 let myStats = career.stats();
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -581,7 +581,7 @@ function startServerMatch(r) {
   const tp = { readyState: 0, onmessage: null, send(m) { if (sock && sock.readyState === 1) sock.send(m); }, close() { tries = 99; if (sock) try { sock.close(); } catch {} }, kick() { if (sock && sock.readyState <= 1) try { sock.close(); } catch {} } };
   const connect = () => {
     sock = new WebSocket(GAME_SERVER.replace(/^http/, 'ws') + '/ws');
-    sock.onopen = () => { tries = 0; lostAt = 0; tp.readyState = 1; sock.send(JSON.stringify({ t: 'join', room: NET.room.id, start: r.startAt, uid: NET.uid, spec, team: meP.team ? 1 : 0, name: SMS(meP.name || settings.name), stats: meP.stats, pos: meP.pos || null })); };
+    sock.onopen = () => { tries = 0; lostAt = 0; tp.readyState = 1; sock.send(JSON.stringify({ t: 'join', room: NET.room.id, start: r.startAt, uid: NET.uid, spec, team: meP.team ? 1 : 0, name: meP.name || pubName(), stats: meP.stats, pos: meP.pos || null })); };
     sock.onmessage = (e) => tp.onmessage && tp.onmessage(e);
     sock.onclose = () => {
       tp.readyState = 0; if (ws !== tp || tries >= 99) return;
@@ -593,8 +593,24 @@ function startServerMatch(r) {
   startOnline(tp); myId = NET.uid; NET.matchHold(); connect();
   startBroadcast(lineupForView(r.lineup));
 }
-let logoOK = null;
-function myEntry() { let lg = myLogoSmall(); if (lg && lg !== logoOK) lg = null; return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
+let logoOK = null, nameOK = null;
+const DEF_NAME = '신인 심민성', DEF_CLUB = '신인 FC';
+const pubName = () => (nameOK && nameOK.name) || DEF_NAME;
+const pubClub = () => (nameOK && nameOK.club) || DEF_CLUB;
+async function nameSync(N) {
+  const st = await N.nameStatus(); nameOK = st.ok && typeof st.ok.name === 'string' ? st.ok : null;
+  let req = { name: SMS(settings.name), club: clubName(), rawName: settings.name, rawClub: career.data.club.name || '' };
+  const same = (a) => a && a.name === req.name && a.club === req.club;
+  if (st.rej) {
+    if (!same(nameOK)) { settings.name = (nameOK && nameOK.rawName) || '김선수'; $('name').value = settings.name; saveSettings(); career.setClub({ name: (nameOK && nameOK.rawClub) || '내 클럽' }); renderCareer(); hub && hub.toast(`이름 변경이 승인되지 않았어요${st.rej.reason ? ' · ' + st.rej.reason : ''}`, 'bad'); req = { name: SMS(settings.name), club: clubName(), rawName: settings.name, rawClub: career.data.club.name || '' }; }
+    await N.clearNameRej();
+  }
+  if (!same(nameOK) && !same(st.q)) await N.submitName(req).catch(() => {});
+  if (same(nameOK) && st.q) await N.submitName(null).catch(() => {});
+  const el = $('nameSt'); if (el) { const pend = !same(nameOK); el.textContent = pend ? `이름 심사 중 · 승인 전엔 다른 사람에게 ‘${pubName()} · ${pubClub()}’로 보여요` : ''; }
+  if (soc.N) soc.N.setPresence(presInfo()).catch(() => {});
+}
+function myEntry() { let lg = myLogoSmall(); if (lg && lg !== logoOK) lg = null; return { name: pubName(), stats: career.stats(), club: { name: pubClub(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
   { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(clubName()).replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
@@ -769,7 +785,7 @@ async function logoSync(N, lg) {
   if (!lg && st.q) await N.submitLogo(null).catch(() => {});
   const el = $('logoSt'); if (el) { const pend = lg && lg !== logoOK; el.textContent = !lg ? '' : pend ? '심사 중 · 승인 전엔 나만 보여요' : '승인됨'; el.className = 'logoSt' + (!lg ? '' : pend ? '' : ' ok'); }
 }
-function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); logoSync(N, lg).catch(() => {}); $('tmCode').textContent = N.uid + '-' + N.key; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
+function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); logoSync(N, lg).catch(() => {}); nameSync(N).catch(() => {}); $('tmCode').textContent = N.uid + '-' + N.key; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
 career.on('save', cloudPush); setTimeout(cloudPush, 3000); myLogoSmall();
 try { const k = localStorage.getItem('stadium-key'); $('tmCode').textContent = (localStorage.getItem('stadium-uid') || '-') + (k ? '-' + k : ''); } catch {}
 $('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('복구 코드를 복사했어요 · 남에게 알려주지 마세요', 'ok'); } catch { prompt('복구 코드', c); } });
@@ -783,9 +799,9 @@ $('tmLoad').addEventListener('click', async () => {
 const soc = { N: null, inbox: {}, pres: {}, unsub: {}, party: null, pUnsub: null, state: 'lobby' };
 const esc2 = (v) => String(v == null ? '' : v).replace(/[<&"']/g, '');
 const friends = () => (career.data.friends = career.data.friends || []);
-function presInfo() { return { name: SMS(settings.name), club: clubName(), state: soc.state, div: UT.divOf(UT.rivals().rp).div, party: soc.party ? 1 : 0, room: soc.state === 'match' && NET && NET.room.id && !spect.on ? NET.room.id : null }; }
+function presInfo() { return { name: pubName(), club: pubClub(), state: soc.state, div: UT.divOf(UT.rivals().rp).div, party: soc.party ? 1 : 0, room: soc.state === 'match' && NET && NET.room.id && !spect.on ? NET.room.id : null }; }
 function setState(st) { soc.state = st; if (soc.N) soc.N.setPresence(presInfo()).catch(() => {}); }
-function meParty() { return { name: SMS(settings.name), club: clubName(), code: career.data.club.code || 'MYC' }; }
+function meParty() { return { name: pubName(), club: pubClub(), code: career.data.club.code || 'MYC' }; }
 async function socInit() {
   try { soc.N = await getNet(); } catch { $('frList').innerHTML = '<p class="fr-empty">온라인에 연결하지 못했어요</p>'; return; }
   $('frMy').textContent = soc.N.uid;
@@ -802,7 +818,7 @@ function onInbox(k, m) {
   if (!m || !m.from) { soc.N.dropInbox(k); return; }
   if (Date.now() - (m.at || 0) > 7 * 864e5) { soc.N.dropInbox(k); return; }
   if (m.type === 'friendOk') { addFriend(m.from, m.name); hub && hub.toast(`${esc2(m.name)}님과 친구가 됐어요`, 'ok'); soc.N.dropInbox(k); return; }
-  if (m.type === 'friend' && friends().some(f => f.code === m.from)) { soc.N.sendInbox(m.from, { type: 'friendOk', name: SMS(settings.name) }); soc.N.dropInbox(k); return; }
+  if (m.type === 'friend' && friends().some(f => f.code === m.from)) { soc.N.sendInbox(m.from, { type: 'friendOk', name: pubName() }); soc.N.dropInbox(k); return; }
   if (m.type === 'party' && Date.now() - (m.at || 0) > 10 * 60000) { soc.N.dropInbox(k); return; }
   soc.inbox[k] = m; drawFriends();
   hub && hub.toast(m.type === 'party' ? `${esc2(m.name)}님이 파티에 초대했어요` : `${esc2(m.name)}님이 친구 요청을 보냈어요`, 'ok');
@@ -843,15 +859,15 @@ $('frAdd').addEventListener('click', async () => {
   const code = $('frIn').value.trim().replace(/[^a-z0-9]/gi, ''); if (!code || !soc.N) return;
   if (code === soc.N.uid) { $('frIn').value = ''; hub && hub.toast('나는 나의 영원한 친구이자 떠나지 않는 기둥입니다', 'ok'); return; }
   if (friends().some(f => f.code === code)) { hub && hub.toast('이미 친구예요', 'bad'); return; }
-  try { await soc.N.sendInbox(code, { type: 'friend', name: SMS(settings.name) }); $('frIn').value = ''; hub && hub.toast('친구 요청을 보냈어요 · 상대가 수락하면 목록에 떠요', 'ok'); } catch (e) { hub && hub.toast('요청을 못 보냈어요: ' + (e.code || e.message), 'bad'); }
+  try { await soc.N.sendInbox(code, { type: 'friend', name: pubName() }); $('frIn').value = ''; hub && hub.toast('친구 요청을 보냈어요 · 상대가 수락하면 목록에 떠요', 'ok'); } catch (e) { hub && hub.toast('요청을 못 보냈어요: ' + (e.code || e.message), 'bad'); }
 });
 $('frPanel').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-fa]'); if (!b || !soc.N) return; const a = b.dataset.fa;
   if (a === 'ok' || a === 'no') { const k = b.dataset.k, m = soc.inbox[k]; delete soc.inbox[k]; soc.N.dropInbox(k); drawFriends(); if (!m || a === 'no') return;
-    if (m.type === 'friend') { addFriend(m.from, m.name); soc.N.sendInbox(m.from, { type: 'friendOk', name: SMS(settings.name) }); hub && hub.toast(`${esc2(m.name)}님과 친구가 됐어요`, 'ok'); }
+    if (m.type === 'friend') { addFriend(m.from, m.name); soc.N.sendInbox(m.from, { type: 'friendOk', name: pubName() }); hub && hub.toast(`${esc2(m.name)}님과 친구가 됐어요`, 'ok'); }
     else if (m.type === 'party') { if (soc.party) await leaveParty(); const ok = await soc.N.joinParty(m.pid, meParty()).catch(() => false); if (ok) { bindParty(m.pid, false); if (!friends().some(f => f.code === m.from)) addFriend(m.from, m.name); hub && hub.toast('파티에 들어갔어요 · 파티장이 매칭을 시작하면 같이 들어가요', 'ok'); } else hub && hub.toast('파티가 이미 끝났거나 꽉 찼어요', 'bad'); }
     return; }
-  if (a === 'inv') { const code = b.dataset.c; if (!soc.party) { const id = await soc.N.createParty(meParty()); bindParty(id, true); } await soc.N.sendInbox(code, { type: 'party', pid: soc.party.id, name: SMS(settings.name) }); b.disabled = true; b.textContent = '초대함'; hub && hub.toast('파티 초대를 보냈어요', 'ok'); return; }
+  if (a === 'inv') { const code = b.dataset.c; if (!soc.party) { const id = await soc.N.createParty(meParty()); bindParty(id, true); } await soc.N.sendInbox(code, { type: 'party', pid: soc.party.id, name: pubName() }); b.disabled = true; b.textContent = '초대함'; hub && hub.toast('파티 초대를 보냈어요', 'ok'); return; }
   if (a === 'del') { const code = b.dataset.c; if (!confirm('친구에서 삭제할까요?')) return; career.data.friends = friends().filter(f => f.code !== code); career.persist(); if (soc.unsub[code]) { soc.unsub[code](); delete soc.unsub[code]; } drawFriends(); return; }
   if (a === 'leave') { await leaveParty(); return; }
   if (a === 'watch') { if (inMatch()) { hub && hub.toast('경기 중에는 관전할 수 없어요', 'bad'); return; } spectStart(b.dataset.r); return; }
@@ -911,7 +927,7 @@ function drawLineup(r, ps, myUid) {
     const side = (list, away) => {
       const mine = list.some(([u]) => u === myUid), one = r.kind !== '11';
       const O = roomOpts(r), pk = away ? O.sqA : O.sqH, dAi = away ? O.aiA : O.aiH, oc = pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
-      const sq = oc ? oppSquad(+pk) : pk === 'my' && myUid === r.host ? career.squadCards(SMS(settings.name)) : mine ? career.squadCards(SMS(settings.name)) : null;
+      const sq = oc ? oppSquad(+pk) : pk === 'my' && myUid === r.host ? career.squadCards(pubName()) : mine ? career.squadCards(pubName()) : null;
       const who = seatHumans(r.kind, list); void FILL;
       const ovrs = list.map(([, p]) => p.stats ? ovrOf(p.stats, 'CM') : 60);
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
@@ -1039,7 +1055,7 @@ function lineupForView(lu) {
     const hp = Object.values(((NET && NET.room.data) || {}).players || {}).find(p => (p.team ? 1 : 0) === i && p.club && p.club.code === t.code && typeof p.logo === 'string' && p.logo.startsWith('data:image/'));
     const mineT = NET && NET.uid ? t.cards.some(c => c && c.uid === NET.uid) : i === 0;
     t.logo = mineT ? myLogo() : hp ? hp.logo : oi >= 0 ? oppLogo(oi) : shieldLogo(t.code, i ? '#f2f2f2' : '#c8102e', i ? '#1b2a55' : '#ffffff');
-    t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(SMS(settings.name)), pos: c.pos } : c);
+    t.cards = t.cards.map(c => c.uid === (NET && NET.uid) ? { ...career.meCard(pubName()), pos: c.pos } : c);
   });
   return L;
 }
@@ -2749,6 +2765,7 @@ setTimeout(async () => {
   let N; try { N = await getNet(); } catch { return; }
   const ov2 = document.createElement('div'); ov2.id = 'banOv'; document.body.appendChild(ov2);
   const nb = document.createElement('div'); nb.id = 'noticeBar'; document.body.appendChild(nb);
+  nameSync(N).catch(() => {});
   N.guardWatch(SMS(settings.name), (st) => {
     const b = st.block, until = b && b.until ? new Date(b.until).toLocaleString('ko-KR') : '영구';
     const show = !!b || st.maint;

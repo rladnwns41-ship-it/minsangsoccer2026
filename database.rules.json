@@ -75,21 +75,28 @@
     "presence": {
       ".read": "auth != null",
       "$code": {
-        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists())"
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists())",
+        ".validate": "(((root.child('names').child($code).child('name').exists() && newData.child('name').val() === root.child('names').child($code).child('name').val()) || (!root.child('names').child($code).child('name').exists() && newData.child('name').val() === '신인 심민성'))) && (((root.child('names').child($code).child('club').exists() && newData.child('club').val() === root.child('names').child($code).child('club').val()) || (!root.child('names').child($code).child('club').exists() && newData.child('club').val() === '신인 FC')))"
       }
     },
     "inbox": {
       "$code": {
         ".read": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
         "$m": {
-          ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && ((!data.exists() && newData.child('from').isString() && root.child('owners').child(newData.child('from').val()).child(auth.uid).exists()) || (!newData.exists() && root.child('owners').child($code).child(auth.uid).exists()))"
+          ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && ((!data.exists() && newData.child('from').isString() && root.child('owners').child(newData.child('from').val()).child(auth.uid).exists()) || (!newData.exists() && root.child('owners').child($code).child(auth.uid).exists()))",
+          ".validate": "!newData.child('name').exists() || (((root.child('names').child(newData.child('from').val()).child('name').exists() && newData.child('name').val() === root.child('names').child(newData.child('from').val()).child('name').val()) || (!root.child('names').child(newData.child('from').val()).child('name').exists() && newData.child('name').val() === '신인 심민성')))"
         }
       }
     },
     "parties": {
       ".read": "auth != null",
       "$p": {
-        ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true"
+        ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true",
+        "members": {
+          "$m": {
+            ".validate": "(((root.child('names').child($m).child('name').exists() && newData.child('name').val() === root.child('names').child($m).child('name').val()) || (!root.child('names').child($m).child('name').exists() && newData.child('name').val() === '신인 심민성'))) && (((root.child('names').child($m).child('club').exists() && newData.child('club').val() === root.child('names').child($m).child('club').val()) || (!root.child('names').child($m).child('club').exists() && newData.child('club').val() === '신인 FC')))"
+          }
+        }
       }
     },
     "rooms": {
@@ -99,7 +106,7 @@
         "players": {
           "$p": {
             ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)",
-            ".validate": "!newData.child('logo').exists() || newData.child('logo').val() === root.child('logos').child($p).val()"
+            ".validate": "(!newData.child('logo').exists() || newData.child('logo').val() === root.child('logos').child($p).val()) && (((root.child('names').child($p).child('name').exists() && newData.child('name').val() === root.child('names').child($p).child('name').val()) || (!root.child('names').child($p).child('name').exists() && newData.child('name').val() === '신인 심민성'))) && (((root.child('names').child($p).child('club').exists() && newData.child('club/name').val() === root.child('names').child($p).child('club').val()) || (!root.child('names').child($p).child('club').exists() && newData.child('club/name').val() === '신인 FC')))"
           }
         },
         "in": {
@@ -137,6 +144,24 @@
       }
     },
     "logoRej": {
+      "$code": {
+        ".read": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !newData.exists()"
+      }
+    },
+    "names": {
+      ".read": "auth != null"
+    },
+    "nameQ": {
+      ".indexOn": [
+        "at"
+      ],
+      "$code": {
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !root.child('bans').child('auth').child(auth.uid).exists()",
+        ".validate": "!newData.exists() || newData.child('name').isString() && newData.child('name').val().length <= 24 && newData.child('club').isString() && newData.child('club').val().length <= 24"
+      }
+    },
+    "nameRej": {
       "$code": {
         ".read": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
         ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !newData.exists()"

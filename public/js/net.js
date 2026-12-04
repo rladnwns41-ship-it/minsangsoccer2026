@@ -68,6 +68,9 @@ export async function cloudLoad(code) { const v = (await get(ref(db, `users/${St
 export async function cloudLogo(code) { const v = (await get(ref(db, `logos/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return typeof v === 'string' ? v : null; }
 export async function logoStatus() { const g = async (p) => { try { return (await get(ref(db, p))).val(); } catch { return null; } }; const [ok, q, rej] = await Promise.all([g(`logos/${uid}`), g(`logoQ/${uid}`), g(`logoRej/${uid}`)]); return { ok, q, rej }; }
 export function submitLogo(logo, meta) { return logo ? set(ref(db, `logoQ/${uid}`), { logo, at: serverTimestamp(), name: String(meta.name || '').slice(0, 24), club: String(meta.club || '').slice(0, 24) }) : remove(ref(db, `logoQ/${uid}`)); }
+export async function nameStatus() { const g = async (p) => { try { return (await get(ref(db, p))).val(); } catch { return null; } }; const [ok, q, rej] = await Promise.all([g(`names/${uid}`), g(`nameQ/${uid}`), g(`nameRej/${uid}`)]); return { ok, q, rej }; }
+export function submitName(o) { return o ? set(ref(db, `nameQ/${uid}`), { name: String(o.name).slice(0, 24), club: String(o.club).slice(0, 24), rawName: String(o.rawName).slice(0, 12), rawClub: String(o.rawClub).slice(0, 18), at: serverTimestamp() }) : remove(ref(db, `nameQ/${uid}`)); }
+export function clearNameRej() { return remove(ref(db, `nameRej/${uid}`)).catch(() => {}); }
 export function clearLogoRej() { return remove(ref(db, `logoRej/${uid}`)).catch(() => {}); }
 export async function findRanked(exceptId, size = 1) {
   const v = (await get(ref(db, 'rooms'))).val() || {}, now = Date.now(), out = [];

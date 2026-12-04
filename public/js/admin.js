@@ -67,7 +67,7 @@ function drawDenied() {
   <button id="admO">로그아웃</button></div>`;
   root.querySelector('#admO').onclick = () => signOut(auth);
 }
-const TABS = [['dash', '대시보드'], ['users', '유저'], ['logos', '로고 심사'], ['rooms', '경기방'], ['bans', '정지 목록'], ['ops', '공지 · 점검'], ['logs', '로그']];
+const TABS = [['dash', '대시보드'], ['users', '유저'], ['logos', '로고 심사'], ['names', '이름 심사'], ['rooms', '경기방'], ['bans', '정지 목록'], ['ops', '공지 · 점검'], ['logs', '로그']];
 function frame(body) {
   root.innerHTML = `<div class="top"><h1 style="font-size:17px">STADIUM <b>ADMIN</b></h1><nav>${TABS.map(([k, n]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>
   <span class="mut hm">${E(auth.currentUser.email || '')}</span><button id="admO">로그아웃</button><button id="admX">닫기</button></div><main><p class="err"></p>${body}</main>`;
@@ -84,10 +84,10 @@ async function draw() {
   const tab = S.tab;
   if (tab === 'dash') {
     frame('<div class="cards" id="dc"><div class="card"><b>…</b><span>불러오는 중</span></div></div><div class="box"><h3>최근 접속</h3><div id="dr"></div></div>');
-    const [pres, rooms, seen, bans, lq] = await Promise.all([val('presence'), val('rooms'), get(query(ref(db, 'seen'), orderByChild('at'), limitToLast(300))).then((s) => s.val()).catch(() => null), val('bans'), val('logoQ')]);
+    const [pres, rooms, seen, bans, lq, nq] = await Promise.all([val('presence'), val('rooms'), get(query(ref(db, 'seen'), orderByChild('at'), limitToLast(300))).then((s) => s.val()).catch(() => null), val('bans'), val('logoQ'), val('nameQ')]);
     const day = Date.now() - 864e5, sv = Object.values(seen || {});
     const n = (o) => Object.keys(o || {}).length, live = Object.values(rooms || {}).filter((r) => r && r.state === 'play').length;
-    root.querySelector('#dc').innerHTML = [[n(pres), '지금 접속 중'], [n(rooms), `경기방 (진행 ${live})`], [sv.filter((s) => s.at > day).length, '24시간 접속'], [n(bans && bans.uid), 'UID 정지'], [n(bans && bans.ip), 'IP 정지'], [n(lq), '로고 심사 대기']].map(([a, b]) => `<div class="card"><b>${a}</b><span>${b}</span></div>`).join('');
+    root.querySelector('#dc').innerHTML = [[n(pres), '지금 접속 중'], [n(rooms), `경기방 (진행 ${live})`], [sv.filter((s) => s.at > day).length, '24시간 접속'], [n(bans && bans.uid), 'UID 정지'], [n(bans && bans.ip), 'IP 정지'], [n(lq), '로고 심사 대기'], [n(nq), '이름 심사 대기']].map(([a, b]) => `<div class="card"><b>${a}</b><span>${b}</span></div>`).join('');
     root.querySelector('#dr').innerHTML = userTable(Object.entries(seen || {}).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 12), pres, bans);
     bindUsers(); return;
   }
@@ -103,6 +103,18 @@ async function draw() {
     root.querySelector('#ugo').onclick = go; root.querySelector('#uq').onkeydown = (e) => { if (e.key === 'Enter') go(); };
     root.querySelector('#uopen').onclick = () => { const c = K(root.querySelector('#uq').value.trim().split('-')[0]); if (c) { S.user = c; draw(); } };
     go(); return;
+  }
+  if (tab === 'names') {
+    frame(`<div class="box"><h3>이름 · 구단명 심사</h3><p class="mut">승인 전까지 다른 플레이어에게는 마지막으로 승인된 이름(없으면 ‘신인 심민성 · 신인 FC’)으로 보여요.</p><div id="nq"><p class="mut">불러오는 중...</p></div></div>`);
+    S.subs.push(onValue(ref(db, 'nameQ'), async (s) => {
+      const el = root.querySelector('#nq'); if (!el) return; const q = Object.entries(s.val() || {}).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+      const ok = q.length ? (await val('names')) || {} : {};
+      el.innerHTML = q.length ? `<table><tr><th>플레이어</th><th>지금 (승인됨)</th><th>바꾸려는 이름</th><th class="hm">신청</th><th></th></tr>${q.map(([c, v]) => { const o = ok[c] || {}; return `<tr><td><a href="#" data-u="${E(c)}" style="color:#9fe8ff">${E(c)}</a></td><td class="mut">${E(o.name || '신인 심민성')}<br>${E(o.club || '신인 FC')}</td><td><b>${E(v.name)}</b><br><b>${E(v.club)}</b></td><td class="mut hm">${ago(v.at)}</td><td><div class="acts"><button class="p" data-nok="${E(c)}">승인</button><button class="d" data-nno="${E(c)}">거절</button></div></td></tr>`; }).join('')}</table>` : '<p class="mut">대기 중인 신청이 없어요</p>';
+      el.querySelectorAll('[data-nok]').forEach((b) => b.onclick = async () => { const c = b.dataset.nok, v = (s.val() || {})[c]; await update(ref(db), { [`names/${c}`]: { name: v.name, club: v.club, rawName: v.rawName || '', rawClub: v.rawClub || '', at: Date.now() }, [`nameQ/${c}`]: null, [`nameRej/${c}`]: null }).then(() => log('name.ok', c, { text: `${v.name} · ${v.club}` })).catch((e) => toast(e.code)); });
+      el.querySelectorAll('[data-nno]').forEach((b) => b.onclick = async () => { const c = b.dataset.nno, v = (s.val() || {})[c], reason = prompt('거절 사유 (플레이어에게 보여요)', '실명 · 실제 구단명 · 부적절한 이름은 쓸 수 없어요'); if (reason == null) return; await update(ref(db), { [`nameQ/${c}`]: null, [`nameRej/${c}`]: { at: Date.now(), reason: reason.slice(0, 60) } }).then(() => log('name.reject', c, { reason, text: `${v.name} · ${v.club}` })).catch((e) => toast(e.code)); });
+      bindUsers();
+    }, (e) => toast(e.code)));
+    return;
   }
   if (tab === 'logos') {
     frame(`<div class="box"><h3>심사 대기</h3><p class="mut">승인 전까지 업로드한 로고는 본인에게만 보이고, 다른 플레이어에게는 기본 엠블럼으로 보여요. 실제 구단 엠블럼 · 브랜드 로고 · 부적절한 그림은 거절하세요.</p><div id="lq" class="lgrid"><p class="mut">불러오는 중...</p></div></div><div class="box"><h3>승인된 로고</h3><div id="la" class="lgrid"></div></div>`);
