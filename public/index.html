@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Sinmingsang Soccer Online</title>
 <meta name="apple-mobile-web-app-title" content="SSO">
-<link rel="preload" as="image" href="assets/loading.jpg">
+<link rel="preload" as="image" href="assets/loading.jpg?v=26">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
 <style>:root{--ink:#fff;--panel:rgba(8,10,14,.82);--home:#c8102e;--away:#f4f4f4;--acc:#d4ff00}
@@ -252,7 +252,8 @@ body.menu-on #trHud{display:none!important}
 #ctrls h3{margin:0 0 14px;font:700 22px Oswald}
 .help{font-size:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
 #ctrls .close{margin-top:18px;width:100%;font:700 15px 'Noto Sans KR';border:0;border-radius:10px;padding:11px;background:var(--acc);color:#000;cursor:pointer}
-#load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg) center 30%/cover no-repeat;overflow:hidden}
+#load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg?v=26) center 30%/cover no-repeat;overflow:hidden}
+@media(orientation:portrait){#load{background-size:contain;background-position:center 38%}}
 #load::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 62%,rgba(0,0,0,.7) 100%)}
 #load .lbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 48px 36px}
 #load .tip{display:flex;align-items:center;gap:10px;min-width:0;color:#fff}
