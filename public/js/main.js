@@ -2770,7 +2770,7 @@ setTimeout(async () => {
     const b = st.block, until = b && b.until ? new Date(b.until).toLocaleString('ko-KR') : '영구';
     const show = !!b || st.maint;
     if (show) {
-      ov2.innerHTML = b ? `<div><i>⛔</i><h2>이용이 정지됐어요</h2><p>${esc2(b.reason || '운영 정책 위반')}</p><small>기한 · ${until}</small><code>${esc2(N.uid)}</code></div>` : `<div><i>🛠</i><h2>서버 점검 중이에요</h2><p>잠시 후 다시 접속해 주세요</p></div>`;
+      ov2.innerHTML = b ? `<div><span class="bo-k">ACCOUNT SUSPENDED</span><h2>이용이 제한된 계정이에요</h2><dl><dt>사유</dt><dd>${esc2(b.reason || '운영 정책 위반')}</dd><dt>기한</dt><dd>${until}</dd></dl><code>${esc2(N.uid)}</code></div>` : `<div><span class="bo-k">MAINTENANCE</span><h2>서버 점검 중이에요</h2><p>점검이 끝나면 자동으로 다시 열려요</p></div>`;
       if (mode !== 'menu') { try { leaveMatch(); } catch {} }
       try { document.exitPointerLock(); } catch {}
     }

@@ -7,7 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>STADIUM 1인칭 축구</title>
+<title>Sinmingsang Soccer Online</title>
+<meta name="apple-mobile-web-app-title" content="SSO">
 <link rel="preload" as="image" href="assets/loading.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
@@ -253,6 +254,8 @@ body.menu-on #trHud{display:none!important}
 #ctrls .close{margin-top:18px;width:100%;font:700 15px 'Noto Sans KR';border:0;border-radius:10px;padding:11px;background:var(--acc);color:#000;cursor:pointer}
 #load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg) center 30%/cover no-repeat;overflow:hidden}
 #load::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 62%,rgba(0,0,0,.7) 100%)}
+#load .lmark{position:absolute;left:48px;top:40px;display:flex;flex-direction:column;gap:2px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45)}#load .lmark b{font:700 26px/1 'Oswald',sans-serif;letter-spacing:.06em}#load .lmark span{font:500 12px/1 'Oswald',sans-serif;letter-spacing:.42em;color:rgba(255,255,255,.72);padding-left:2px}
+@media(max-width:640px){#load .lmark{left:22px;top:24px}#load .lmark b{font-size:20px}}
 #load .lbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 48px 36px}
 #load .tip{display:flex;align-items:center;gap:10px;min-width:0;color:#fff}
 #load .tip .ic{width:20px;height:20px;color:var(--acc);flex:none;align-self:center}
@@ -268,8 +271,8 @@ body.menu-on #trHud{display:none!important}
 
 @media(max-width:600px){.help{grid-template-columns:1fr}#mini{width:150px;height:98px}#msg .bd b{font-size:18px}#msg.big .bd b{font-size:26px}}
 </style>
-<link rel="stylesheet" href="./hub.css?v=00c190ec">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/admin.js":"./js/admin.js?v=71214044","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=706540ce","./js/characters.js":"./js/characters.js?v=490b4bfc","./js/filter.js":"./js/filter.js?v=51b22d0e","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=8b063cec","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=92a94e8a","./js/net.js":"./js/net.js?v=45920f64","./js/sim.js":"./js/sim.js?v=9281012c","./js/ut.js":"./js/ut.js?v=b1d57ef2","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
+<link rel="stylesheet" href="./hub.css?v=645a1f0a">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/admin.js":"./js/admin.js?v=f60f4215","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=706540ce","./js/characters.js":"./js/characters.js?v=490b4bfc","./js/filter.js":"./js/filter.js?v=51b22d0e","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=8b063cec","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=8d960d81","./js/net.js":"./js/net.js?v=45920f64","./js/sim.js":"./js/sim.js?v=9281012c","./js/ut.js":"./js/ut.js?v=b1d57ef2","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -373,7 +376,7 @@ body.menu-on #trHud{display:none!important}
       </div>
     </section>
     <section class="page" id="pg-settings">
-      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 14:49 · 92a94e8a</span></p></div></div>
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 15:30 · 8d960d81</span></p></div></div>
       <div class="set-grid">
         <div class="panel"><h4>그래픽 · 경기</h4>
           <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>
@@ -486,6 +489,7 @@ body.menu-on #trHud{display:none!important}
     </div>
     <div style="font-size:11px;opacity:.45;margin-top:14px">경기장: "Modern Stadium" by Razny (Sketchfab Standard License) · 선수/애니메이션: Mixamo · 공: BlenderKit · 잔디: PBRPX (CC0) · 하늘: Poly Haven (CC0)</div><button class="close" id="ctrlClose">확인</button></div></div>
 <div id="load"><i id="lb"></i>
+  <div class="lmark"><b>SINMINGSANG</b><span>SOCCER ONLINE</span></div>
   <div class="lbar">
     <div class="tip"><svg class="ic" viewBox="0 0 24 24" aria-label="팁"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="11" x2="12" y2="17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.4" r="1.3" fill="currentColor"/></svg><p id="tipText">스페이스바를 누르면 헤딩! 공이 머리 높이로 올 때 타이밍을 맞추세요.</p></div>
     <div class="ring"><svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="32"/><circle class="fg" id="ringFg" cx="38" cy="38" r="32"/></svg><span id="ringPct">0%</span></div>
@@ -514,6 +518,6 @@ body.menu-on #trHud{display:none!important}
 })();
 </script>
 <script type="module">const ad = () => { if (location.hash === '#@admin') import('./js/admin.js'); }; ad(); addEventListener('hashchange', ad);</script>
-<script type="module" src="./js/main.js?v=92a94e8a"></script>
+<script type="module" src="./js/main.js?v=8d960d81"></script>
 </body>
 </html>
