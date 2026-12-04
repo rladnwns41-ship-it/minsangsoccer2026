@@ -215,7 +215,7 @@ const PAGES = {
   club() {
     const C = career.data, st = S.club, sqSet = new Set(C.squad);
     $('sqLogo').src = myLogo(); if (document.activeElement !== $('clubNameIn')) $('clubNameIn').value = C.club.name; if (document.activeElement !== $('clubCodeIn')) $('clubCodeIn').value = C.club.code;
-    $('clubRec').innerHTML = `<div><small>경기</small><b>${C.matches}</b></div><div><small>승리</small><b>${C.wins}</b></div><div><small>골</small><b>${C.goals}</b></div><div><small>승률</small><b>${C.matches ? Math.round(C.wins / C.matches * 100) : 0}%</b></div><div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>최고 디비전</small><b>${UT.divOf(career.data.ut.rv.best).name}</b></div>`;
+    $('clubRec').innerHTML = `<div><small>경기</small><b>${C.matches}</b></div><div><small>승리</small><b>${C.wins}</b></div><div><small>골</small><b>${C.goals}</b></div><div><small>승률</small><b>${C.matches ? Math.round(C.wins / C.matches * 100) : 0}%</b></div><div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>구단 가치</small><b>${UT.fmtValue(UT.clubValue())}</b></div><div><small>최고 디비전</small><b>${UT.divOf(career.data.ut.rv.best).name}</b></div>`;
     let cards = [...C.cards];
     if (st.pos !== 'all') cards = cards.filter(c => st.pos === 'GK' ? c.pos === 'GK' : posGroup(c.pos) === st.pos);
     if (st.q !== 'all') cards = cards.filter(c => { const t = tierOf(c.ovr, c.special); return st.q === 'special' ? t === 'icon' : st.q === 'gold' ? t === 'gold' || t === 'totw' : t === st.q; });
@@ -241,7 +241,7 @@ const PAGES = {
     $('sqLogo').src = myLogo(); $('tmName').textContent = dispClub(C.club.name, name()); $('tmSub').textContent = `${C.club.code || 'MYC'} · 감독 ${smName(nm)} · 팀 OVR ${career.teamOvr(nm)}`;
     for (const [id, v] of [['clubNameIn', C.club.name], ['clubCodeIn', C.club.code], ['tmMgr', nm]]) if (document.activeElement !== $(id)) $(id).value = v || '';
     $('tmRec').innerHTML = rec;
-    $('tmRec2').innerHTML = rec + `<div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>최고 디비전</small><b>${UT.divOf(C.ut.rv.best).name}</b></div><div><small>시즌 레벨</small><b>${UT.seasonLv()}</b></div>`;
+    $('tmRec2').innerHTML = rec + `<div><small>선수</small><b>${C.cards.length + 1}</b></div><div><small>구단 가치</small><b>${UT.fmtValue(UT.clubValue())}</b></div><div><small>최고 디비전</small><b>${UT.divOf(C.ut.rv.best).name}</b></div><div><small>시즌 레벨</small><b>${UT.seasonLv()}</b></div>`;
     const PAL = ['#c8102e', '#e35205', '#f2b53a', '#d4ff00', '#2fd36b', '#00843d', '#00a3e0', '#0b4ea2', '#1d2a5c', '#6a1b9a', '#111111', '#ffffff'];
     const sw = (k, cur) => PAL.map(c => `<button class="${c === cur ? 'on' : ''}" data-act="tcol" data-k="${k}" data-c="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('');
     $('tmC1').innerHTML = sw('c1', C.club.c1 || '#c8102e'); $('tmC2').innerHTML = sw('c2', C.club.c2 || '#d4ff00'); tfSync();
@@ -450,8 +450,8 @@ export function render() {
 function top() {
   const nb = $$('#fcBot button').find(b => b.dataset.p === page) || $$('#fcNav button').find(b => b.dataset.p === page); $('secName').textContent = nb ? (nb.textContent || nb.title) : '홈'; $('menu').dataset.pg = page;
   const C = career.data, d = UT.divOf(UT.rivals().rp);
-  $('clubLogo').src = myLogo(); $('clubName').textContent = dispClub(C.club.name, name()); $('clubOvr').textContent = `팀 OVR ${career.teamOvr(name())} · 케미 ${career.chem(name()).total}`;
-  $('mypCoins').textContent = fmt(C.coins);
+  $('clubLogo').src = myLogo(); $('clubName').textContent = dispClub(C.club.name, name()); $('clubOvr').textContent = `팀 OVR ${career.teamOvr(name())} · 케미 ${career.chem(name()).total} · 가치 ${UT.fmtValue(UT.clubValue())}`;
+  $('mypCoins').textContent = fmt(C.coins); $('mypTV').textContent = UT.fmtValue(UT.clubValue());
   $('topDiv').innerHTML = `<span class="dv" style="--dc:${DIV_COL(d)}">${d.elite ? 'ELITE' : 'DIV ' + d.div}</span>`;
   const n = UT.objClaimable(), sold = UT.transferList().filter(l => l.status === 'sold').length, mp = UT.myPacks().length;
   const dots = { obj: n, market: sold, store: mp };

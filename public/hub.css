@@ -1511,3 +1511,5 @@ body.touch #bars{top:max(58px,calc(env(safe-area-inset-top) + 50px));bottom:auto
 .logoSt{align-self:center;font-style:normal;font:700 11.5px 'Noto Sans KR',sans-serif;padding:3px 9px;border-radius:999px;background:#2a2410;color:#f5c542}.logoSt:empty{display:none}.logoSt.ok{background:#13240f;color:#a6e36b}.logoSt.no{background:#3a1216;color:#ff8a8a}
 @media(max-width:900px){.tf-err{grid-column:1}}
 .nameSt{margin:0 0 6px;padding:8px 12px;border-radius:6px;background:#2a2410;color:#f5c542;font:700 12px 'Noto Sans KR',sans-serif}.nameSt:empty{display:none}
+.tval{display:inline-flex;align-items:baseline;gap:6px;height:28px;padding:0 11px;border:1px solid rgba(255,255,255,.14);border-radius:999px;font:700 13px 'Oswald','Noto Sans KR',sans-serif;color:#fff;white-space:nowrap;line-height:26px}.tval small{font:600 11px 'Noto Sans KR',sans-serif;color:rgba(255,255,255,.6)}
+@media(max-width:640px){.tval small{display:none}}

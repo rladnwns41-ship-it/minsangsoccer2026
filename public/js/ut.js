@@ -22,6 +22,8 @@ export function priceStep(p) { return p < 1000 ? 50 : p < 10000 ? 100 : p < 5000
 export const roundP = (p) => { const s = priceStep(p); return Math.max(150, Math.round(p / s) * s); };
 export const nextBid = (cur) => roundP(cur + priceStep(cur));
 export function marketValue(c) { return roundP(80 * Math.pow(1.17, c.ovr - 60) * (c.special ? 2.2 : 1)); }
+export function clubValue() { const C = career.data; let v = 0; for (const c of C.cards) v += marketValue(c); try { v += marketValue(career.meCard()); } catch {} return v; }
+export function fmtValue(v) { v = Math.round(v || 0); if (v >= 1e8) return (v / 1e8).toFixed(v >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억'; if (v >= 1e4) return (v / 1e4).toFixed(v >= 1e6 ? 0 : 1).replace(/\.0$/, '') + '만'; return v.toLocaleString('ko-KR'); }
 export const priceRange = (c) => { const v = marketValue(c); return [roundP(v * 0.5), roundP(v * 3)]; };
 export const TAX = 0.05;
 const now = () => Date.now();
