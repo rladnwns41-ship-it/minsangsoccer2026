@@ -35,6 +35,7 @@ if (!root) {
 #adm .tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#1b2230;color:#9fb0c6}#adm .tag.r{background:#3a1216;color:#ff8a8a}#adm .tag.g{background:#13240f;color:#a6e36b}
 #adm .box{padding:18px;border:1px solid #1d232d;border-radius:12px;background:#0d1117;margin-bottom:16px}#adm .box h3{margin:0 0 10px;font-size:15px}
 #adm pre{max-height:360px;overflow:auto;padding:12px;border-radius:8px;background:#05070a;color:#9fb0c6;font-size:11.5px;white-space:pre-wrap;word-break:break-all}
+#adm .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}#adm .lc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px;border:1px solid #1d232d;border-radius:12px;background:#0a0d12;text-align:center}#adm .lc img{width:96px;height:96px;object-fit:contain;border-radius:10px;background:repeating-conic-gradient(#1a1f27 0 25%,#12161c 0 50%) 0 0/16px 16px;margin-bottom:6px}#adm .lc .acts{display:flex;gap:6px;margin-top:6px}
 #adm .err{color:#ff8a8a;min-height:18px;font-size:12px}#adm code{color:#d4ff00;font-size:12px}
 #adm .dlg{position:fixed;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}#adm .dlg>div{width:min(440px,92vw);padding:22px;border:1px solid #262d38;border-radius:14px;background:#0d1117}
 @media(max-width:700px){#adm main{padding:14px}#adm .top{padding:10px 12px;flex-wrap:wrap}#adm td,#adm th{padding:7px 5px;font-size:12px}#adm .hm{display:none}}`;
@@ -66,7 +67,7 @@ function drawDenied() {
   <button id="admO">로그아웃</button></div>`;
   root.querySelector('#admO').onclick = () => signOut(auth);
 }
-const TABS = [['dash', '대시보드'], ['users', '유저'], ['rooms', '경기방'], ['bans', '정지 목록'], ['ops', '공지 · 점검'], ['logs', '로그']];
+const TABS = [['dash', '대시보드'], ['users', '유저'], ['logos', '로고 심사'], ['rooms', '경기방'], ['bans', '정지 목록'], ['ops', '공지 · 점검'], ['logs', '로그']];
 function frame(body) {
   root.innerHTML = `<div class="top"><h1 style="font-size:17px">STADIUM <b>ADMIN</b></h1><nav>${TABS.map(([k, n]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('')}</nav>
   <span class="mut hm">${E(auth.currentUser.email || '')}</span><button id="admO">로그아웃</button><button id="admX">닫기</button></div><main><p class="err"></p>${body}</main>`;
@@ -83,10 +84,10 @@ async function draw() {
   const tab = S.tab;
   if (tab === 'dash') {
     frame('<div class="cards" id="dc"><div class="card"><b>…</b><span>불러오는 중</span></div></div><div class="box"><h3>최근 접속</h3><div id="dr"></div></div>');
-    const [pres, rooms, seen, bans] = await Promise.all([val('presence'), val('rooms'), get(query(ref(db, 'seen'), orderByChild('at'), limitToLast(300))).then((s) => s.val()).catch(() => null), val('bans')]);
+    const [pres, rooms, seen, bans, lq] = await Promise.all([val('presence'), val('rooms'), get(query(ref(db, 'seen'), orderByChild('at'), limitToLast(300))).then((s) => s.val()).catch(() => null), val('bans'), val('logoQ')]);
     const day = Date.now() - 864e5, sv = Object.values(seen || {});
     const n = (o) => Object.keys(o || {}).length, live = Object.values(rooms || {}).filter((r) => r && r.state === 'play').length;
-    root.querySelector('#dc').innerHTML = [[n(pres), '지금 접속 중'], [n(rooms), `경기방 (진행 ${live})`], [sv.filter((s) => s.at > day).length, '24시간 접속'], [n(bans && bans.uid), 'UID 정지'], [n(bans && bans.ip), 'IP 정지']].map(([a, b]) => `<div class="card"><b>${a}</b><span>${b}</span></div>`).join('');
+    root.querySelector('#dc').innerHTML = [[n(pres), '지금 접속 중'], [n(rooms), `경기방 (진행 ${live})`], [sv.filter((s) => s.at > day).length, '24시간 접속'], [n(bans && bans.uid), 'UID 정지'], [n(bans && bans.ip), 'IP 정지'], [n(lq), '로고 심사 대기']].map(([a, b]) => `<div class="card"><b>${a}</b><span>${b}</span></div>`).join('');
     root.querySelector('#dr').innerHTML = userTable(Object.entries(seen || {}).sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 12), pres, bans);
     bindUsers(); return;
   }
@@ -102,6 +103,24 @@ async function draw() {
     root.querySelector('#ugo').onclick = go; root.querySelector('#uq').onkeydown = (e) => { if (e.key === 'Enter') go(); };
     root.querySelector('#uopen').onclick = () => { const c = K(root.querySelector('#uq').value.trim().split('-')[0]); if (c) { S.user = c; draw(); } };
     go(); return;
+  }
+  if (tab === 'logos') {
+    frame(`<div class="box"><h3>심사 대기</h3><p class="mut">승인 전까지 업로드한 로고는 본인에게만 보이고, 다른 플레이어에게는 기본 엠블럼으로 보여요. 실제 구단 엠블럼 · 브랜드 로고 · 부적절한 그림은 거절하세요.</p><div id="lq" class="lgrid"><p class="mut">불러오는 중...</p></div></div><div class="box"><h3>승인된 로고</h3><div id="la" class="lgrid"></div></div>`);
+    const lg = (code, v, img, btns) => `<div class="lc"><img src="${E(img)}" alt=""><b>${E(v.club || '')}</b><span class="mut">${E(v.name || '')} · <a href="#" data-u="${E(code)}" style="color:#9fe8ff">${E(code)}</a></span>${v.at ? `<span class="mut">${ago(v.at)}</span>` : ''}<div class="acts">${btns}</div></div>`;
+    S.subs.push(onValue(ref(db, 'logoQ'), (s) => {
+      const el = root.querySelector('#lq'); if (!el) return; const q = Object.entries(s.val() || {}).filter(([, v]) => v && typeof v.logo === 'string' && v.logo.startsWith('data:image/')).sort((a, b) => (a[1].at || 0) - (b[1].at || 0));
+      el.innerHTML = q.length ? q.map(([c, v]) => lg(c, v, v.logo, `<button class="p" data-ok="${E(c)}">승인</button><button class="d" data-no="${E(c)}">거절</button>`)).join('') : '<p class="mut">대기 중인 로고가 없어요</p>';
+      el.querySelectorAll('[data-ok]').forEach((b) => b.onclick = async () => { const c = b.dataset.ok, v = (s.val() || {})[c]; await update(ref(db), { [`logos/${c}`]: v.logo, [`logoQ/${c}`]: null, [`logoRej/${c}`]: null }).then(() => log('logo.ok', c)).catch((e) => toast(e.code)); });
+      el.querySelectorAll('[data-no]').forEach((b) => b.onclick = async () => { const c = b.dataset.no, reason = prompt('거절 사유 (플레이어에게 보여요)', '실제 구단 엠블럼은 쓸 수 없어요'); if (reason == null) return; await update(ref(db), { [`logoQ/${c}`]: null, [`logoRej/${c}`]: { at: Date.now(), reason: reason.slice(0, 60) } }).then(() => log('logo.reject', c, { reason })).catch((e) => toast(e.code)); });
+      bindUsers();
+    }, (e) => toast(e.code)));
+    S.subs.push(onValue(ref(db, 'logos'), (s) => {
+      const el = root.querySelector('#la'); if (!el) return; const a = Object.entries(s.val() || {});
+      el.innerHTML = a.length ? a.map(([c, img]) => lg(c, {}, img, `<button class="d" data-rv="${E(c)}">승인 취소</button>`)).join('') : '<p class="mut">없음</p>';
+      el.querySelectorAll('[data-rv]').forEach((b) => b.onclick = async () => { const c = b.dataset.rv; if (!confirm('이 로고 승인을 취소할까요? 플레이어의 로고가 기본 엠블럼으로 돌아가요')) return; await update(ref(db), { [`logos/${c}`]: null, [`logoRej/${c}`]: { at: Date.now(), reason: '운영 정책에 따라 승인이 취소됐어요' } }).then(() => log('logo.revoke', c)).catch((e) => toast(e.code)); });
+      bindUsers();
+    }, (e) => toast(e.code)));
+    return;
   }
   if (tab === 'rooms') {
     frame('<div id="rl"><p class="mut">불러오는 중...</p></div>');

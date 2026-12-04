@@ -1,4 +1,5 @@
 import { dispClub } from './career.js';
+import { badClub, badCode } from './filter.js';
 import { career, cardHTML, myLogo, loadLogo, SLOT_POS, ME_SLOT, posGroup, tierOf, clubCrest, smName, STAT_KEYS, STAT_KO } from './career.js';
 import * as UT from './ut.js';
 import { IC } from './icons.js';
@@ -617,8 +618,10 @@ export function initHub(opts) {
   });
   menu.addEventListener('keydown', (e) => { if (e.key === 'Enter' && page === 'market' && e.target.dataset && e.target.dataset.f) ACT.msearch(); });
   $('tmMgr').addEventListener('input', () => { const n = $('name'); n.value = $('tmMgr').value.slice(0, 12); n.dispatchEvent(new Event('input')); });
-  $('clubNameIn').addEventListener('input', () => { career.setClub({ name: $('clubNameIn').value.slice(0, 18) }); render(); O.changed && O.changed(); });
-  $('clubCodeIn').addEventListener('input', () => { career.setClub({ code: $('clubCodeIn').value.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '').slice(0, 3) }); render(); O.changed && O.changed(); });
+  const fErr = (id, m) => { $(id + 'Err').textContent = m; $(id).closest('.tf-in').classList.toggle('bad', !!m); };
+  $('clubNameIn').addEventListener('input', () => { const v = $('clubNameIn').value.slice(0, 18), m = badClub(v); fErr('clubNameIn', m); if (m) return; career.setClub({ name: v }); render(); O.changed && O.changed(); });
+  $('clubCodeIn').addEventListener('input', () => { const v = $('clubCodeIn').value.toUpperCase().replace(/[^A-Z0-9가-힣]/g, '').slice(0, 3), m = badCode(v); fErr('clubCodeIn', m); if (m) return; career.setClub({ code: v }); render(); O.changed && O.changed(); });
+  for (const id of ['clubNameIn', 'clubCodeIn']) $(id).addEventListener('blur', () => { if ($(id + 'Err').textContent) { $(id).value = (id === 'clubNameIn' ? career.data.club.name : career.data.club.code) || ''; fErr(id, ''); } });
   tfSync = () => document.querySelectorAll('.tf-c[data-for]').forEach(c => { const inp = $(c.dataset.for); if (!inp) return; const n = [...inp.value].length, mx = +inp.maxLength; c.textContent = `${n}/${mx}`; c.classList.toggle('full', n >= mx); inp.parentElement.classList.toggle('has', n > 0); });
   let savedT = 0;
   for (const id of ['clubNameIn', 'clubCodeIn', 'tmMgr']) $(id).addEventListener('input', () => { tfSync(); const sv = $('tmSaved'); sv.classList.add('on'); clearTimeout(savedT); savedT = setTimeout(() => sv.classList.remove('on'), 1400); });

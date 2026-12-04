@@ -98,7 +98,8 @@
         ".write": "auth != null && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true) && ((!data.exists() && newData.child('host').isString() && root.child('owners').child(newData.child('host').val()).child(auth.uid).exists()) || (data.child('host').isString() && root.child('owners').child(data.child('host').val()).child(auth.uid).exists()))",
         "players": {
           "$p": {
-            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)"
+            ".write": "auth != null && root.child('owners').child($p).child(auth.uid).exists() && (!newData.exists() || !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true)",
+            ".validate": "!newData.child('logo').exists() || newData.child('logo').val() === root.child('logos').child($p).val()"
           }
         },
         "in": {
@@ -121,6 +122,24 @@
             ".write": "auth != null && !root.child('bans').child('auth').child(auth.uid).exists() && root.child('config/maint').val() !== true"
           }
         }
+      }
+    },
+    "logos": {
+      ".read": "auth != null"
+    },
+    "logoQ": {
+      ".indexOn": [
+        "at"
+      ],
+      "$code": {
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !root.child('bans').child('auth').child(auth.uid).exists()",
+        ".validate": "!newData.exists() || newData.child('logo').isString() && newData.child('logo').val().beginsWith('data:image/') && newData.child('logo').val().length < 160000"
+      }
+    },
+    "logoRej": {
+      "$code": {
+        ".read": "auth != null && root.child('owners').child($code).child(auth.uid).exists()",
+        ".write": "auth != null && root.child('owners').child($code).child(auth.uid).exists() && !newData.exists()"
       }
     }
   }

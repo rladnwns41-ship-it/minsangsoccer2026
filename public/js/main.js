@@ -13,7 +13,8 @@ import { Sim, PITCH, BALL_R, applySnapshot, stepHumanMove, contactReach, assistR
 import { buildPitch, buildGrassBlades, setupStadium, buildGoal, buildBall, buildLedBoards, ledMaterial, buildTurfDamage, bakeStadiumShadow, buildFloodlights } from './world.js';
 import { loadCharacterAssets, createCharacter, updateCharacter, setFirstPerson, setLOD, fpCam, fpRad, kitTime } from './characters.js';
 import { Audio } from './audio.js';
-import { myLogoSmall, dispClub } from './career.js';
+import { myLogoSmall, dispClub, dispCode } from './career.js';
+import { badClub } from './filter.js';
 import { career, crestSVG, cardHTML, loadLogo, SHEET_TIERS, ovrOf, STAT_KEYS, STAT_LABEL, STAT_KO, MAX_LV, LV_BONUS, SLOT_POS, ME_SLOT, OPP_CLUBS, DIFF_NAMES, oppSquad, oppLogo, myLogo, tierOf } from './career.js';
 import { initHub } from './hub.js';
 import * as UT from './ut.js';
@@ -592,7 +593,8 @@ function startServerMatch(r) {
   startOnline(tp); myId = NET.uid; NET.matchHold(); connect();
   startBroadcast(lineupForView(r.lineup));
 }
-function myEntry() { const lg = myLogoSmall(); return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
+let logoOK = null;
+function myEntry() { let lg = myLogoSmall(); if (lg && lg !== logoOK) lg = null; return { name: SMS(settings.name), stats: career.stats(), club: { name: clubName(), code: career.data.club.code }, form: career.data.form, tac: career.data.tac, ...(lg ? { logo: lg } : {}) }; }
 async function openRooms() {
   ov('roomsView', true); warmServer();
   { const C = career.data; $('rmMe').innerHTML = `<img src="${myLogo()}" alt=""><div><b>${String(clubName()).replace(/</g, '')}</b><span>감독 ${SMS(settings.name).replace(/</g, '')} · 팀 OVR ${career.teamOvr(SMS(settings.name))}</span></div>`; }
@@ -759,7 +761,15 @@ function rivResult(sc, my, pens) {
 $('rvrHome').addEventListener('click', () => { ov('rivRes', false); leaveMatch(); });
 $('rvrAgain').addEventListener('click', async () => { ov('rivRes', false); await leaveMatch(); hideMenu(); hub.playMode('rivals'); });
 let cloudT = null;
-function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); $('tmCode').textContent = N.uid + '-' + N.key; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
+async function logoSync(N, lg) {
+  const st = await N.logoStatus(); logoOK = typeof st.ok === 'string' ? st.ok : null;
+  if (st.rej && lg && lg !== logoOK) { career.setClub({ logo: null }); await N.clearLogoRej(); hub && hub.toast(`로고가 승인되지 않았어요${st.rej.reason ? ' · ' + st.rej.reason : ''} · 기본 엠블럼으로 바뀌었어요`, 'bad'); lg = null; }
+  else if (st.rej) await N.clearLogoRej();
+  if (lg && lg !== logoOK && !(st.q && st.q.logo === lg)) await N.submitLogo(lg, { name: SMS(settings.name), club: clubName() }).catch(() => {});
+  if (!lg && st.q) await N.submitLogo(null).catch(() => {});
+  const el = $('logoSt'); if (el) { const pend = lg && lg !== logoOK; el.textContent = !lg ? '' : pend ? '심사 중 · 승인 전엔 나만 보여요' : '승인됨'; el.className = 'logoSt' + (!lg ? '' : pend ? '' : ' ok'); }
+}
+function cloudPush() { clearTimeout(cloudT); cloudT = setTimeout(async () => { try { const N = await getNet(); const lg = myLogoSmall(); await N.cloudSave(localStorage.getItem('stadium-career') || '', lg); logoSync(N, lg).catch(() => {}); $('tmCode').textContent = N.uid + '-' + N.key; const el = $('tmCloud'); if (el) el.textContent = `코인, 선수, 클럽 로고가 서버에 저장됐어요 · ${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}`; } catch (e) { const el = $('tmCloud'); if (el) el.textContent = '서버 저장 실패 (' + (e.code || e.message) + ') · 기기에는 저장돼 있어요'; } }, 4000); }
 career.on('save', cloudPush); setTimeout(cloudPush, 3000); myLogoSmall();
 try { const k = localStorage.getItem('stadium-key'); $('tmCode').textContent = (localStorage.getItem('stadium-uid') || '-') + (k ? '-' + k : ''); } catch {}
 $('tmCopy').addEventListener('click', async () => { const c = $('tmCode').textContent; try { await navigator.clipboard.writeText(c); hub && hub.toast('복구 코드를 복사했어요 · 남에게 알려주지 마세요', 'ok'); } catch { prompt('복구 코드', c); } });
@@ -806,7 +816,7 @@ function drawFriends() {
   const on = fl.filter(f => soc.pres[f.code]).length, pm = soc.party && soc.party.data ? soc.party.data.members || {} : {};
   $('frCnt').textContent = `${on}/${fl.length}`; $('frOn').textContent = on; $('frDot').classList.toggle('on', reqs.length > 0);
   $('frList').innerHTML = fl.length ? fl.map(f => { const v = soc.pres[f.code], [t, c] = stTxt(v), inP = !!pm[f.code], full = Object.keys(pm).length >= 2;
-    return `<div class="fr-it"><div class="av"><img src="${crestSVG(v ? '#1d3a8a' : '#2a2d34', '#fff', esc2(String(f.name || '?')).slice(0, 2))}" alt=""><i class="${c}"></i></div><div class="nm"><b>${esc2(f.name)}</b><small>${t}${v && v.club ? ' · ' + esc2(v.club) : ''}${v && v.div ? ' · 디비전 ' + v.div : ''}</small></div>${inP ? '<button disabled>파티 중</button>' : `<button data-fa="inv" data-c="${f.code}" ${v && v.state === 'lobby' && !full && (!soc.party || soc.party.leader) ? '' : 'disabled'}>파티 초대</button>`}${v && v.state === 'match' && v.room ? `<button data-fa="watch" data-r="${esc2(v.room)}">관전</button>` : ''}<button class="x" data-fa="del" data-c="${f.code}" title="친구 삭제">✕</button></div>`; }).join('') : '<p class="fr-empty">친구 코드를 넣어 친구를 추가해 보세요</p>';
+    return `<div class="fr-it"><div class="av"><img src="${crestSVG(v ? '#1d3a8a' : '#2a2d34', '#fff', esc2(String(f.name || '?')).slice(0, 2))}" alt=""><i class="${c}"></i></div><div class="nm"><b>${esc2(f.name)}</b><small>${t}${v && v.club && !badClub(v.club) ? ' · ' + esc2(v.club) : ''}${v && v.div ? ' · 디비전 ' + v.div : ''}</small></div>${inP ? '<button disabled>파티 중</button>' : `<button data-fa="inv" data-c="${f.code}" ${v && v.state === 'lobby' && !full && (!soc.party || soc.party.leader) ? '' : 'disabled'}>파티 초대</button>`}${v && v.state === 'match' && v.room ? `<button data-fa="watch" data-r="${esc2(v.room)}">관전</button>` : ''}<button class="x" data-fa="del" data-c="${f.code}" title="친구 삭제">✕</button></div>`; }).join('') : '<p class="fr-empty">친구 코드를 넣어 친구를 추가해 보세요</p>';
 }
 function drawParty() {
   const pd = soc.party && soc.party.data, ms = pd ? Object.entries(pd.members || {}) : [];
@@ -906,7 +916,7 @@ function drawLineup(r, ps, myUid) {
       const ovrs = list.map(([, p]) => p.stats ? ovrOf(p.stats, 'CM') : 60);
       const ovr = ovrs.length ? Math.round(ovrs.reduce((a, b) => a + b, 0) / ovrs.length) : 0;
       const first = list[0] && list[0][1], cl = oc ? { name: oc.name, code: oc.code } : (first && first.club) || {};
-      const crest = oc ? oppLogo(+pk) : mine ? myLogo() : first && typeof first.logo === 'string' && first.logo.startsWith('data:image/') ? first.logo : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', (cl.code || 'FC').slice(0, 3));
+      const crest = oc ? oppLogo(+pk) : mine ? myLogo() : first && typeof first.logo === 'string' && first.logo.startsWith('data:image/') ? first.logo : crestSVG(away ? '#0b4ea2' : '#c8102e', '#fff', dispCode(cl.code, 'FC').slice(0, 3));
       const head = `<img src="${crest}" alt=""><b class="o">${list.length ? ovr : oc ? oc.ovr + dAi : '-'}</b><div class="n"><b>${list.length || oc ? esc(oc ? cl.name : dispClub(cl.name, first && first.name)) : '빈 자리'}</b><span>${first ? '감독 ' + esc(SMS(first.name)) : '상대를 기다리는 중…'}</span></div><em>${away ? 'AWAY' : 'HOME'}</em>`;
       const dots = kindSlots(r.kind).map(i => {
         const h = who[i], [x, y] = LXY[i];
@@ -1015,7 +1025,7 @@ function buildLineup(r) {
     for (const [k, [u, p]] of Object.entries(seat)) { const slot = +k; cards[slot] = { name: SMS(p.name), pos: SLOT_POS[slot], stats: p.stats, ovr: ovrOf(p.stats || {}, SLOT_POS[slot]), uid: u }; }
     for (let k = 0; k < cards.length; k++) cards[k] = aiBoost(cards[k], t ? O.aiA : O.aiH);
     const pk = pickT[t], pp = typeof pk === 'string' && pk.startsWith('p:') ? (r.players || {})[pk.slice(2)] : null, oc = !pp && pk !== 'my' && pk !== 'auto' ? OPP_CLUBS[+pk] : null;
-    const club = pp ? { name: dispClub(pp.club && pp.club.name, pp.name), code: (pp.club && pp.club.code) || (t ? 'AWY' : 'HOM') } : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : (() => { const h = (humans[t][0] || [])[1]; return h && h.club ? { name: dispClub(h.club.name, h.name), code: h.club.code || (t ? 'AWY' : 'HOM') } : { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }; })();
+    const club = pp ? { name: dispClub(pp.club && pp.club.name, pp.name), code: dispCode(pp.club && pp.club.code, t ? 'AWY' : 'HOM') } : pk === 'my' ? { name: clubName(), code: career.data.club.code } : oc ? { name: oc.name, code: oc.code } : (() => { const h = (humans[t][0] || [])[1]; return h && h.club ? { name: dispClub(h.club.name, h.name), code: h.club.code || (t ? 'AWY' : 'HOM') } : { name: t ? 'AWAY FC' : 'HOME FC', code: t ? 'AWY' : 'HOM' }; })();
     const ft = pp ? { form: pp.form, tac: pp.tac } : pk === 'my' ? { form: career.data.form, tac: career.data.tac } : oc ? { form: Object.keys(FORMS)[(+pk) % 5], tac: {} } : (() => { const h = (humans[t][0] || [])[1]; return h ? { form: h.form, tac: h.tac } : { form: '4-3-3', tac: {} }; })();
     return { name: club.name, code: club.code, form: ft.form || '4-3-3', tac: ft.tac || {}, cards: kind === '11' ? cards : kindSlots(kind).map(k => cards[k]) };
   });

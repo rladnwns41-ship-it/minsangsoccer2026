@@ -65,7 +65,10 @@ export function watchRooms(cb) {
 export const room = { id: null, host: false, data: null };
 export async function cloudSave(json, logo) { if (!owned && auth.currentUser) owned = await claim(uid, key); return update(ref(db, `users/${uid}`), { at: Date.now(), data: json, logo: logo || null }); }
 export async function cloudLoad(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return v || null; }
-export async function cloudLogo(code) { const v = (await get(ref(db, `users/${String(code).replace(/[^a-z0-9]/gi, '')}/logo`))).val(); return v || null; }
+export async function cloudLogo(code) { const v = (await get(ref(db, `logos/${String(code).replace(/[^a-z0-9]/gi, '')}`))).val(); return typeof v === 'string' ? v : null; }
+export async function logoStatus() { const g = async (p) => { try { return (await get(ref(db, p))).val(); } catch { return null; } }; const [ok, q, rej] = await Promise.all([g(`logos/${uid}`), g(`logoQ/${uid}`), g(`logoRej/${uid}`)]); return { ok, q, rej }; }
+export function submitLogo(logo, meta) { return logo ? set(ref(db, `logoQ/${uid}`), { logo, at: serverTimestamp(), name: String(meta.name || '').slice(0, 24), club: String(meta.club || '').slice(0, 24) }) : remove(ref(db, `logoQ/${uid}`)); }
+export function clearLogoRej() { return remove(ref(db, `logoRej/${uid}`)).catch(() => {}); }
 export async function findRanked(exceptId, size = 1) {
   const v = (await get(ref(db, 'rooms'))).val() || {}, now = Date.now(), out = [];
   for (const [id, r] of Object.entries(v)) {
