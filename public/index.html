@@ -254,8 +254,6 @@ body.menu-on #trHud{display:none!important}
 #ctrls .close{margin-top:18px;width:100%;font:700 15px 'Noto Sans KR';border:0;border-radius:10px;padding:11px;background:var(--acc);color:#000;cursor:pointer}
 #load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg) center 30%/cover no-repeat;overflow:hidden}
 #load::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 62%,rgba(0,0,0,.7) 100%)}
-#load .lmark{position:absolute;left:48px;top:40px;display:flex;flex-direction:column;gap:2px;color:#fff;text-shadow:0 2px 18px rgba(0,0,0,.45)}#load .lmark b{font:700 26px/1 'Oswald',sans-serif;letter-spacing:.06em}#load .lmark span{font:500 12px/1 'Oswald',sans-serif;letter-spacing:.42em;color:rgba(255,255,255,.72);padding-left:2px}
-@media(max-width:640px){#load .lmark{left:22px;top:24px}#load .lmark b{font-size:20px}}
 #load .lbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 48px 36px}
 #load .tip{display:flex;align-items:center;gap:10px;min-width:0;color:#fff}
 #load .tip .ic{width:20px;height:20px;color:var(--acc);flex:none;align-self:center}
@@ -376,7 +374,7 @@ body.menu-on #trHud{display:none!important}
       </div>
     </section>
     <section class="page" id="pg-settings">
-      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 15:33 · abe396e1</span></p></div></div>
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 15:35 · abe396e1</span></p></div></div>
       <div class="set-grid">
         <div class="panel"><h4>그래픽 · 경기</h4>
           <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>
@@ -489,7 +487,6 @@ body.menu-on #trHud{display:none!important}
     </div>
     <div style="font-size:11px;opacity:.45;margin-top:14px">경기장: "Modern Stadium" by Razny (Sketchfab Standard License) · 선수/애니메이션: Mixamo · 공: BlenderKit · 잔디: PBRPX (CC0) · 하늘: Poly Haven (CC0)</div><button class="close" id="ctrlClose">확인</button></div></div>
 <div id="load"><i id="lb"></i>
-  <div class="lmark"><b>SINMINGSANG</b><span>SOCCER ONLINE</span></div>
   <div class="lbar">
     <div class="tip"><svg class="ic" viewBox="0 0 24 24" aria-label="팁"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="1.8"/><line x1="12" y1="11" x2="12" y2="17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.4" r="1.3" fill="currentColor"/></svg><p id="tipText">스페이스바를 누르면 헤딩! 공이 머리 높이로 올 때 타이밍을 맞추세요.</p></div>
     <div class="ring"><svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="32"/><circle class="fg" id="ringFg" cx="38" cy="38" r="32"/></svg><span id="ringPct">0%</span></div>
