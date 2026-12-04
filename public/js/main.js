@@ -295,6 +295,25 @@ function setupComposer() {
   grainPass.uniforms.uGrain.value = q.grain ? 1 : 0; composer.addPass(grainPass); applyRes();
   if (q.smaa) composer.addPass(new SMAAPass(innerWidth * dynPR, innerHeight * dynPR));
 }
+const BODY_SEG = [['Hips', 'Neck', 0.15], ['Neck', 'Head', 0.11], ['Spine2', 'LeftArm', 0.08], ['Spine2', 'RightArm', 0.08], ['LeftUpLeg', 'LeftLeg', 0.085], ['LeftLeg', 'LeftFoot', 0.062], ['LeftFoot', 'LeftToeBase', 0.05], ['RightUpLeg', 'RightLeg', 0.085], ['RightLeg', 'RightFoot', 0.062], ['RightFoot', 'RightToeBase', 0.05]];
+const _sa = new THREE.Vector3(), _sb = new THREE.Vector3();
+function pushBallOut(s) {
+  if (s.y > 2.4) return;
+  for (let it = 0; it < 2; it++) for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]; if (!ch || !ch.root.visible) continue; const rp = ch.root.position;
+    if (Math.abs(rp.x - s.x) > 1.7 || Math.abs(rp.z - s.z) > 1.7) continue;
+    const B = ch.bones;
+    for (const [na, nb, r] of BODY_SEG) {
+      const A = B[na], C = B[nb]; if (!A || !C) continue; A.getWorldPosition(_sa); C.getWorldPosition(_sb);
+      const ex = _sb.x - _sa.x, ey = _sb.y - _sa.y, ez = _sb.z - _sa.z, L = ex * ex + ey * ey + ez * ez || 1;
+      let t = ((s.x - _sa.x) * ex + (s.y - _sa.y) * ey + (s.z - _sa.z) * ez) / L; t = t < 0 ? 0 : t > 1 ? 1 : t;
+      let dx = s.x - (_sa.x + ex * t), dy = s.y - (_sa.y + ey * t), dz = s.z - (_sa.z + ez * t); const d = Math.hypot(dx, dy, dz), need = r + BALL_R;
+      if (d >= need) continue;
+      if (d < 1e-4) { const yw = smooth.players[i] ? smooth.players[i].yaw : 0; dx = Math.sin(yw); dy = 0; dz = Math.cos(yw); } else { dx /= d; dy /= d; dz /= d; }
+      const k = need - Math.min(d, need); s.x += dx * k; s.y = Math.max(BALL_R, s.y + dy * k); s.z += dz * k;
+    }
+  }
+}
 function applyRes() {
   if (composer) { renderer.setPixelRatio(outPR); composer.setPixelRatio(dynPR); composer.setSize(innerWidth, innerHeight); }
   else renderer.setPixelRatio(dynPR);
@@ -2166,7 +2185,7 @@ function frame(now) {
     _cs.center.set(s.x, 1.0, s.z);
     const inView = isMe || dcam < 8 || camFrustum.intersectsSphere(_cs);
     ch.root.visible = ch.root.visible && inView;
-    const far = !isMe && (dcam > 35 || !inView);
+    const far = isMe ? 0 : !inView ? 1 / 10 : dcam > 40 ? 1 / 15 : dcam > 22 ? 1 / 22 : 0;
     setLOD(ch, !isMe && (bench.forceLod || (ch.lod === 1 ? dcam > 18 : dcam > 20)) ? 1 : 0, false);
     const vx = isMe && mode === 'online' && me ? me.vx : p.vx, vz = isMe && mode === 'online' && me ? me.vz : p.vz;
     const syaw = Math.sin(byaw), cyaw = Math.cos(byaw);
@@ -2217,6 +2236,7 @@ function frame(now) {
         if (view.players[holder] && view.players[holder].role === 'GK' && m.phase === 'play') { audio.glove(catchG.v, Math.hypot(bp.x - camera.position.x, bp.z - camera.position.z)); if (chars[holder]) { chars[holder].absorbT = 0; chars[holder].absorbA = Math.min(1, 0.35 + catchG.v / 28); } } }
       if (catchG.t < (catchG.T || 0.16)) { const u = catchG.t / (catchG.T || 0.16), e = 1 - (1 - u) * (1 - u) * (1 - u); s.x = catchG.x + (s.x - catchG.x) * e; s.y = catchG.y + (s.y - catchG.y) * e; s.z = catchG.z + (s.z - catchG.z) * e; catchG.t += dt; }
     } else { catchG.p = -1; catchG.v = Math.hypot(b.vx, b.vy, b.vz); }
+    if (holder < 0) pushBallOut(s);
     const bm = ballObj.mesh; const dx = s.x - bm.position.x, dz = s.z - bm.position.z, dy = s.y - bm.position.y;
     bm.position.set(s.x, s.y, s.z);
     trail.update(s.x, s.y, s.z, holder >= 0 ? 0 : Math.hypot(b.vx, b.vy, b.vz));

@@ -339,7 +339,7 @@ function upperClip(name) {
 }
 function playOnce(ch, name, opt = {}) {
   let a = ch.actions[name]; if (!a) return;
-  const upper = !FULL_BODY.test(name) && !opt.full && (ch.sS || 0) > 1.0;
+  const upper = (!FULL_BODY.test(name) || opt.upOK) && !opt.full && (ch.sS || 0) > (opt.upOK ? 0.5 : 1.0);
   if (upper) { const uc = upperClip(name); if (uc) { a = ch.actions[name + '_up'] || (ch.actions[name + '_up'] = ch.mixer.clipAction(uc)); } }
   if (ch.one && ch.one.a !== a) ch.one.a.fadeOut(0.16);
   const clip = a.getClip();
@@ -369,7 +369,7 @@ const _qI = new THREE.Quaternion();
 const pick = (...ns) => { const ok = ns.filter(n => clips[n]); return ok[Math.floor(Math.random() * ok.length)] || ns[0]; };
 export function updateCharacter(ch, st, dt, far) {
   ch.skipAcc += dt;
-  if (far && ch.skipAcc < 1 / 30) { if (ch.lift > 0.002) ch.root.position.y += ch.lift; return; }
+  if (far && ch.skipAcc < (far === true ? 1 / 30 : far)) { if (ch.lift > 0.002) ch.root.position.y += ch.lift; return; }
   const adt = ch.skipAcc; ch.skipAcc = 0;
   const L = ch.last;
   if (st.kickT !== undefined && st.kickT < 0.2 && (L.kickT === undefined || st.kickT < L.kickT)) {
@@ -412,7 +412,7 @@ export function updateCharacter(ch, st, dt, far) {
       const cand = ['gkCatch', 'gkCatch2', 'gkCatch3', 'gkCatch4'].filter(c => clips[c]), ty = ch.cueY ?? 1.2;
       cand.sort((p, q) => Math.abs(((info[p] || {}).handY ?? 1.2) - ty) - Math.abs(((info[q] || {}).handY ?? 1.2) - ty));
       const n = ch.cueLow && clips.gkScoop ? 'gkScoop' : (cand.length > 1 && Math.random() < 0.35 ? cand[1] : cand[0]), i = info[n] || { contact: 0.5 };
-      if (clips[n]) { playOnce(ch, n, { start: Math.max(0, i.contact - (ch.cueLead || 0.3) * 1.15), hold: true, fade: 0.1, speed: 1.15 }); ch.one.pre = 0.9; } } }
+      if (clips[n]) { playOnce(ch, n, { start: Math.max(0, i.contact - (ch.cueLead || 0.3) * 1.15), hold: true, fade: 0.1, speed: 1.15, upOK: true }); ch.one.pre = 0.9; } } }
   if (ch.cue) { const c = ch.cue; ch.cue = null;
     if (!(ch.one && /gkDive|gkCatch|gkScoop/.test(ch.one.name))) {
       const n = c === 'gkBlock' ? pick('gkBlock', 'gkBlock2', 'gkBlock3') : c;
@@ -438,6 +438,11 @@ export function updateCharacter(ch, st, dt, far) {
   if (st.throwing && !L.throwing) { const i = info.throwIn || { contact: 1.5 }; const hold = i.hold ?? Math.max(0, i.contact - 0.35); playOnce(ch, 'throwIn', { start: Math.max(0, Math.min(i.contact - 0.9, hold - 0.45)), hold: true, fade: 0.35 }); ch.one.a.paused = false; ch.one.pauseAt = hold; }
   if (ch.one && ch.one.pauseAt !== undefined && st.throwing && ch.one.a.time >= ch.one.pauseAt) ch.one.a.paused = true;
   if (ch.one && ch.one.name === 'throwIn' && !st.throwing && ch.one.a.paused) { ch.one.a.paused = false; ch.one.pauseAt = undefined; }
+  if (ch.isGK && ch.one && !ch.one.upper && st.speed > 0.7 && (ch.one.pre > 0 || (st.holding && /^gk(Catch\d?|Scoop)$/.test(ch.one.name)))) {
+    const o = ch.one, pre = o.pre; ch.sS = Math.max(ch.sS || 0, 0.8);
+    playOnce(ch, o.name, { start: Math.min(o.a.time, o.a.getClip().duration - 0.001), hold: true, fade: 0.15, speed: o.a.timeScale, upOK: true });
+    if (ch.one && ch.one.upper) { ch.one.pre = pre; if (!(pre > 0)) ch.one.a.paused = o.a.time >= o.a.getClip().duration - 0.01; } else ch.one = o;
+  }
   if (ch.one && ch.one.pre > 0) { ch.one.pre -= adt; if (st.holding) ch.one.pre = 0; else if (ch.one.pre <= 0 || st.dive > 0) stopOnce(ch, 0.3); }
   if (ch.one && /^gkCatch\d?$/.test(ch.one.name) && !st.holding && !(st.kickT < 0.5) && !(ch.one.pre > 0)) stopOnce(ch);
   if (ch.one && ch.one.name === 'slide' && !(st.slideT > 0) && st.speed > 3 && ch.one.left > 0.4) stopOnce(ch, 0.25);
