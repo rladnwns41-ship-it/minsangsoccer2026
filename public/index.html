@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Sinmingsang Soccer Online</title>
-<meta name="apple-mobile-web-app-title" content="SSO">
+<title>Singmingsang Soccer Online 26</title>
+<meta name="apple-mobile-web-app-title" content="SSO 26">
 <link rel="preload" as="image" href="assets/loading.jpg?v=26">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap" rel="stylesheet">
@@ -253,7 +253,6 @@ body.menu-on #trHud{display:none!important}
 .help{font-size:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
 #ctrls .close{margin-top:18px;width:100%;font:700 15px 'Noto Sans KR';border:0;border-radius:10px;padding:11px;background:var(--acc);color:#000;cursor:pointer}
 #load{position:fixed;inset:0;z-index:9;background:#05070a url(assets/loading.jpg?v=26) center 30%/cover no-repeat;overflow:hidden}
-@media(orientation:portrait){#load{background-size:contain;background-position:center 38%}}
 #load::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 62%,rgba(0,0,0,.7) 100%)}
 #load .lbar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:0 48px 36px}
 #load .tip{display:flex;align-items:center;gap:10px;min-width:0;color:#fff}
@@ -267,11 +266,13 @@ body.menu-on #trHud{display:none!important}
 #load .ring .fg{stroke:#fff;stroke-linecap:round;stroke-dasharray:201.06;stroke-dashoffset:201.06;transition:stroke-dashoffset .35s ease}
 #load .ring span{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:500 13px Oswald}
 #lb{display:none}
+@media(pointer:coarse){#load{background:#05070a}#load::before{display:none}#load .tip{display:none}#load .lbar{inset:0;padding:0;justify-content:center}#load .ring{width:64px;height:64px}#load .ring svg{animation:ldSpin 1.1s linear infinite}#load .ring .bg{stroke:rgba(255,255,255,.12)}#load .ring .fg{stroke:#d4ff00;stroke-dasharray:60 201.06!important;stroke-dashoffset:0!important;transition:none}#load .ring span{font-size:13px;color:rgba(255,255,255,.75)}}
+@keyframes ldSpin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
 
 @media(max-width:600px){.help{grid-template-columns:1fr}#mini{width:150px;height:98px}#msg .bd b{font-size:18px}#msg.big .bd b{font-size:26px}}
 </style>
 <link rel="stylesheet" href="./hub.css?v=eabc780f">
-<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/admin.js":"./js/admin.js?v=f60f4215","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=706540ce","./js/characters.js":"./js/characters.js?v=492ec861","./js/filter.js":"./js/filter.js?v=51b22d0e","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=477f56d3","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=6935bbc7","./js/net.js":"./js/net.js?v=358e23a6","./js/sim.js":"./js/sim.js?v=9281012c","./js/ut.js":"./js/ut.js?v=60f4b8ed","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","./js/admin.js":"./js/admin.js?v=92a42fb3","./js/audio.js":"./js/audio.js?v=f86630d9","./js/career.js":"./js/career.js?v=706540ce","./js/characters.js":"./js/characters.js?v=492ec861","./js/filter.js":"./js/filter.js?v=51b22d0e","./js/futsal.js":"./js/futsal.js?v=034b956d","./js/hub.js":"./js/hub.js?v=477f56d3","./js/icons.js":"./js/icons.js?v=2ccf5c58","./js/main.js":"./js/main.js?v=6935bbc7","./js/net.js":"./js/net.js?v=358e23a6","./js/sim.js":"./js/sim.js?v=9281012c","./js/ut.js":"./js/ut.js?v=60f4b8ed","./js/world.js":"./js/world.js?v=5d3d36e7"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -376,7 +377,7 @@ body.menu-on #trHud{display:none!important}
       </div>
     </section>
     <section class="page" id="pg-settings">
-      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 15:51 · 6935bbc7</span></p></div></div>
+      <div class="ph"><div><div class="ph-k">SETTINGS</div><h1>설정</h1><p class="desc">빌드 <span id="buildV">12/04 15:53 · 6935bbc7</span></p></div></div>
       <div class="set-grid">
         <div class="panel"><h4>그래픽 · 경기</h4>
           <div class="row"><label>그래픽</label><div class="seg" id="quality"><button data-v="low">낮음</button><button data-v="medium" class="on">보통</button><button data-v="high">높음</button><button data-v="ultra">4K 울트라</button></div></div>

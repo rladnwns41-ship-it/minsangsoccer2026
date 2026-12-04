@@ -219,7 +219,7 @@ function show(on) { root.classList.toggle('on', on); document.body.style.overflo
 addEventListener('hashchange', () => { if (location.hash === '#@admin') { show(true); draw(); } else show(false); });
 const leave = () => { history.replaceState(null, '', location.pathname + location.search); show(false); };
 
-const BRAND = `<div class="a-brand"><div class="a-mono">SSO</div><div><b>Sinmingsang Soccer</b><small>Admin Console</small></div></div>`;
+const BRAND = `<div class="a-brand"><div class="a-mono">SSO</div><div><b>Singmingsang Soccer</b><small>Admin Console</small></div></div>`;
 function drawLogin() {
   root.innerHTML = `<div class="a-login"><div class="a-lbox">${BRAND}<div class="a-card"><h2>로그인</h2><p>관리자 계정으로 계속하세요</p>
   <form id="admF" autocomplete="on"><div class="a-field"><input id="admE" type="email" placeholder="이메일" autocomplete="username" required></div><div class="a-field"><input id="admP" type="password" placeholder="비밀번호" autocomplete="current-password" required></div>
