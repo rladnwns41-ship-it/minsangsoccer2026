@@ -63,8 +63,19 @@ const CELEBS = [
   { id: 'dive', name: '다이빙', sub: '앞으로 몸 날리기', desc: '팔을 쭉 뻗고 앞으로 몸을 날려 착지해요.' },
   { id: 'bicycle', name: '오버헤드 킥', sub: '공중에서 한 바퀴', desc: '골 넣은 기쁨에 오버헤드 킥 동작을 한 번 더 보여줘요.' },
   { id: 'idle2', name: '쿨하게 서 있기', sub: '아무 일 없다는 듯', desc: '골을 넣고도 아무 일 없었다는 듯 담담하게 서 있어요.' },
+  { id: 'clap', name: '박수', sub: '동료들에게 박수', desc: '골을 만들어 준 동료들에게 크게 박수를 쳐줘요.', price: 2000, img: 'celebrate' },
+  { id: 'fistPump', name: '주먹 불끈', sub: '짧고 굵게', desc: '주먹을 꽉 쥐고 힘차게 당기며 포효해요.', price: 3000, img: 'celebrate' },
+  { id: 'cheer', name: '관중 유도', sub: '더 크게 소리 질러!', desc: '양팔을 흔들며 관중석을 향해 더 큰 함성을 요구해요.', price: 4500, img: 'celebrate' },
+  { id: 'celebrate2', name: '두 팔 활짝', sub: '세상을 다 가진 듯', desc: '두 팔을 활짝 벌리고 천천히 돌며 골의 순간을 만끽해요.', price: 6000, img: 'celebrate' },
+  { id: 'headShake', name: '노노노', sub: '고개를 저으며', desc: '말도 안 된다는 듯 고개를 저으며 여유를 부려요.', price: 7000, img: 'idle2' },
+  { id: 'excited', name: '방방 뛰기', sub: '참을 수 없는 흥분', desc: '제자리에서 방방 뛰며 온몸으로 기쁨을 표현해요.', price: 8000, img: 'kickUp' },
+  { id: 'victory', name: '승리 포즈', sub: '두 주먹 하늘로', desc: '두 주먹을 하늘로 치켜들고 승리를 선언해요.', price: 10000, img: 'celebrate' },
+  { id: 'conductor', name: '지휘자', sub: '경기장은 내가 지휘한다', desc: '오케스트라 지휘자처럼 손짓하며 경기장을 지휘해요.', price: 12000, img: 'idle2' },
+  { id: 'stumble', name: '꽈당', sub: '기뻐하다 넘어지기', desc: '너무 기쁜 나머지 휘청거리다 넘어지는 코믹 세리머니예요.', price: 15000, img: 'dive' },
+  { id: 'runSlide', name: '질주 슬라이딩', sub: '전력 질주 후 미끄러지기', desc: '전력으로 달려가 잔디 위로 길게 미끄러져요.', price: 20000, img: 'slide' },
 ];
-const celebImg = (c) => `<img src="assets/celeb/${c.id}.webp" alt="${c.name}" loading="lazy">`;
+const celebOwned = (c) => !c.price || ((career.data.celebOwned || []).includes(c.id));
+const celebImg = (c) => `<img src="assets/celeb/${c.img || c.id}.webp" alt="${c.name}" loading="lazy">`;
 const rewardCard = (x) => Object.assign({ stats: { pac: 88, sho: 88, pas: 88, dri: 88, def: 88, phy: 88 }, special: true }, x.reward.card);
 const sbcIcon = (x) => x.reward.pack ? packArt(x.reward.pack) : x.reward.card ? cardHTML(rewardCard(x), { xs: true }) : `<div style="width:54px;height:54px;opacity:.45">${ICO.trophy}</div>`;
 const POS_COL = { GK: '#f2b53a', DF: '#3d8bff', MF: '#2fcf5f', FW: '#ff4b4b' };
@@ -229,10 +240,11 @@ const PAGES = {
   },
   player() { return null; },
   celeb() {
-    const cur = CELEBS.some(c => c.id === career.data.celeb) ? career.data.celeb : 'auto', sel = CELEBS.find(c => c.id === cur);
+    const cur = CELEBS.some(c => c.id === career.data.celeb && celebOwned(c)) ? career.data.celeb : 'auto', sel = CELEBS.find(c => c.id === (S.cbPrev || cur)) || CELEBS[0], own = celebOwned(sel), coins = career.data.coins;
     return `<div class="cb">
-      <section class="cb-list">${CELEBS.map(c => `<button class="cb-it${c.id === cur ? ' on' : ''}" data-act="celeb" data-id="${c.id}"><i>${celebImg(c)}</i><div><b>${c.name}</b><small>${c.sub}</small></div>${c.id === cur ? '<em>사용 중</em>' : ''}</button>`).join('')}</section>
+      <section class="cb-list">${CELEBS.map(c => { const o = celebOwned(c); return `<button class="cb-it${c.id === cur ? ' on' : ''}${o ? '' : ' lk'}${c.id === sel.id && c.id !== cur ? ' pv' : ''}" data-act="celeb" data-id="${c.id}"><i>${celebImg(c)}</i><div><b>${c.name}</b><small>${c.sub}</small></div>${c.id === cur ? '<em>사용 중</em>' : o ? '' : `<em class="pr"><span class="ci"></span>${fmt(c.price)}</em>`}</button>`; }).join('')}</section>
       <aside class="cb-prev"><div class="cb-stage"><i class="cb-big">${celebImg(sel)}</i><div class="cb-glow"></div></div><h3>${sel.name}</h3><p>${sel.desc}</p>
+        ${own ? (sel.id === cur ? '<div class="cb-buy"><button class="btn" disabled>사용 중</button></div>' : `<div class="cb-buy"><button class="btn acc" data-act="celebUse" data-id="${sel.id}">사용하기</button></div>`) : `<div class="cb-buy"><div class="cb-price"><small>가격</small><b><i class="ci"></i>${fmt(sel.price)}</b><span>보유 ${fmt(coins)}</span></div><button class="btn acc" data-act="celebBuy" data-id="${sel.id}" ${coins < sel.price ? 'disabled' : ''}>${coins < sel.price ? `코인 ${fmt(sel.price - coins)} 부족` : '구매하고 사용하기'}</button></div>`}
         <div class="cb-kv"><div><small>언제</small><b>내가 골을 넣었을 때</b></div><div><small>시점</small><b>3인칭(V)에서 잘 보여요</b></div></div>
         <p class="mut">골을 넣고 멈추면 고른 세리머니가 나와요. 달리면 멈춰요.</p></aside></div>`;
   },
@@ -572,7 +584,9 @@ const ACT = {
   claimobj: (b) => { const o = UT.OBJECTIVES[b.dataset.g].find(x => x.id === b.dataset.id); if (UT.claimObj(o, b.dataset.g)) toast(`보상: ${esc(UT.rewardText(o.reward))}`, 'ok'); render(); O.changed && O.changed(); },
   claimlv: (b) => { const l = +b.dataset.l; if (UT.claimSeason(l)) toast(`레벨 ${l} 보상: ${esc(UT.rewardText(UT.seasonReward(l)))}`, 'ok'); render(); O.changed && O.changed(); },
   claimall: () => { const ls = UT.seasonClaimable(); ls.forEach(l => UT.claimSeason(l)); toast(`시즌 보상 ${ls.length}개를 받았어요`, 'ok'); render(); O.changed && O.changed(); },
-  celeb: (b) => { career.data.celeb = b.dataset.id; career.persist(); render(); toast('세리머니를 바꿨어요', 'ok'); },
+  celeb: (b) => { const c = CELEBS.find(x => x.id === b.dataset.id); if (!c) return; if (!celebOwned(c)) { S.cbPrev = c.id; render(); return; } S.cbPrev = null; career.data.celeb = c.id; career.persist(); render(); toast('세리머니를 바꿨어요', 'ok'); },
+  celebUse: (b) => { const c = CELEBS.find(x => x.id === b.dataset.id); if (!c || !celebOwned(c)) return; S.cbPrev = null; career.data.celeb = c.id; career.persist(); render(); toast('세리머니를 바꿨어요', 'ok'); },
+  celebBuy: (b) => { const c = CELEBS.find(x => x.id === b.dataset.id), C = career.data; if (!c || celebOwned(c)) return; if (C.coins < c.price) { toast('코인이 부족해요', 'bad'); return; } C.coins -= c.price; C.celebOwned = [...(C.celebOwned || []), c.id]; C.celeb = c.id; S.cbPrev = null; career.persist(); render(); O.changed && O.changed(); toast(`${c.name} 세리머니를 샀어요`, 'ok'); },
   tcol: (b) => { career.setClub({ [b.dataset.k]: b.dataset.c }); render(); O.changed && O.changed(); },
   logoreset: () => { career.setClub({ logo: null }); render(); O.changed && O.changed(); },
   clsel: (b) => { S.club.sel = b.dataset.id; render(); },

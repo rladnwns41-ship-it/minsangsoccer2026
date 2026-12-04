@@ -328,7 +328,7 @@ export function setFirstPerson(ch, on) {
   if (ch.root.userData.plate) ch.root.userData.plate.visible = !on;
 }
 
-const CELEB_CLIPS = { celebrate: ['celebrate'], celebrate2: ['celebrate2'], juggle: ['juggle1', 'juggle2', 'juggle3', 'juggle4'], kickUp: ['kickUp'], slide: ['slide'], dive: ['gkDive'], bicycle: ['bicycle'], idle2: ['idle2'] };
+const CELEB_CLIPS = { celebrate: ['celebrate'], celebrate2: ['celebrate2'], juggle: ['juggle1', 'juggle2', 'juggle3', 'juggle4'], kickUp: ['kickUp'], slide: ['slide'], dive: ['gkDive'], bicycle: ['bicycle'], idle2: ['idle2'], clap: ['clap'], fistPump: ['fistPump'], cheer: ['cheer'], headShake: ['headShake'], excited: ['excited'], victory: ['victory'], conductor: ['gkDirect'], stumble: ['stumble'], runSlide: ['runSlide'] };
 const FULL_BODY = /^(slideTackle|runSlide|hitLegs|victory|excited|shotRun|passKick|headerIP|slide|gkDive|gkDive2|trip|fallen|standUp|celebrate|celebrate2|volley|penalty|gkScoop|gkCatch|shot|shot2|shot3|pass|header|tackle2|tackle3|gkKick|gkThrow|throwIn|kickUp|bicycle|juggle\d|gkCatch\d|gkBlock\d?|gkMiss|gkRoll|gkPlace|gkIdle2|header2|pass2)$/;
 const LEG = /(Hips|UpLeg|Leg|Foot|Toe)/;
 const upClips = {};
@@ -428,7 +428,7 @@ export function updateCharacter(ch, st, dt, far) {
   if (ch.celebOn && !(ch.one && ch.one.celeb)) ch.celebOn = false;
   if (st.celebrate > 0 && st.speed < 1.2 && !ch.celebOn && !ch.celebDone && !(ch.one && !ch.one.loop && ch.one.left > 0.3 && !/^(clap|cheer|fistPump|excited|victory|receive)$/.test(ch.one.name))) {
     if (!ch.celebNm) { const set = CELEB_CLIPS[st.celebName] || ['celebrate', 'celebrate2', 'cheer', 'fistPump', 'victory', 'excited']; ch.celebNm = pick(...set.filter(n => clips[n]).concat(set.some(n => clips[n]) ? [] : ['celebrate'])); ch.celebStart = Math.random() * 2; }
-    const nm = ch.celebNm, once = /^(slide|gkDive|bicycle)$/.test(nm);
+    const nm = ch.celebNm, once = /^(slide|gkDive|bicycle|stumble|runSlide)$/.test(nm);
     if (clips[nm]) { playOnce(ch, nm, { loop: !once, hold: once, full: true, start: once ? 0 : ch.celebStart, fade: 0.35 }); ch.one.celeb = true; ch.celebOn = true; if (once) ch.celebDone = true; }
   }
   if (ch.celebOn && (!(st.celebrate > 0) || st.speed > 3.2)) { ch.celebOn = false; if (ch.one && ch.one.celeb) stopOnce(ch, 0.35); }
