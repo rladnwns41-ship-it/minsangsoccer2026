@@ -543,6 +543,7 @@ $('ctrls').addEventListener('click', (e) => { if (e.target === $('ctrls')) $('ct
 
 function hideMenu() { $('menu').style.display = 'none'; document.body.classList.remove('menu-on'); requestLock(); }
 function showMenu() {
+  if (hlPlaying) return;
   $('menu').style.display = 'grid'; document.body.classList.add('menu-on');
   if (!inMatch()) { try { fx.hold = 0; fx.get = 0; hadBall = false; getEl.style.opacity = '0'; } catch {} }
   renderCareer();
@@ -1201,9 +1202,16 @@ const MS = {
   },
 };
 MS.reset();
-function hlStart() { hlQ = MS.hl.slice(); hlPlaying = true; hlNext(); }
+let hlMenu = false;
+{ const b = document.createElement('button'); b.id = 'hlSkip'; b.textContent = '하이라이트 닫기'; b.addEventListener('click', () => { if (hlPlaying) hlStop(); }); document.body.appendChild(b); }
+function hlHideUI(on) {
+  if (on) { hlMenu = menuEl.style.display !== 'none'; menuEl.style.display = 'none'; document.body.classList.remove('menu-on'); document.body.classList.add('hl-on'); try { document.exitPointerLock(); } catch {} }
+  else { document.body.classList.remove('hl-on'); if (hlMenu) { menuEl.style.display = 'grid'; document.body.classList.add('menu-on'); } hlMenu = false; }
+}
+function hlStop() { hlQ = []; hlPlaying = false; replay.on = false; replay.paused = false; replay.cam = null; camInit = false; gfx.replayOn(false); gfx.box(false); if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); } hlHideUI(false); MS.reopen(); }
+function hlStart() { hlQ = MS.hl.slice(); hlPlaying = true; hlHideUI(true); hlNext(); }
 function hlNext() {
-  const c = hlQ.shift(); if (!c || !c.frames || c.frames.length < 5) { if (hlQ.length) return hlNext(); hlPlaying = false; replay.on = false; replay.cam = null; gfx.replayOn(false); gfx.box(false); MS.reopen(); return; }
+  const c = hlQ.shift(); if (!c || !c.frames || c.frames.length < 5) { if (hlQ.length) return hlNext(); hlStop(); return; }
   replay.frames = c.frames; replay.scorer = c.scorer >= 0 ? c.scorer : -1; replay.tcol = c.team === 0 ? '#c8102e' : '#2a4bb0';
   replay.on = true; replay.paused = true; replay.cam = 'wide'; replay.total = 0; replay.px = undefined; replay.t2 = 0; replay.camInit = false;
   planReplay(); gfx.replayOn(true, { score: c.score }); gfx.box(true); gfx.doWipe('HIGHLIGHT', replay.tcol);
@@ -2457,12 +2465,12 @@ const cardFx = (() => {
 const _rh = new THREE.Vector3(), _fh = new THREE.Vector3();
 function endGoalShow() {
   if (hlQ.length) { hlNext(); return; }
-  if (hlPlaying) { hlPlaying = false; setTimeout(() => MS.reopen(), 350); }
+  if (hlPlaying) { hlPlaying = false; setTimeout(() => { hlHideUI(false); MS.reopen(); }, 350); }
   replay.on = false; replay.paused = false; replay.cam = null; camInit = false;
   gfx.replayOn(false); cardFx.off(); gfx.lt.classList.remove('on', 'cardv', 'red'); gfx.lt.querySelector('.k').textContent = 'GOAL'; gfx.box(false);
   if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
 }
-window.addEventListener('keydown', (e) => { if ((replay.on || replay.cam) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { gfx.doWipe(); setTimeout(endGoalShow, 300); } });
+window.addEventListener('keydown', (e) => { if (hlPlaying && e.code === 'Escape') { e.preventDefault(); hlStop(); return; } if ((replay.on || replay.cam) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) { gfx.doWipe(); setTimeout(endGoalShow, 300); } });
 const _rv = { players: [], ball: {}, ref: {}, lines: [{}, {}], m: null };
 function applyReplay(dt) {
   const F = replay.frames; if (!F || F.length < 2) return;
